@@ -85,6 +85,54 @@ const TAIL_TO_BELLY_DEG := 35.0
 ## Penché vers l'arrière d'au moins cet angle : chute (roulade).
 const TAIL_FALL_DEG := 70.0
 
+# =============================================================================
+#  [MANUAL 1.97] Le « manual » sur la tail, comme en skate
+# -----------------------------------------------------------------------------
+#  Idée de la feuille de route (« tenir l'équilibre sur la tail pour des
+#  points »), choisie au point du 28/11. Pendant la glisse DEBOUT (après un
+#  TAIL), on penche Pinpouin vers l'arrière avec {rotate_trigo} : entre
+#  MANUAL_MIN_DEG et MANUAL_MAX_DEG, il est en MANUAL et gagne des points
+#  tant qu'il y reste (TrickScore les compte : MANUAL_POINTS_PER_S).
+#  L'équilibre est un petit jeu d'adresse :
+#   - dans la zone, il se redresse tout seul, mais LENTEMENT
+#     (MANUAL_RETURN_SPEED_DEG au lieu de TAIL_RETURN_SPEED_DEG) et il
+#     tangue un peu (MANUAL_WOBBLE_DEG) : on garde la zone par de petits
+#     appuis sur {rotate_trigo} ;
+#   - trop d'appui : au-delà de TAIL_FALL_DEG, chute (règle de la 1.50,
+#     inchangée) et les points du manual sont perdus ;
+#   - on relâche tout : il se redresse et le manual se termine proprement
+#     (points gagnés) ; s'il décolle en plein manual (bord d'un tremplin,
+#     saut), le manual compte dans le combo du saut.
+#  Rien ne change en dehors de la zone : relâcher la touche redresse
+#  toujours Pinpouin (le tuto dit « relâche, sinon tu bascules »).
+#  Mode enfant : manual possible, jamais de chute (comme avant).
+#  Lu par TrickScore : manual_time (> 0 pendant un manual) et manual_end.
+# =============================================================================
+## Zone du manual : penché vers l'arrière entre ces deux angles (degrés).
+const MANUAL_MIN_DEG := 22.0
+const MANUAL_MAX_DEG := 62.0
+## Dans la zone, il se redresse tout seul à cette vitesse (degrés / s).
+const MANUAL_RETURN_SPEED_DEG := 45.0
+## Dans la zone, les touches de rotation le font pencher moins vite (plus précis).
+const MANUAL_TILT_SPEED_DEG := 95.0
+## Tangage (degrés / s, au plus) : l'équilibre n'est jamais tout à fait stable.
+const MANUAL_WOBBLE_DEG := 30.0
+## Points gagnés par seconde de manual (le TAIL vaut 50, une figure 100).
+const MANUAL_POINTS_PER_S := 60.0
+## Durée minimale d'un manual pour qu'il compte (secondes).
+const MANUAL_MIN_TIME := 0.5
+## Sortie de la zone tolérée pendant ce temps (une petite erreur ne casse pas le manual).
+const MANUAL_GRACE := 0.25
+## [MANUAL 1.97] durée du manual en cours (0 = pas de manual)
+var manual_time := 0.0
+## [MANUAL 1.97] fin du dernier manual, lue puis remise à "" par TrickScore :
+## "ok" (redressé, points gagnés), "air" (décollé en manual : combo du saut),
+## "crash" (tombé : perdus) ; manual_end_time = sa durée
+var manual_end := ""
+var manual_end_time := 0.0
+var _manual_out := 0.0      # temps passé hors de la zone pendant le manual
+var _wobble_t := 0.0
+
 ## Posture au sol : "feet" (debout) ou "belly" (à plat ventre, la glisse
 ## d'origine). Au départ du niveau : à plat ventre, comme avant.
 var ride_pose := "belly"
@@ -113,7 +161,11 @@ func setup(p) -> void:
 	player = p
 	# [TAIL 1.50] une réapparition est aussi une « apparition »
 	if player.has_signal("respawned"):
-		player.respawned.connect(func(): fresh_spawn = true)
+		player.respawned.connect(func():
+			fresh_spawn = true
+			# [MANUAL 1.97] une réapparition efface un manual en cours (sans points)
+			manual_time = 0.0
+			manual_end = "")
 
 
 ## Appelé par Player._physics_process, après move_and_slide.
@@ -197,20 +249,53 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 	var st = player._states.current
 	var riding: bool = ride_pose == "feet" and grounded and not hooked \
 		and st.super_state_name == "ON_GROUND" and st.sub_state_name != "HOOKING"
+	if not riding and ride_pose == "feet" and not hooked and not grounded \
+			and st.super_state_name == "ON_GROUND" and st.sub_state_name != "HOOKING":
+		# [MANUAL 1.97] petite bosse : les capteurs quittent le sol une image
+		# ou deux mais Pinpouin glisse toujours (état « au sol ») : on garde
+		# l'inclinaison et le manual en pause (avant, l'inclinaison revenait
+		# à 0 d'un coup : sans effet visible, mais ça cassait un manual)
+		return
 	if not riding:
+		# [MANUAL 1.97] on quitte la glisse debout en plein manual : en l'air
+		# (saut, bord d'un tremplin) il compte dans le combo du saut ; sinon
+		# (grappin, chute gérée plus bas…) il se termine proprement
+		if manual_time > 0.0:
+			# (on regarde l'ÉTAT et pas les capteurs : à l'image du décollage,
+			# les capteurs touchent parfois encore le sol)
+			_end_manual("air" if st.super_state_name == "IN AIR" and not hooked else "ok")
 		tail_tilt = 0.0
 		return
 	# touche « vers l'avant » / « vers l'arrière » selon le sens de la glisse :
 	# en allant à droite, horaire = bec vers l'avant (comme pour le nose)
 	var input: float = (Input.get_action_strength("rotate_horaire") - Input.get_action_strength("rotate_trigo")) * player.facing
+	# [MANUAL 1.97] dans la zone du manual : penche moins vite, se redresse
+	# lentement et tangue un peu (voir l'en-tête « MANUAL »)
+	var in_zone: bool = tail_tilt <= -deg_to_rad(MANUAL_MIN_DEG) and tail_tilt >= -deg_to_rad(MANUAL_MAX_DEG)
+	var tilt_speed := MANUAL_TILT_SPEED_DEG if in_zone else TAIL_TILT_SPEED_DEG
+	var return_speed := MANUAL_RETURN_SPEED_DEG if in_zone else TAIL_RETURN_SPEED_DEG
 	if absf(input) > 0.1:
-		tail_tilt += input * deg_to_rad(TAIL_TILT_SPEED_DEG) * delta
+		tail_tilt += input * deg_to_rad(tilt_speed) * delta
 	else:
 		# relâché : il se redresse tout seul
-		tail_tilt = move_toward(tail_tilt, 0.0, deg_to_rad(TAIL_RETURN_SPEED_DEG) * delta)
+		tail_tilt = move_toward(tail_tilt, 0.0, deg_to_rad(return_speed) * delta)
+	if in_zone:
+		# tangage : deux sinus de périodes différentes (pas de hasard : le
+		# même geste donne le même résultat, plus juste pour le chrono)
+		_wobble_t += delta
+		var w := sin(_wobble_t * 3.1) * 0.6 + sin(_wobble_t * 7.3 + 1.0) * 0.4
+		tail_tilt += deg_to_rad(MANUAL_WOBBLE_DEG) * w * delta
+	if Settings.kid_mode:
+		# [MODE ENFANT] jamais plus penché que le bord de la zone du manual :
+		# il ne tombe pas, et le manual ne s'interrompt pas en tenant la touche
+		tail_tilt = maxf(tail_tilt, -deg_to_rad(MANUAL_MAX_DEG - 2.0))
+	in_zone = tail_tilt <= -deg_to_rad(MANUAL_MIN_DEG) and tail_tilt >= -deg_to_rad(MANUAL_MAX_DEG)
+	_update_manual(delta, in_zone)
 
 	# trop vers l'avant : il se couche sur le ventre (aucun point en plus)
 	if tail_tilt >= deg_to_rad(TAIL_TO_BELLY_DEG):
+		if manual_time > 0.0:
+			_end_manual("ok")   # [MANUAL 1.97] (impossible en pratique : on quitte d'abord la zone)
 		tail_tilt = 0.0
 		_set_pose("belly")
 		snow_burst(player.global_position, player._velocity, 0.45)   # petit « flop » dans la neige
@@ -220,13 +305,41 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 	# trop vers l'arrière : chute (roulade), sauf en mode enfant
 	if tail_tilt <= -deg_to_rad(TAIL_FALL_DEG):
 		if Settings.kid_mode:
-			tail_tilt = -deg_to_rad(TAIL_FALL_DEG - 5.0)   # [MODE ENFANT] il ne tombe jamais
+			# [MODE ENFANT] il ne tombe jamais ; [MANUAL 1.97] il reste au bord
+			# de la zone du manual (avant : TAIL_FALL_DEG - 5, hors de la zone)
+			tail_tilt = -deg_to_rad(MANUAL_MAX_DEG - 2.0)
 			return
 		print("[TAIL] perte d'équilibre vers l'arrière : chute")
+		if manual_time > 0.0:
+			_end_manual("crash")   # [MANUAL 1.97] points du manual perdus
 		tail_tilt = 0.0
 		player.emit_signal("landed", "crash")   # même effet qu'une chute sur le dos (points, tuto)
 		snow_burst(player.global_position, player._velocity)
 		player._states.go_to_state(player, "crashing")
+
+
+## [MANUAL 1.97] Compte le temps passé dans la zone ; une sortie de moins de
+## MANUAL_GRACE ne casse pas le manual (le temps hors zone ne compte pas).
+func _update_manual(delta: float, in_zone: bool) -> void:
+	if in_zone:
+		if manual_time <= 0.0:
+			_wobble_t = 0.0
+			print("[MANUAL] début")
+		manual_time += delta
+		_manual_out = 0.0
+	elif manual_time > 0.0:
+		_manual_out += delta
+		if _manual_out >= MANUAL_GRACE:
+			_end_manual("ok")
+
+
+## [MANUAL 1.97] Fin du manual en cours (voir manual_end).
+func _end_manual(how: String) -> void:
+	print("[MANUAL] fin (%s) après %.2f s" % [how, manual_time])
+	manual_end = how
+	manual_end_time = manual_time
+	manual_time = 0.0
+	_manual_out = 0.0
 
 
 ## Ce capteur touche-t-il un sol tourné vers le haut (pas un plafond) ?
@@ -283,7 +396,12 @@ func _slope_rotation_below() -> float:
 #     rebond du dessin. Rien n'est modifié sur l'image elle-même. ------------
 func _update_feet_visual(delta: float) -> void:
 	var spr: AnimatedSprite2D = player.animated_sprite
-	if spr.animation == "glide_feet":
+	# [MANUAL 1.97] l'inclinaison se voit aussi quand Pinpouin, debout, va
+	# lentement (animations de course / d'arrêt) : sinon un manual à petite
+	# vitesse était invisible
+	var tilted_feet: bool = ride_pose == "feet" and absf(tail_tilt) > 0.01 \
+		and player._states.current.super_state_name == "ON_GROUND"
+	if spr.animation == "glide_feet" or tilted_feet:
 		_bob_t += delta
 		_feet_visual = true
 		var speed: float = player._velocity.length()

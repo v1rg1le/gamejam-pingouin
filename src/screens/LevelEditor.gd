@@ -4179,12 +4179,16 @@ func _build_ambiance_column(col: VBoxContainer) -> void:
 		var b := _icon_choice(MUSIC_ICONS[id], r3, str(m[1]), MUSIC_TIPS[id], true, str(m[1]).split(" ")[0])
 		b.button_pressed = id == mus
 		b.pressed.connect(func(): _set_level_rule("ambiance", "music", id))
+	# [DÉCORS AUTO 1.98] igloos, buissons et blocs de glace posés tout seuls
+	# sur les sols en jeu (comme dans les niveaux du jeu), oui / non
+	_check_row(col, "Décors automatiques", DrawnLevel.auto_decor(),
+		func(on): _set_level_rule("ambiance", "decor", on, false))
 	var note := Label.new()
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	note.custom_minimum_size = Vector2(290, 0)
 	note.add_theme_color_override("font_color", Color(0.7, 0.8, 0.95))
 	note.add_theme_font_size_override("font_size", 13)
-	note.text = "Un joueur qui coche « Toujours mon fond » (Options) garde son fond et le ciel de jour."
+	note.text = "Décors automatiques : igloos, buissons et glaçons posés en jeu sur les sols (pas dans l'éditeur). Un joueur qui coche « Toujours mon fond » (Options) garde son fond et le ciel de jour."
 	col.add_child(note)
 
 

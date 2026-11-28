@@ -117,6 +117,12 @@ func _physics_process(_delta: float) -> void:
 			Sfx.play("vrille", -4.0)   # [BRUITAGES 1.34]
 	_prev_rotation = rot
 
+	# 5 bis. [MANUAL 1.97] manual sur la tail (LandingStyle) : durée affichée
+	#    pendant qu'on le tient ; à la fin, points gagnés tout de suite
+	#    (redressé), ajoutés au saut (décollé en manual : combo), ou perdus
+	#    (chute : déjà géré par _on_landed("crash"))
+	_check_manual()
+
 	# 6. Atterrissage propre : les points du saut sont gagnés
 	if st.super_state_name == "ON_GROUND" and _prev_state != null and _prev_state.super_state_name != "ON_GROUND":
 		bank()
@@ -139,6 +145,39 @@ func _on_landed(style: String) -> void:
 	elif style == "crash":
 		_lose("Chute !")
 		_reset_spin()
+
+
+## [MANUAL 1.97] Suit le manual de LandingStyle (voir son en-tête « MANUAL »).
+var _manual_shown := -1   # dixièmes de seconde déjà affichés (évite de renvoyer le même texte)
+func _check_manual() -> void:
+	var ls = player.landing if "landing" in player else null
+	if ls == null:
+		return
+	if ls.manual_time > 0.0:
+		var tenths := int(ls.manual_time * 10.0)
+		if tenths != _manual_shown:
+			_manual_shown = tenths
+			emit_signal("pending_changed", "MANUAL %.1f s  +%d" % [ls.manual_time, _manual_points(ls.manual_time)])
+		return
+	if ls.manual_end == "":
+		return
+	var how: String = ls.manual_end
+	var secs: float = ls.manual_end_time
+	ls.manual_end = ""
+	_manual_shown = -1
+	emit_signal("pending_changed", "")
+	if how == "crash" or secs < LandingStyle.MANUAL_MIN_TIME:
+		return
+	var pts := _manual_points(secs)
+	_add("Manual %.1f s" % secs, pts)
+	if how == "ok":
+		bank()   # redressé au sol : gagné tout de suite (boost compris)
+	# "air" : reste en jeu avec le saut qui commence (combo), gagné à l'atterrissage
+
+
+## [MANUAL 1.97] Points d'un manual de `secs` secondes (arrondis à 5).
+func _manual_points(secs: float) -> int:
+	return int(round(secs * LandingStyle.MANUAL_POINTS_PER_S / 5.0)) * 5
 
 
 ## Valide les points en jeu (atterrissage, ou ligne d'arrivée franchie en l'air).
@@ -166,6 +205,10 @@ func bank() -> void:
 			break
 		if item[0] == "Tail":   # [TAIL 1.50]
 			label += "  TAIL !"
+			break
+	for item in _pending:
+		if str(item[0]).begins_with("Manual"):   # [MANUAL 1.97]
+			label += "  MANUAL !"
 			break
 	_pending.clear()
 	# [BRUITAGES 1.34] « ding » de figure réussie ; un combo monte d'un cran par figure

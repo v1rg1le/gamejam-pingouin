@@ -3107,6 +3107,11 @@ static func clean_ambiance(a) -> Dictionary:
 	for m in MUSICS:
 		if m[0] == mus and mus != "surf":
 			out["music"] = mus
+	# [DÉCORS AUTO 1.98] décors posés tout seuls sur les sols (oui / non) :
+	# gardé seulement s'il a été choisi (absent = valeur par défaut, voir
+	# auto_decor() : oui, sauf pour les copies des niveaux du jeu)
+	if a.get("decor") is bool:
+		out["decor"] = a.get("decor")
 	# thèmes du fond : -1 = celui du joueur (par défaut), sinon l'indice du thème
 	for k in [["glacier", 4], ["far", 4]]:
 		var v = a.get(k[0], -1)
@@ -3147,8 +3152,20 @@ static func amb(key: String):
 			return str(ambiance.get("sky", "day"))
 		"music":
 			return str(ambiance.get("music", "surf"))
+		"decor":
+			return auto_decor()   # [DÉCORS AUTO 1.98]
 		_:
 			return int(ambiance.get(key, -1))
+
+
+## [DÉCORS AUTO 1.98] Décors automatiques sur les sols du niveau ouvert ?
+## Par défaut oui ; non pour les copies des niveaux du jeu (règle « runout »
+## à faux : elles ont déjà leurs propres décors, copiés un par un).
+static func auto_decor() -> bool:
+	var d = ambiance.get("decor")
+	if d is bool:
+		return d
+	return rules.get("runout", true) != false
 
 
 static func set_ambiance(key: String, value) -> void:

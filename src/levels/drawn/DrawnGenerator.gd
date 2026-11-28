@@ -111,6 +111,10 @@ func _ready() -> void:
 	# 4b. [OBJETS 1.81] objets posés dans le créateur
 	_build_objects()
 
+	# 4c. [DÉCORS AUTO 1.98] décors posés tout seuls sur les sols
+	if DrawnLevel.auto_decor():
+		_add_auto_decor()
+
 	# 5. Arrivée au bout du trait ; après la course, retour dans l'éditeur
 	#    (après TESTER) ou dans « Mes niveaux » (après JOUER) [MES NIVEAUX 1.46]
 	#    [OBJETS 1.81] ou là où l'objet « Arrivée » a été posé
@@ -611,6 +615,93 @@ func _add_island(top: PackedVector2Array, bottom: float) -> void:
 	edge.points = top
 	body.add_child(edge)
 	add_child(body)
+
+
+# --- [DÉCORS AUTO 1.98] Décors automatiques ------------------------------------------
+# Feuille de route : « créateur, décorations automatiques ». Les niveaux du jeu
+# ont des igloos, buissons, blocs de glace et parfois un colisée le long de
+# la piste (sol.gd, add_decoration) ; les niveaux dessinés n'avaient que ceux
+# posés à la main. Maintenant, en jeu, des décors sont posés tout seuls sur
+# les dessus des sols (interrupteur « Décors automatiques » de la fenêtre
+# Niveau, oui par défaut ; non pour les copies des niveaux du jeu, qui ont
+# déjà les leurs). Règles :
+#  - les MÊMES scènes de décor que sol.gd, avec les mêmes proportions
+#    (60 % glaçons, 20 % igloo / buisson, le reste colisée ; le colisée est
+#    rare et seulement sur un long plat) ;
+#  - un décor tous les DECOR_GAP_MIN à DECOR_GAP_MAX px le long du sol, posé
+#    dans le sens de la pente, seulement là où elle fait moins de
+#    DECOR_MAX_SLOPE degrés (pas sur un mur ni dans une pente raide) ;
+#  - jamais à moins de DECOR_CLEAR px d'un objet posé à la main (œuf, boost,
+#    départ, arrivée, panneau, décor…), d'une prise de grappin ou du départ ;
+#  - le tirage dépend seulement du DESSIN (graine tirée des points des
+#    sols) : le même niveau a toujours les mêmes décors, chez tout le monde ;
+#  - décors sans collision (ils ne gênent jamais la glisse), plantés dans la
+#    neige par IceStyle comme les autres.
+const DECOR_GAP_MIN := 700.0
+const DECOR_GAP_MAX := 1700.0
+const DECOR_MAX_SLOPE := 22.0
+const DECOR_CLEAR := 350.0
+const AUTO_DECOR_COMMON := ["ice1", "ice2", "ice3"]
+const AUTO_DECOR_RARE := ["igloo", "bush"]
+
+
+func _add_auto_decor() -> void:
+	var rng := RandomNumberGenerator.new()
+	var key := []
+	for top in _islands:
+		var t: PackedVector2Array = top
+		key.append([snappedf(t[0].x, 1.0), snappedf(t[0].y, 1.0), t.size()])
+	rng.seed = hash(key)
+	# points à laisser libres : objets, prises, départ
+	var busy: Array = []
+	for o in DrawnLevel.objects:
+		busy.append(o.pos)
+	for h in DrawnLevel.hook_list(DrawnLevel.islands()):
+		busy.append(h.pos)
+	var first: PackedVector2Array = _islands[0]
+	busy.append(first[0])
+	var placed := 0
+	for top in _islands:
+		var t: PackedVector2Array = top
+		var next := rng.randf_range(DECOR_GAP_MIN * 0.5, DECOR_GAP_MAX)
+		var dist := 0.0
+		for i in t.size() - 1:
+			var a: Vector2 = t[i]
+			var b: Vector2 = t[i + 1]
+			var seg := a.distance_to(b)
+			if seg < 0.01:
+				continue
+			dist += seg
+			if dist < next:
+				continue
+			next = dist + rng.randf_range(DECOR_GAP_MIN, DECOR_GAP_MAX)
+			var ang := rad_to_deg((b - a).angle())
+			if absf(ang) > DECOR_MAX_SLOPE or b.x < a.x:
+				continue   # pente trop raide, ou trait qui revient vers la gauche
+			var pos := b
+			var free := true
+			for q in busy:
+				if (q as Vector2).distance_to(pos) < DECOR_CLEAR:
+					free = false
+					break
+			if not free:
+				continue
+			# même tirage que sol.gd : commun 60 %, rare 20 %, « wow » le reste
+			var r := rng.randf()
+			var kind: String
+			if r < 0.6:
+				kind = AUTO_DECOR_COMMON[rng.randi() % AUTO_DECOR_COMMON.size()]
+			elif r < 0.8 or absf(ang) > 6.0:
+				kind = AUTO_DECOR_RARE[rng.randi() % AUTO_DECOR_RARE.size()]
+			else:
+				kind = "colisee"
+			var d = load(DrawnLevel.DECOR_SCENES[kind]).instantiate()
+			d.position = pos
+			d.rotation = deg_to_rad(ang)
+			add_child(d)
+			busy.append(pos)
+			placed += 1
+	print("[DÉCORS AUTO] %d décors posés" % placed)
 
 
 ## Mur invisible (même principe que BateauGenerator._add_wall)
