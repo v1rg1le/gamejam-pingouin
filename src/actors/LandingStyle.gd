@@ -81,7 +81,11 @@ const TAIL_TILT_SPEED_DEG := 140.0
 ## Vitesse à laquelle il se redresse tout seul quand on relâche (degrés / s).
 const TAIL_RETURN_SPEED_DEG := 220.0
 ## Penché vers l'avant d'au moins cet angle : il se couche sur le ventre.
-const TAIL_TO_BELLY_DEG := 35.0
+## [NOSE MANUAL 1.98] 35 -> 70 : vers l'avant, la zone du nose manual
+## (MANUAL_MIN_DEG à MANUAL_MAX_DEG) prend la place ; on ne se couche sur le
+## ventre qu'au-delà, comme on ne tombe en arrière qu'au-delà de TAIL_FALL_DEG
+## (même angle des deux côtés : 70°).
+const TAIL_TO_BELLY_DEG := 70.0
 ## Penché vers l'arrière d'au moins cet angle : chute (roulade).
 const TAIL_FALL_DEG := 70.0
 
@@ -108,7 +112,15 @@ const TAIL_FALL_DEG := 70.0
 #  Mode enfant : manual possible, jamais de chute (comme avant).
 #  Lu par TrickScore : manual_time (> 0 pendant un manual) et manual_end.
 # =============================================================================
-## Zone du manual : penché vers l'arrière entre ces deux angles (degrés).
+# [NOSE MANUAL 1.98] Demande de l'équipe (« on peut faire la même chose pour
+# le nose ? ») : le même jeu d'équilibre VERS L'AVANT, bec vers le sol, avec
+# {rotate_horaire} (nose manual du skate). Même zone (22° à 62°), mêmes
+# points ; trop penché vers l'avant (TAIL_TO_BELLY_DEG, 70°) : il se couche
+# sur le ventre, sans chute, mais les points du nose manual sont perdus.
+# manual_kind dit lequel est en cours : "manual" (arrière) ou "nose" (avant).
+var manual_kind := "manual"
+## Zone du manual : penché vers l'arrière (ou l'avant pour le nose manual)
+## entre ces deux angles (degrés).
 const MANUAL_MIN_DEG := 22.0
 const MANUAL_MAX_DEG := 62.0
 ## Dans la zone, il se redresse tout seul à cette vitesse (degrés / s).
@@ -127,7 +139,8 @@ const MANUAL_GRACE := 0.25
 var manual_time := 0.0
 ## [MANUAL 1.97] fin du dernier manual, lue puis remise à "" par TrickScore :
 ## "ok" (redressé, points gagnés), "air" (décollé en manual : combo du saut),
-## "crash" (tombé : perdus) ; manual_end_time = sa durée
+## "crash" (tombé : perdus), "lost" ([NOSE MANUAL 1.98] couché sur le ventre :
+## perdus, sans chute) ; manual_end_time = sa durée
 var manual_end := ""
 var manual_end_time := 0.0
 var _manual_out := 0.0      # temps passé hors de la zone pendant le manual
@@ -271,7 +284,7 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 	var input: float = (Input.get_action_strength("rotate_horaire") - Input.get_action_strength("rotate_trigo")) * player.facing
 	# [MANUAL 1.97] dans la zone du manual : penche moins vite, se redresse
 	# lentement et tangue un peu (voir l'en-tête « MANUAL »)
-	var in_zone: bool = tail_tilt <= -deg_to_rad(MANUAL_MIN_DEG) and tail_tilt >= -deg_to_rad(MANUAL_MAX_DEG)
+	var in_zone: bool = _in_manual_zone()
 	var tilt_speed := MANUAL_TILT_SPEED_DEG if in_zone else TAIL_TILT_SPEED_DEG
 	var return_speed := MANUAL_RETURN_SPEED_DEG if in_zone else TAIL_RETURN_SPEED_DEG
 	if absf(input) > 0.1:
@@ -288,14 +301,21 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 	if Settings.kid_mode:
 		# [MODE ENFANT] jamais plus penché que le bord de la zone du manual :
 		# il ne tombe pas, et le manual ne s'interrompt pas en tenant la touche
-		tail_tilt = maxf(tail_tilt, -deg_to_rad(MANUAL_MAX_DEG - 2.0))
-	in_zone = tail_tilt <= -deg_to_rad(MANUAL_MIN_DEG) and tail_tilt >= -deg_to_rad(MANUAL_MAX_DEG)
+		tail_tilt = clampf(tail_tilt, -deg_to_rad(MANUAL_MAX_DEG - 2.0), deg_to_rad(MANUAL_MAX_DEG - 2.0))
+	# [NOSE MANUAL 1.98] passer d'un côté à l'autre (arrière -> avant) termine
+	# le manual en cours avant d'en commencer un autre
+	var kind := "nose" if tail_tilt > 0.0 else "manual"
+	if manual_time > 0.0 and kind != manual_kind and _in_manual_zone():
+		_end_manual("ok")
+	in_zone = _in_manual_zone()
+	if in_zone and manual_time <= 0.0:
+		manual_kind = kind
 	_update_manual(delta, in_zone)
 
 	# trop vers l'avant : il se couche sur le ventre (aucun point en plus)
 	if tail_tilt >= deg_to_rad(TAIL_TO_BELLY_DEG):
 		if manual_time > 0.0:
-			_end_manual("ok")   # [MANUAL 1.97] (impossible en pratique : on quitte d'abord la zone)
+			_end_manual("lost")   # [NOSE MANUAL 1.98] trop penché : points du nose manual perdus
 		tail_tilt = 0.0
 		_set_pose("belly")
 		snow_burst(player.global_position, player._velocity, 0.45)   # petit « flop » dans la neige
@@ -318,6 +338,12 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 		player._states.go_to_state(player, "crashing")
 
 
+## [NOSE MANUAL 1.98] Dans la zone d'un manual, en arrière ou en avant ?
+func _in_manual_zone() -> bool:
+	var a := absf(tail_tilt)
+	return a >= deg_to_rad(MANUAL_MIN_DEG) and a <= deg_to_rad(MANUAL_MAX_DEG)
+
+
 ## [MANUAL 1.97] Compte le temps passé dans la zone ; une sortie de moins de
 ## MANUAL_GRACE ne casse pas le manual (le temps hors zone ne compte pas).
 func _update_manual(delta: float, in_zone: bool) -> void:
@@ -335,7 +361,7 @@ func _update_manual(delta: float, in_zone: bool) -> void:
 
 ## [MANUAL 1.97] Fin du manual en cours (voir manual_end).
 func _end_manual(how: String) -> void:
-	print("[MANUAL] fin (%s) après %.2f s" % [how, manual_time])
+	print("[MANUAL] fin (%s, %s) après %.2f s" % [manual_kind, how, manual_time])
 	manual_end = how
 	manual_end_time = manual_time
 	manual_time = 0.0

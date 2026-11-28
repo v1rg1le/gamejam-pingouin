@@ -157,7 +157,7 @@ func _check_manual() -> void:
 		var tenths := int(ls.manual_time * 10.0)
 		if tenths != _manual_shown:
 			_manual_shown = tenths
-			emit_signal("pending_changed", "MANUAL %.1f s  +%d" % [ls.manual_time, _manual_points(ls.manual_time)])
+			emit_signal("pending_changed", "%s %.1f s  +%d" % ["NOSE MANUAL" if ls.manual_kind == "nose" else "MANUAL", ls.manual_time, _manual_points(ls.manual_time)])
 		return
 	if ls.manual_end == "":
 		return
@@ -166,10 +166,12 @@ func _check_manual() -> void:
 	ls.manual_end = ""
 	_manual_shown = -1
 	emit_signal("pending_changed", "")
-	if how == "crash" or secs < LandingStyle.MANUAL_MIN_TIME:
+	if how == "lost" and secs >= LandingStyle.MANUAL_MIN_TIME:
+		emit_signal("points_lost", "Trop penché !")   # [NOSE MANUAL 1.98] couché sur le ventre
+	if how == "crash" or how == "lost" or secs < LandingStyle.MANUAL_MIN_TIME:
 		return
 	var pts := _manual_points(secs)
-	_add("Manual %.1f s" % secs, pts)
+	_add("%s %.1f s" % ["Nose manual" if ls.manual_kind == "nose" else "Manual", secs], pts)
 	if how == "ok":
 		bank()   # redressé au sol : gagné tout de suite (boost compris)
 	# "air" : reste en jeu avec le saut qui commence (combo), gagné à l'atterrissage
@@ -209,6 +211,9 @@ func bank() -> void:
 	for item in _pending:
 		if str(item[0]).begins_with("Manual"):   # [MANUAL 1.97]
 			label += "  MANUAL !"
+			break
+		if str(item[0]).begins_with("Nose manual"):   # [NOSE MANUAL 1.98]
+			label += "  NOSE MANUAL !"
 			break
 	_pending.clear()
 	# [BRUITAGES 1.34] « ding » de figure réussie ; un combo monte d'un cran par figure

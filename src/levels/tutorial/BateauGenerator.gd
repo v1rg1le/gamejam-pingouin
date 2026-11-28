@@ -141,7 +141,7 @@ var workshop_specs = [
 		"hints": ["Appuie sur {jump} quand Pinpouin touche le sol.",
 			"Un saut, on atterrit… et on recommence !"]},
 	{"key": "feet", "len": 17500, "need": 1, "ramps": [800, 6400, 12000], "title": "SUR LES PATTES", "short": "PATTES",
-		"text": "Saute au bout des tremplins ({jump}). En l'air, relève le bec avec {rotate_trigo} : Pinpouin retombe sur ses PATTES, c'est un TAIL (+ points) ! Debout, {rotate_horaire} le couche sur le ventre ; trop de {rotate_trigo}, il tombe en arrière. Bonus : penche-le en arrière par PETITS appuis sur {rotate_trigo} et tiens l'équilibre : c'est un MANUAL, des points tant que tu tiens !",
+		"text": "Saute au bout des tremplins ({jump}). En l'air, relève le bec avec {rotate_trigo} : Pinpouin retombe sur ses PATTES, c'est un TAIL (+ points) ! Debout, trop de {rotate_horaire} le couche sur le ventre ; trop de {rotate_trigo}, il tombe en arrière. Bonus : penche-le par PETITS appuis et tiens l'équilibre : en arrière ({rotate_trigo}) c'est un MANUAL, en avant ({rotate_horaire}) un NOSE MANUAL, des points tant que tu tiens !",
 		"prompts": [{"action": "jump", "when": "lip", "text": "Saute au bord du tremplin !", "after": "En l'air ! Attends le bon moment…"},
 			{"action": "rotate_trigo", "when": "land_soon", "text": "Un PETIT appui pour relever le bec… puis relâche !", "after": "Sur les pattes ! Relâche {rotate_trigo}, sinon tu bascules en arrière."}],
 		"hints": ["Relève le bec avec {rotate_trigo} avant de toucher le sol : les pattes vers la pente.",
