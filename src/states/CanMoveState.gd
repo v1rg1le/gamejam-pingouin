@@ -5,6 +5,9 @@ class_name CanMoveState
 
 #export var running_speed = 500
 
+## [SONS DE LÉO 1.94] vitesse (px/s) au-dessus de laquelle on entend le freinage
+const BRAKE_SOUND_SPEED := 400.0
+
 func _handle_input(player: CharacterBody2D, delta: float) -> void:
 	super._handle_input(player, delta)
 	
@@ -22,6 +25,10 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 		var same_direction: bool = signf(player._velocity.x) == signf(input_speed)
 		if not (same_direction and absf(player._velocity.x) >= absf(target)):
 			player._velocity.x = lerp(player._velocity.x, target, 0.01)  #_get_h_weight(player, input_speed))
+		# [SONS DE LÉO 1.94] freinage : au sol, flèche à l'opposé du mouvement,
+		# en allant vite. Rejoué au plus une fois par seconde tant qu'on freine.
+		if not same_direction and player.is_on_ground and absf(player._velocity.x) > BRAKE_SOUND_SPEED:
+			Sfx.play_spaced("freinage", 1.0, -5.0)
 
 #	var input_speed = Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
 #	player.direction.x = input_speed

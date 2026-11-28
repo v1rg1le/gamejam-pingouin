@@ -65,6 +65,7 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 
 	elif player.chain.flying:  # check distance de la chain quand tire dans le vide
 		if player.chain.distance >= player.chain.distance_max:
+			Sfx.play("grappin_rate", -2.0)   # [SONS DE LÉO 1.94] le crochet n'a rien trouvé
 			player.chain.release()
 			player._states.go_to_state(player, "sliding")
 	else:

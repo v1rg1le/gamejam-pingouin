@@ -71,6 +71,9 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 		_just_hooked = not _was_hooked
 		_was_hooked = true
 		_update_mode(player)
+		# [SONS DE LÉO 1.94] la corde se tend quand on se met à tirer (Maj / clic droit)
+		if Input.is_action_just_pressed("pull"):
+			Sfx.play_spaced("grappin_tirer", 0.4, -3.0)
 		if mode_pull:  # grapping vers le bas
 			pull_original(player)
 		else:  # grapping vers le haut
@@ -78,6 +81,7 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 
 	elif player.chain.flying:  # check distance de la chain quand tire dans le vide
 		if player.chain.distance >= player.chain.distance_max:
+			Sfx.play("grappin_rate", -2.0)   # [SONS DE LÉO 1.94] le crochet n'a rien trouvé
 			player.chain.release()
 			player._states.go_to_state(player, "in_air")  # [GRAPPIN] on est en l'air : "in_air" (avant "sliding")
 	else:

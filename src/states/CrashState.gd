@@ -62,6 +62,10 @@ func enter(player: CharacterBody2D, _previous_state: PlayerState) -> void:
 	_t = 0.0
 	player.anim_player.play("crash_roll")
 	Sfx.play("atterrissage", 3.0, 0.8)   # [BRUITAGES 1.34] gros « pouf » grave
+	# [SONS DE LÉO 1.94] la glace craque sous le choc, et Pinpouin dit « aïe »
+	# (voix : seulement si l'option « Voix de Pinpouin » est activée)
+	Sfx.play("glace_craquement", -4.0)
+	Sfx.voice("voix_aie")
 
 
 func exit(player: CharacterBody2D) -> void:

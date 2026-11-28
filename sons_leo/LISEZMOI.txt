@@ -1,0 +1,24 @@
+Sons enregistrés par Léo (28/11/2026) : les 56 originaux, sans perte (FLAC, 48 kHz stéréo).
+Le fichier .gdignore empêche Godot de les importer et de les mettre dans les exports.
+
+Utilisés dans le jeu (préparés dans assets/sfx/ par tools/sons/integrer_sons_leo.py) :
+  atterissage (-> atterrissage), chute, figure_whoosh, figure_ok, vrille, grappin_lancer,
+  grappin_accroche (01, 02), decompte_bip, decompte_go, arrivee, maitre_clin, ui_clic,
+  glisse_boucle et glisse_rapide_boucle (les 2 prises enchaînées en une boucle).
+  Traitement : passe-haut, débruitage avec le profil de room_tone_Sophie, silences coupés,
+  fondus, volume calé sur le son provisoire remplacé, mono 44,1 kHz ; chute : son qui s'éloigne.
+  Pour refaire après un réglage : python3 tools/sons/integrer_sons_leo.py
+
+Ajoutés au jeu en 1.94 (choix de l'équipe), même traitement :
+- voix_hop (5 + les sauts 3 et 4, qui sont des voix) : gros sauts, et 1 petit saut sur 4
+- voix_aie + glace_craquement : chute sur le dos (roulade)
+- voix_joie : record, médaille d'or, arrivée en Chill, 3e figure enchaînée, médailles du Sans fin
+- grappin_tirer : quand on se met à tirer sur la corde ; grappin_rate : crochet qui ne trouve rien
+- freinage : au sol, flèche à l'opposé du mouvement au-dessus de 400 px/s
+- titre_start : écran de démarrage
+Les voix se coupent dans Options → Son (« Voix de Pinpouin »).
+
+Pas utilisés :
+- saut_01, saut_02, figure_rate (2) : l'équipe a gardé les sons actuels du jeu
+- grappin_accroche_03 : presque identique à grappin_accroche_01 (même prise)
+- room_tone_Sophie : 30 s de bruit de fond de la pièce (sert au débruitage), pas un bruitage

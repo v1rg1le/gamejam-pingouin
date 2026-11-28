@@ -45,6 +45,17 @@ extends Node2D
 @export var ceiling_clearance: float = 450.0   # comme le plafond du tutoriel : visible à l'écran, hors de portée d'un simple saut
 @export var ceiling_margin: float = 1500.0   # pas de plafond au tout début / à la toute fin
 
+# [BOOSTS 1.94] Demande de l'équipe : « des boosts dans d'autres niveaux
+# (L'Œuf, Chill…) ». Dans les Chill (704, 917), une flèche « Trackmania » au
+# pied de chaque vraie montée de la piste (pente > boost_min_climb), pas plus
+# près que boost_spacing l'une de l'autre : on remonte les bosses sans
+# PUMPer, et on arrive plus vite aux plafonds et aux sauts. Posées dans
+# « Objects » : la boucle infinie les recopie avec le reste du terrain.
+@export var add_boosts: bool = true
+@export var boost_min_climb: float = 12.0      # degrés
+@export var boost_spacing: float = 2600.0      # px entre deux boosts
+@export var boost_max: int = 12                # par tour de boucle (réparties sur tout le tour)
+
 var _period := Vector2.ZERO      # décalage entre deux copies (fin - début)
 var _start := Vector2.ZERO       # début du terrain d'origine (monde)
 var _copies := {}                # k -> Array de nœuds copiés
@@ -75,6 +86,8 @@ func _setup() -> void:
 	if lines.is_empty():
 		push_warning("[CHILL] aucun sol trouvé : pas de boucle infinie")
 		return
+	if add_boosts:
+		_add_boosts(lines, level)   # [BOOSTS 1.94]
 	var first := Vector2(INF, 0)
 	var last := Vector2(-INF, 0)
 	for line in lines:
@@ -163,6 +176,64 @@ func _copy_node(src: Node) -> Node:
 		return box
 	return src.duplicate()
 
+
+
+# --- [BOOSTS 1.94] -------------------------------------------------------------
+# Profil de la piste (tranches de 64 px, point le plus haut) ; on cherche les
+# endroits où elle MONTE vers la droite (sens du parcours) de plus de
+# boost_min_climb sur 3 tranches, et on pose une flèche au pied de la montée,
+# tournée dans l'axe de la pente, de force adaptée (PipeBend.boost_strength_for_slope).
+func _add_boosts(lines: Array, level: Node) -> void:
+	# dans « Objects » s'il existe (917), sinon avec les sols (704 n'a pas
+	# d'« Objects ») : les deux sont recopiés par la boucle infinie
+	var objects := level.get_node_or_null("Objects")
+	if objects == null:
+		objects = level.get_node_or_null("Plateforms")
+	if objects == null:
+		return
+	var buckets := _surface_buckets(lines, false)
+	var keys := buckets.keys()
+	if keys.size() < 8:
+		return
+	keys.sort()
+	var boost_scene := load("res://src/levels/boost/BoostArea.tscn")
+	var last_x := -INF
+	var n := 0
+	var cands := []
+	for i in range(2, keys.size() - 3):
+		var k: int = keys[i]
+		if not (buckets.has(k + 3) and buckets.has(k)):
+			continue
+		var a := Vector2(k * 64.0, buckets[k])
+		var b := Vector2((k + 3) * 64.0, buckets[k + 3])
+		var climb := rad_to_deg(atan2(a.y - b.y, b.x - a.x))     # > 0 : ça monte vers la droite
+		# trop raide = mur ou bord de half-pipe : pas de boost (on n'escalade pas)
+		if climb < boost_min_climb or climb > 60.0 or a.x - last_x < boost_spacing:
+			continue
+		# pied de la montée : la tranche d'avant doit être nettement moins pentue
+		var p0 := Vector2((k - 2) * 64.0, buckets.get(k - 2, a.y))
+		if rad_to_deg(atan2(p0.y - a.y, a.x - p0.x)) > climb * 0.6:
+			continue
+		cands.append([a, climb])
+		last_x = a.x
+	# trop de montées : on en garde boost_max, réparties sur tout le tour
+	var picked := []
+	for j in mini(cands.size(), boost_max):
+		picked.append(cands[int(float(j) * cands.size() / mini(cands.size(), boost_max))])
+	for c in picked:
+		var a: Vector2 = c[0]
+		var climb: float = c[1]
+		var ba = boost_scene.instantiate()
+		ba.position = objects.to_local(a + Vector2(0, -6))
+		ba.rotation_degrees = -climb
+		ba.boost_strength = PipeBend.boost_strength_for_slope(climb)
+		ba.arrow_scale = 2.0
+		ba.in_air = false
+		ba.z_index = 5
+		ba.name = "BoostChill%d" % n
+		objects.add_child(ba)
+		n += 1
+	print("[CHILL] boosts ajoutés : ", n)
 
 
 # --- [PLAFONDS 1.29] ---------------------------------------------------------

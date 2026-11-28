@@ -376,6 +376,15 @@ func _build_tabs() -> void:
 		func(v): Settings.set_option("keep_my_bg", v),
 		"Les niveaux du créateur peuvent choisir leur fond et l'heure du ciel.\nActivé : tu gardes toujours tes thèmes ci-dessus et le ciel de jour."))
 	_move(["MusicTitle", "MusicSlider", "SfxTitle", "SfxSlider"], game_box, _pages["son"])
+	# [SONS DE LÉO 1.94] voix de Pinpouin (hop, aïe, youhou), activées par défaut.
+	# Un « hop » d'essai quand on les rallume, pour entendre ce que ça change.
+	var on_voices := func(v: bool) -> void:
+		Settings.set_option("pinpouin_voices", v)
+		if v:
+			Sfx.voice("voix_hop")
+	_pages["son"].add_child(_new_switch("PinpouinVoices", "Voix de Pinpouin", Settings.pinpouin_voices,
+		on_voices,
+		"« Hop » sur les gros sauts, « aïe » quand il tombe sur le dos,\n« youhou » sur les records, l'or et les gros combos.\nCoupé : Pinpouin ne parle plus, les bruitages restent."))
 	_move(["GhostHelp", "GhostList", "PasteButton", "FolderButton"], ghost_box, _pages["fantomes"])
 	_pages["dev"].add_child(_hint("Pour régler et tester le jeu. Tout est coupé par défaut."))
 	_move(["PhysicsPanel", "ShowSpeed"], game_box, _pages["dev"])

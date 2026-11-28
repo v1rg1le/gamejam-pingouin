@@ -193,6 +193,9 @@ func _ready() -> void:
 	_add_start_massif(slot_x1)
 	_add_kickers()
 	_add_right_zigzag()      # [1.60]
+	_add_start_dome()        # [1.94] plafond lisse en courbe au-dessus du départ (idée n°2 du schéma)
+	_add_wall_bend()         # [1.94] virage en U au bout de la 1re corniche
+	_add_floor_boosts()      # [1.94] flèches « Trackmania » sur le sol du bas (vers la gauche)
 	_add_gaps_and_stalactites()
 	_add_left_path()         # [1.60] remplace la cheminée
 	_add_ceiling()
@@ -324,6 +327,10 @@ func _add_signs() -> void:
 		var b: Vector2 = z.top[1]
 		var at := a.lerp(b, 0.25)
 		signs.append([at, "bas-droite" if b.x > a.x else "bas-gauche"])
+	# [1.94] petite flèche « bas » en secours (idée n°1 du schéma, en petit) : au
+	# bout de la 1re corniche, là où l'on tombe vers la 2e
+	var z0: Dictionary = zigzag[0]
+	signs.append([z0.top[0].lerp(z0.top[1], 0.78), "bas"])   # avant le toit du virage en U
 	signs.append_array([
 		# fond du bol droit : demi-tour, tout le bas se fait vers la gauche
 		[Vector2(OUT_R - 2600.0, OUT_BOT), "gauche"],
@@ -699,6 +706,142 @@ func _add_right_zigzag() -> void:
 		zigzag.append({"attach": "mur" if on_wall else "oeuf", "top": [a, b]})
 		y = b.y + ZZ_DROP
 		on_wall = not on_wall
+
+
+# =============================================================================
+#  2 ter. [1.94] Départ : plafond lisse en courbe + coin arrondi contre la paroi
+# -----------------------------------------------------------------------------
+#  Schéma de l'équipe (28/11, « idée n°2 : implicite ») : en sortant du
+#  toboggan, des joueurs partent tout droit vers la paroi de droite au lieu de
+#  descendre le zigzag. Au lieu d'un gros panneau, le PLAFOND du niveau
+#  descend en une grande courbe douce, du haut de la grotte jusqu'à la paroi de
+#  droite : on voit (et on sent, si on saute trop haut) que le niveau descend.
+#  - Lisse : groupe « no_hook », le grappin n'y tient pas (sinon on s'y
+#    accrocherait pour repartir dans le mauvais sens).
+#  - Loin au-dessus des trajectoires normales (> 1 500 px au-dessus du
+#    toboggan et de la 1re corniche) : il ne touche que les très hauts vols.
+#  Mesure aux bots (sonde egg_start_probe, 40 façons de jouer au hasard) :
+#  TOUS finissent par glisser sur la 1re corniche et taper la paroi au bout,
+#  à ~2 400 px/s, et repartent à ~1 000 px/s : c'est la « zone rouge » du
+#  schéma. D'où le coin arrondi (quarter pipe) au pied de la paroi, là où la
+#  2e corniche la rejoint : le choc se fait sur une pente au lieu d'un mur
+#  droit, et Pinpouin repart vers la gauche sur la corniche.
+# =============================================================================
+const DOME_X0 := 4200.0        # le plafond commence à descendre ici (au-dessus de la plateforme de départ)
+const DOME_Y1 := -1250.0       # … et rejoint la paroi de droite à cette hauteur (au-dessus de la 1re corniche)
+
+func _add_start_dome() -> void:
+	# quart d'ellipse : tangent au plafond (horizontal) en haut, à la paroi
+	# (vertical) en bas ; centre en (DOME_X0, DOME_Y1).
+	var a := OUT_R - DOME_X0
+	var b := DOME_Y1 - OUT_TOP
+	var arc := PackedVector2Array()
+	for i in 49:
+		var th := deg_to_rad(90.0 * float(i) / 48.0)
+		arc.append(Vector2(DOME_X0 + a * sin(th), DOME_Y1 - b * cos(th)))
+	# remplissage : entre la courbe et le coin du haut à droite de la grotte
+	var poly := PackedVector2Array(arc)
+	poly.append(Vector2(OUT_R, OUT_TOP))
+	var body := StaticBody2D.new()
+	body.collision_layer = 2
+	body.add_to_group("no_hook")             # lisse : le grappin n'y tient pas
+	var shape := CollisionShape2D.new()
+	var segs := PackedVector2Array()
+	for i in arc.size() - 1:
+		segs.append(arc[i]); segs.append(arc[i + 1])
+	var concave := ConcavePolygonShape2D.new()
+	concave.segments = segs
+	shape.shape = concave
+	body.add_child(shape)
+	var rim := Line2D.new()
+	rim.points = arc
+	rim.width = RIM_WIDTH
+	rim.default_color = RIM_COLOR
+	rim.z_index = 2
+	body.add_child(rim)
+	add_child(body)
+	# même habillage que les parois de la grotte (on voit que c'est de la roche,
+	# pas le fond) : _add_fill, comme les bandes autour du niveau ; z = 1 pour
+	# passer devant l'ancien contour du coin (qui est maintenant dans la roche)
+	_add_fill(poly)
+	get_child(get_child_count() - 1).z_index = 1
+
+
+func _add_wall_bend() -> void:
+	# [1.94] VIRAGE EN U au bout de la 1re corniche. Essais :
+	#  1) simple coin arrondi au pied de la paroi : PIRE (~300 px/s au lieu
+	#     de ~1 000 après le choc) ;
+	#  2) U dont le haut passe au bout de la corniche : Pinpouin arrivait
+	#     au-dessus de la roche (mauvais côté du virage).
+	# Version gardée : un TUNNEL. Sur les U_ROOF_LEN derniers px de la
+	# corniche 1, un toit parallèle à la corniche, à U_CLEAR px au-dessus ;
+	# au bout, le toit s'enroule en demi-cercle (180° - 2 × la pente) jusqu'à la
+	# 2e corniche. Lancé, Pinpouin est plaqué contre le toit puis contre le bord
+	# du virage (force centrifuge, comme dans un looping), fait le tour par la
+	# droite et ressort en bas, vers la gauche, sur la corniche 2. Lent, il
+	# tombe simplement dans le virage puis sur la corniche 2.
+	var z0: Dictionary = zigzag[0]
+	var z1: Dictionary = zigzag[1]
+	var e: Vector2 = z0.top[1]                             # bout libre de la corniche 1
+	var a2: Vector2 = z1.top[0]
+	var b2: Vector2 = z1.top[1]
+	var h0 := ZZ_SLOPE_DEG                                 # cap en entrant (vers la droite, un peu en bas)
+	var turn := 180.0 - 2.0 * ZZ_SLOPE_DEG                 # on ressort au cap 180° - pente
+	var up := Vector2.from_angle(deg_to_rad(h0 - 90.0))    # normale « vers le haut » de la corniche 1
+	var along := Vector2.from_angle(deg_to_rad(h0))        # le long de la corniche 1, vers la droite
+	var p := e + up * U_CLEAR                              # entrée du virage (sur le toit, au-dessus de E)
+	# avec ce virage, la sortie est à la verticale de l'entrée, 2R·cos(pente)
+	# plus bas : on choisit R pour qu'elle tombe sur la corniche 2
+	var y2 := a2.y + (p.x - a2.x) * (b2.y - a2.y) / (b2.x - a2.x)
+	U_RADIUS = (y2 - p.y) / (2.0 * cos(deg_to_rad(ZZ_SLOPE_DEG)))
+	var center := p + Vector2.from_angle(deg_to_rad(h0 + 90.0)) * U_RADIUS
+	var arc := PackedVector2Array()
+	var n := 48
+	for i in n + 1:
+		var ang := deg_to_rad(h0 - 90.0 + turn * float(i) / n)
+		arc.append(center + Vector2.from_angle(ang) * U_RADIUS)
+	# roche : toit du tunnel, virage, puis tout ce qu'il y a à droite jusqu'à la paroi
+	var roof0 := p - along * U_ROOF_LEN                    # début du toit (au-dessus de la corniche 1)
+	var poly := PackedVector2Array([roof0 + up * U_ROOF_THICK, roof0])
+	poly.append_array(arc)                                  # toit -> virage -> sortie sur la corniche 2
+	poly.append(arc[n] + Vector2(0, 60.0))
+	poly.append(Vector2(OUT_R, arc[n].y + 60.0))
+	poly.append(Vector2(OUT_R, p.y - U_ROOF_THICK - 400.0))
+	poly.append(p + up * U_ROOF_THICK + Vector2(200.0, -400.0))
+	var body := _add_body(poly, [], 3)
+	_skin(body, ICE_TILE)
+	var inner := PackedVector2Array([roof0])
+	inner.append_array(arc)
+	_add_edge(body, inner)                                 # bordure de glace sous le toit et dans le virage
+	u_turn = {"center": center, "radius": U_RADIUS, "entry": p, "exit": arc[n]}
+
+
+## [BOOSTS 1.94] Demande de l'équipe : des boosts dans L'Œuf. Sur le sol du bas
+## (on y va vers la gauche, de trou en trou) : une flèche après le bol de
+## droite, avant le tremplin du 1er trou, et une à la reprise après chaque trou
+## franchi, pour relancer Pinpouin vers le balancier suivant. Force moyenne
+## (jaune) : on garde le geste du balancier, on va juste un peu plus vite.
+const FLOOR_BOOSTS := [8200.0, 4300.0, -1300.0]
+const FLOOR_BOOST_STRENGTH := 0.35
+const BOOST_SCENE := preload("res://src/levels/boost/BoostArea.tscn")
+
+func _add_floor_boosts() -> void:
+	for x in FLOOR_BOOSTS:
+		var ba = BOOST_SCENE.instantiate()
+		ba.position = Vector2(x, OUT_BOT - 6.0)
+		ba.rotation_degrees = 180.0          # vers la gauche (sens du parcours)
+		ba.boost_strength = FLOOR_BOOST_STRENGTH
+		ba.arrow_scale = 2.5
+		ba.in_air = false
+		ba.z_index = 5
+		add_child(ba)
+
+
+const U_CLEAR := 120.0         # [1.94] hauteur du tunnel au-dessus de la corniche 1 (Pinpouin : ~40 px)
+const U_ROOF_LEN := 650.0      # [1.94] longueur du toit avant le virage
+const U_ROOF_THICK := 260.0    # [1.94] épaisseur du toit
+var U_RADIUS := 0.0            # [1.94] rayon du virage en U (calculé)
+var u_turn := {}               # [1.94] pour les bots et les sondes
 
 
 ## Le plus loin à droite que l'œuf s'étend AU-DESSUS de y : sous le « ventre »

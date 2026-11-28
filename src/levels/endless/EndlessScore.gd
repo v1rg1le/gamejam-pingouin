@@ -241,6 +241,7 @@ static func medal_for(m: int) -> int:
 
 func _flash_medal(medal: int) -> void:
 	Sfx.play("record")   # [BRUITAGES 1.34]
+	get_tree().create_timer(0.8).timeout.connect(func(): Sfx.voice("voix_joie"))   # [SONS DE LÉO 1.94]
 	var l := _make_label(44, MEDAL_COLORS[medal])
 	l.text = "MÉDAILLE %s !" % MEDAL_NAMES[medal]
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

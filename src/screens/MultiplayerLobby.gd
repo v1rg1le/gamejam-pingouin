@@ -32,6 +32,7 @@ const RACES = [
 	["Spaghetti", "res://src/levels/LevelRandomSpaghetti.tscn"],
 	["L'Œuf", "res://src/levels/LevelEgg.tscn"],   # [MENUS 1.61] nouveau niveau, ajouté ici aussi
 	["Le Gruyère de glace", "res://src/levels/LevelGruyere.tscn"],   # [GRUYÈRE 1.62] maquette de la partie 1, à tester
+	["Gruyère surprise", "res://src/levels/LevelGruyereSurprise.tscn"],   # [GRUYÈRE SURPRISE 1.94] cavernes au hasard (mêmes pour tous : graine de l'hôte)
 ]
 
 @onready var name_edit: LineEdit = $Margin/VBox/NameRow/NameEdit

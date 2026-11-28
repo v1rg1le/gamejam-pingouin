@@ -600,6 +600,19 @@ const BALCONY := 450.0         # balcon devant une entrée
 const FINAL_LEDGE := 700.0     # long rebord devant la sortie du haut de la dernière caverne
 const STUB_TAN := 0.140541     # tan(8°) : pente des couloirs d'entrée et de sortie
 var caves: Array = []          # CaveGenerator
+## [GRUYÈRE SURPRISE 1.94] Demande de l'équipe : « d'autres niveaux à cavernes
+## avec graine tirée au hasard ». Activé, les 4 cavernes prennent chacune une
+## graine tirée au hasard À CHAQUE PARTIE (à partir de RaceManager.race_seed,
+## lui-même tiré au hasard à chaque course ; en multijoueur, imposé par
+## l'hôte : tout le monde a les mêmes cavernes).
+## Le reste (piliers du début, zones de vide, arrivée) ne change pas : les
+## cavernes sont garanties sans cul-de-sac par CaveGenerator.
+## Essai écarté : des cavernes sinueuses au hasard. Au bot, une sortie
+## ondulée tombait trop haut ou trop bas pour la zone de vide suivante
+## (réglée pour des cavernes plates) : 1 tirage sur 8 impossible à finir.
+## Les cavernes restent donc plates (comme dans le Gruyère).
+@export var random_caves := false
+var cave_seeds: Array = []     # graines tirées (affichées dans la console, pour rejouer un tirage)
 var hp_holds: Array = []       # prises de la montée vers le half-pipe (bot)
 var cave_cp = null             # dernier carrefour atteint dans les cavernes
 var cave_lip := Vector2.ZERO   # lèvre du pilier qui fait face à la caverne 1 (bot)
@@ -617,6 +630,12 @@ func _make_cave(i: int, origin: Vector2) -> CaveGenerator:
 	var g := CaveGenerator.new()
 	g.name = "Caverne%d" % (i + 1)
 	g.cave_seed = cfg.seed
+	if random_caves:
+		# [GRUYÈRE SURPRISE 1.94] graine de la caverne i tirée de la graine de la course
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash([RaceManager.race_seed, i])
+		g.cave_seed = rng.randi_range(1, 999999)
+		cave_seeds.append(g.cave_seed)
 	g.entry_lanes.assign(cfg.entries)
 	g.exit_lanes.assign(cfg.exits)
 	g.entry_angles.assign(cfg.get("theta", []))     # [1.66] angles θ / φ
@@ -629,6 +648,9 @@ func _make_cave(i: int, origin: Vector2) -> CaveGenerator:
 	# [SINUEUX 1.84] le Gruyère garde des cavernes plates (choix de l'équipe) ;
 	# Settings.cave_sinuous_test (0 par défaut) sert seulement aux essais au bot
 	g.sinuous_amp = Settings.cave_sinuous_test
+	if random_caves:
+		if i == CAVES.size() - 1:
+			print("[GRUYÈRE SURPRISE] graine de course ", RaceManager.race_seed, " -> cavernes ", cave_seeds)
 	g.position = origin
 	add_child(g)
 	caves.append(g)

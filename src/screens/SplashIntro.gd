@@ -57,6 +57,8 @@ func _ready() -> void:
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	back.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(back)
+	# [SONS DE LÉO 1.94] jingle de démarrage, une seule fois au lancement du jeu
+	Sfx.play("titre_start", -3.0, 1.0)
 	if not SHOW_INTRO_IMAGE:
 		# [1.24] simple fondu depuis la couleur du démarrage, sans image
 		_leaving = true

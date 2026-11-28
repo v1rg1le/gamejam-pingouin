@@ -102,8 +102,9 @@ const MEDAL_GOLD := {
 	"LevelRandomNiceSlope": 37.0, # bot 36,88 s avec figures, 41,32 sans : grandes descentes plus rapides (1.48 : 49,5)
 	"LevelRandomSpaghetti": 38.5, # bot 32,3 à 38,4 s selon le terrain (40,5 sur un terrain difficile) (1.48 : 33,5)
 	"LevelRandomGap": 83.0,       # [1.68] sans plafonds (air au grappin, pump puissance) : gap_bot 82,65 s (1.67 : 86,27 s, or 86,5)
-	"LevelEgg": 108.0,            # [ŒUF 1.60] zigzag + chemin de gauche + crevasse : egg_bot 106,33 s (0 chute, sans figures)
+	"LevelEgg": 106.0,            # [1.94] virage en U au bout de la 1re corniche + 3 boosts au sol du bas : egg_bot 104,50 s (1.93 : 108,18 s, or 108 ; [ŒUF 1.60] egg_bot 106,33 s)
 	"LevelGruyere": 120.0,        # [GRUYÈRE 1.67] or à 2:00 (demande de l'équipe) : Manu fait 2:07 avec des ratés et une chute ; bot 2:00,5 au hasard sans optimiser, 2:09 par le haut ou par le bas (1.66 : 130 s)
+	"LevelGruyereSurprise": 150.0, # [GRUYÈRE SURPRISE 1.94] cavernes au hasard : gruyere_bot depuis la 1re caverne 89 à 146 s selon le tirage (8 tirages ; Gruyère : 92 s), + ~24 s de piliers -> 113 à 170 s ; or large à 2:30
 }
 const SILVER_FACTOR := 1.25       # argent = or × 1,25
 const BRONZE_FACTOR := 1.6        # bronze = or × 1,6
@@ -186,6 +187,9 @@ func _is_any_drawn_level() -> bool:
 
 
 ## Vrai seulement si le niveau dessiné n'a pas de chemin virtuel : rien n'est enregistré
+## [GRUYÈRE SURPRISE 1.94] niveau aux cavernes tirées au hasard (pas de fantôme)
+const SURPRISE_LEVEL := "LevelGruyereSurprise"
+
 func _is_drawn_level() -> bool:
 	return level_path.get_file().get_basename() == DRAWN_LEVEL
 
@@ -279,6 +283,11 @@ func _prepare_level(path: String) -> void:
 		_ghost_data = null   # [MODES 1.25] pas de fantôme en mode Chill
 	if _is_drawn_level():
 		_ghost_data = null   # [CRÉATEUR 1.45] pas de fantôme sur un niveau dessiné sans chemin virtuel
+	# [GRUYÈRE SURPRISE 1.94] cavernes tirées au hasard À CHAQUE PARTIE : pas de
+	# fantôme (il imposerait sa graine, donc toujours les mêmes cavernes). Le
+	# record reste (meilleur temps, toutes cavernes confondues).
+	if path.get_file().get_basename() == SURPRISE_LEVEL:
+		_ghost_data = null
 	# [MULTI] en course réseau : seed imposé par l'hôte, pas de fantôme
 	if NetSession.in_race:
 		_ghost_data = null
@@ -513,6 +522,7 @@ func finish_race() -> bool:
 	_finish_record = {"is_record": is_record, "previous_best": previous_best}
 	if is_record:   # [BRUITAGES 1.34] petites notes montantes, juste après l'arrivée
 		get_tree().create_timer(0.7).timeout.connect(func(): Sfx.play("record"))
+		get_tree().create_timer(1.5).timeout.connect(func(): Sfx.voice("voix_joie"))   # [SONS DE LÉO 1.94] « youhou ! »
 	# [BONUS 1.20] le chrono est arrêté (temps, record et fantôme ci-dessus ne
 	# changent plus), mais s'il y a un half-pipe après l'arrivée, on laisse
 	# BONUS_TIME secondes pour y faire des figures qui comptent encore.
@@ -588,6 +598,7 @@ func _finish_chill() -> bool:
 	racing = false
 	free_ride = _has_half_pipe()
 	print("[COURSE] arrivée (Chill) | half-pipe libre : ", free_ride)
+	Sfx.voice("voix_joie")   # [SONS DE LÉO 1.94] arrivée en Chill : « youhou ! »
 	if NetSession.in_race:
 		NetSession.report_finish(race_time, 0)   # pour savoir qui est arrivé (pas de classement)
 	if _hud != null and is_instance_valid(_hud):
@@ -643,6 +654,10 @@ func _complete_race() -> void:
 		_save_best_score(level_path, speed + tricks)
 	if medal > previous_medal and not _is_drawn_level():
 		_save_best_medal(level_path, medal)
+	# [SONS DE LÉO 1.94] médaille d'or : « youhou ! » (si un record vient déjà
+	# de le faire dire, Sfx.voice() ne le répète pas)
+	if medal == 3:
+		Sfx.voice("voix_joie")
 	print("[COURSE] arrivée en ", format_time(race_time), " | record : ", is_record, " | score ", last_score)
 	if NetSession.in_race:
 		# [MULTI] annonce l'arrivée à tous (appel local immédiat + envoi aux

@@ -172,6 +172,8 @@ func bank() -> void:
 	Sfx.play("figure_ok", -2.0)
 	if combo > 1:
 		Sfx.play("combo", -3.0, 1.0 + 0.12 * (combo - 2))
+	if combo == 3:
+		Sfx.voice("voix_joie", -2.0)   # [SONS DE LÉO 1.94] 3e figure enchaînée : « youhou ! »
 	# [BOOST FIGURE 1.30] la figure réussie donne de l'élan au pingouin
 	if player != null and is_instance_valid(player) and player.has_method("trick_boost"):
 		player.trick_boost(combo)

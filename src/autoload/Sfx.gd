@@ -65,6 +65,38 @@ func _streams(name: String) -> Array:
 	return found
 
 
+## [SONS DE LÉO 1.94] Voix de Pinpouin (« voix_hop », « voix_aie », « voix_joie »).
+## Comme play(), mais :
+##  - rien si le joueur a coupé « Voix de Pinpouin » (Options → Son) ;
+##  - jamais deux voix à moins de VOICE_GAP s : une voix qui en coupe une autre,
+##    ou trois « hop » d'affilée, fatiguent vite l'oreille ;
+##  - hauteur variée moins fort que les bruitages (une voix trop aiguë ou trop
+##    grave ne ressemble plus à Pinpouin).
+const VOICE_GAP := 1.2
+var _last_voice_ms := -100000
+
+func voice(name: String, volume_db: float = 0.0) -> void:
+	if not Settings.pinpouin_voices:
+		return
+	var now := Time.get_ticks_msec()
+	if now - _last_voice_ms < int(VOICE_GAP * 1000.0):
+		return
+	_last_voice_ms = now
+	play(name, volume_db, randf_range(0.97, 1.03))
+
+
+## [SONS DE LÉO 1.94] Son « de temps en temps » : joué seulement si le même nom
+## n'a pas été joué depuis `gap` secondes (freinage tenu, traction répétée…).
+var _last_play_ms := {}
+
+func play_spaced(name: String, gap: float, volume_db: float = 0.0, pitch: float = -1.0) -> void:
+	var now := Time.get_ticks_msec()
+	if now - int(_last_play_ms.get(name, -100000)) < int(gap * 1000.0):
+		return
+	_last_play_ms[name] = now
+	play(name, volume_db, pitch)
+
+
 ## Joue un son court. pitch < 0 : hauteur un peu au hasard (évite la répétition).
 func play(name: String, volume_db: float = 0.0, pitch: float = -1.0) -> void:
 	var list := _streams(name)

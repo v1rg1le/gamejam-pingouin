@@ -60,6 +60,10 @@ var help_on_start: bool = true
 var tutorial_pause: bool = true
 var music_volume: float = 0.8
 var sfx_volume: float = 0.8   # [BRUITAGES 1.34] volume des effets (bus audio « Sound »)
+## [SONS DE LÉO 1.94] Voix de Pinpouin (« hop », « aïe », « youhou ») enregistrées
+## par Léo. Activées par défaut ; Options → Son pour les couper (certains
+## joueurs préfèrent un pingouin muet). Les bruitages, eux, restent.
+var pinpouin_voices: bool = true
 var physics_panel: bool = false   # [PHYSIQUE 1.10] bouton ⚙ du panneau de réglage en tactile
 var master_wink: bool = true      # [MAÎTRE 1.19] clin d'œil du maître ninja à chaque figure réussie
 # [VITESSE 1.48] Options → « Afficher la vitesse de Pinpouin » : petit compteur
@@ -227,6 +231,7 @@ func _load_options() -> void:
 		tutorial_pause = cfg.get_value("options", "tutorial_pause", true)
 		music_volume = clampf(float(cfg.get_value("options", "music_volume", 0.8)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("options", "sfx_volume", 0.8)), 0.0, 1.0)   # [BRUITAGES 1.34]
+		pinpouin_voices = bool(cfg.get_value("options", "pinpouin_voices", true))   # [SONS DE LÉO 1.94]
 		physics_panel = cfg.get_value("options", "physics_panel", false)
 		master_wink = cfg.get_value("options", "master_wink", true)
 		show_speed = cfg.get_value("options", "show_speed", false)   # [VITESSE 1.48]

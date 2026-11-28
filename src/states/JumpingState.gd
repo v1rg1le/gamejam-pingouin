@@ -34,6 +34,17 @@ func enter(player: CharacterBody2D, _previous_state: PlayerState) -> void:
 		print("saut contre un mur : repousse (normale %s, au sol %s)" % [wall_n.snapped(Vector2(0.01, 0.01)), player.is_on_ground])
 		return
 	player._velocity.y = player.max_speed.y * player.direction.y
+	# [SONS DE LÉO 1.94] « hop ! » de Pinpouin, mais pas à chaque saut (ça
+	# lasserait vite) : toujours quand il saute lancé (plus de HOP_SPEED px/s),
+	# sinon une fois sur HOP_CHANCE_INV. Sfx.voice() évite deux voix trop
+	# rapprochées et respecte l'option « Voix de Pinpouin ».
+	if player._velocity.length() > HOP_SPEED or randi() % HOP_CHANCE_INV == 0:
+		Sfx.voice("voix_hop", -2.0)
+
+## [SONS DE LÉO 1.94] vitesse au-dessus de laquelle un saut est « gros » (px/s)
+const HOP_SPEED := 1100.0
+## [SONS DE LÉO 1.94] petits sauts : « hop » une fois sur 4 en moyenne
+const HOP_CHANCE_INV := 4
 
 func _ready():
 	sub_state_name = "JUMPING"
