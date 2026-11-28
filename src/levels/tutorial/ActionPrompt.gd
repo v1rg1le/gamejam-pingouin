@@ -192,7 +192,7 @@ func show_prompt(p_action: String, p_text: String, p_mode := "press", p_freeze :
 	_panel.scale = Vector2(0.8, 0.8)
 	var tw := create_tween().set_ignore_time_scale(true)
 	tw.tween_property(_panel, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	Sfx.play("maitre_clin", -6.0)
+	Sfx.play("maitre_clin", 0.0)   # [SONS DE LÉO 1.94 bis] +6 dB, comme dans RaceHud
 
 
 ## Retire l'invite et rend le temps (sans émettre `done`) : atelier passé,

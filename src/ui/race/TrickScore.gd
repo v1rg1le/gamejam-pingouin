@@ -169,7 +169,9 @@ func bank() -> void:
 			break
 	_pending.clear()
 	# [BRUITAGES 1.34] « ding » de figure réussie ; un combo monte d'un cran par figure
-	Sfx.play("figure_ok", -2.0)
+	# [SONS DE LÉO 1.94 bis] -5 dB au lieu de -2 : laisse passer le clin d'œil du
+	# maître, joué en même temps (choix de l'équipe à l'écoute)
+	Sfx.play("figure_ok", -5.0)
 	if combo > 1:
 		Sfx.play("combo", -3.0, 1.0 + 0.12 * (combo - 2))
 	if combo == 3:

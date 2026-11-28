@@ -32,6 +32,22 @@ def make_loop(parts,t=0.6):
     k=int(SR*t); w=np.linspace(0,1,k)
     head=m[:k]*np.sqrt(w)+m[-k:]*np.sqrt(1-w)   # la fin se fond dans le début
     return np.concatenate([head, m[k:-k]])
+# [1.94 bis] gain en plus sur certains sons (choix de l'équipe à l'écoute), avec
+# un limiteur doux (tanh) : plus fort sans saturer.
+# grappin_accroche : +4 dB par rapport à la 1.94 (le « gling » du lancer le couvrait ; le lancer est
+# aussi baissé de 3 dB dans HookingInAirState).
+EXTRA_DB={'grappin_accroche':2.7}   # = +4 dB par rapport à la 1.94 (où le pic plafonnait déjà le son 1,3 dB sous sa cible)
+def louder(m,target):
+    # limiteur doux : y = 0,89·tanh(d·m/pic) ; on cherche la « pression » d qui
+    # donne le volume voulu (le pic reste sous 0,89, soit -1 dB)
+    pk=np.abs(m).max()
+    lo,hi=0.05,40.0
+    for _ in range(40):
+        d=(lo+hi)/2; y=0.89*np.tanh(d*m/pk)
+        if act_rms(y)<target: lo=d
+        else: hi=d
+    return 0.89*np.tanh(lo*m/pk)
+
 def save(m,path,tgt):
     m=m*(tgt/act_rms(m)); pk=np.abs(m).max()
     if pk>0.89: m*=0.89/pk
@@ -47,7 +63,9 @@ short={'atterrissage':['atterissage_01','atterissage_02','atterissage_03','atter
 for name,fl in short.items():
     tg=target(name)
     for i,f in enumerate(fl,1):
-        e=save(trim(load(L+f+'.flac',name)),f'{D}{name}_{i:02d}.wav',tg)
+        m=trim(load(L+f+'.flac',name))
+        if name in EXTRA_DB: m=louder(m,tg*10**(EXTRA_DB[name]/20))
+        e=save(m,f'{D}{name}_{i:02d}.wav',tg*10**(EXTRA_DB.get(name,0.0)/20))
         print(f'{name}_{i:02d}  <- {f}  écart volume {e:+.1f} dB')
 # [1.94] sons ajoutés au jeu (choix de l'équipe du 28/11) : nom du jeu -> (son
 # provisoire dont on prend le volume, fichiers de Léo). Les sauts 3 et 4 de Léo

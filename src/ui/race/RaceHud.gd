@@ -246,7 +246,9 @@ func show_master_wink() -> void:
 		_master = preload("res://src/ui/race/MasterWink.gd").new()
 		(_ui_root if _ui_root != null else self).add_child(_master)
 	_master.play()
-	Sfx.play("maitre_clin", -4.0)   # [BRUITAGES 1.34] petit « ting »
+	# [SONS DE LÉO 1.94 bis] +2 dB au lieu de -4 (+6 dB) : choix de l'équipe à
+	# l'écoute, le « ding » de figure réussie (joué en même temps) le couvrait
+	Sfx.play("maitre_clin", 2.0)   # [BRUITAGES 1.34] petit « ting »
 
 
 # --- [BONUS 1.20] Bandeau « BONUS HALF-PIPE » après l'arrivée ------------------

@@ -285,7 +285,9 @@ func exit(player: CharacterBody2D) -> void:
 
 func enter(player: CharacterBody2D, _previous_state: PlayerState) -> void:
 	pull_factor = 1  # par default
-	Sfx.play("grappin_lancer", -2.0)   # [BRUITAGES 1.34]
+	# [SONS DE LÉO 1.94 bis] -5 dB (au lieu de -2) : choix de l'équipe à l'écoute,
+	# le « gling » du lancer couvrait l'accroche qui part juste après (+4 dB)
+	Sfx.play("grappin_lancer", -5.0)   # [BRUITAGES 1.34]
 	_mode_initialised = false  # [GRAPPIN] le mode sera choisi à l'accroche
 	_was_hooked = false        # [GRAPPIN SANS FREIN 1.53] nouvelle accroche à venir
 	_just_hooked = false
