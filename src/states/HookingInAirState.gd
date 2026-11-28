@@ -185,9 +185,9 @@ func swing(player: CharacterBody2D, delta):
 	var rad_vel = player._velocity.dot(radius_dir)
 
 	# vitesse angulaire
-	# [GRAPPIN SANS FREIN 1.53, EN OPTION] (Player.hook_keep_speed, panneau F2,
-	# COUPÉ par défaut : le comportement d'origine reste celui du jeu tant que
-	# l'équipe ne l'a pas essayé en jouant. Voir section 63 de la doc.)
+	# [GRAPPIN SANS FREIN 1.53, PAR DÉFAUT DEPUIS 1.96] (Player.hook_keep_speed,
+	# panneau F2 ; coupé de 1.53 à 1.95, activé en 1.96 sur le choix de Manu.
+	# Voir sections 63 et 107 de la doc.)
 	# Ce calcul supprime, à chaque image, la vitesse
 	# dans l'axe de la corde (balancier « rigide », comportement d'origine,
 	# gardé tel quel ensuite). Problème : à l'image où le crochet ACCROCHE,

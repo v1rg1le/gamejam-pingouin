@@ -154,7 +154,16 @@ func _add_chunk(gap_type: int, length: float) -> void:
 			gap = rng.randf_range(4000.0, 4500.0)
 			dy = rng.randf_range(0.0, 120.0)
 			anchors.append(Vector2(end.x + gap * 0.3, end.y - 600.0))
-			anchors.append(Vector2(end.x + gap * 0.74, end.y - 600.0))
+			# [GRAPPIN SANS FREIN PAR DÉFAUT 1.96] 2e prise 1000 px au-dessus
+			# de l'île (avant : 600, comme la 1re). Depuis que le grappin garde
+			# la vitesse à l'accroche, Pinpouin sort du 1er balancier plus vite
+			# et monte jusqu'à la hauteur de l'ancienne 2e prise (~600 px) :
+			# il l'accrochait de face, la corde le TIRAIT dans le bloc de glace
+			# et il tombait (bot : 1 trou passé sur 13). 400 px plus haut, il
+			# arrive toujours SOUS la prise et fait un vrai balancier.
+			# Mesuré au bot (endless_bot.gd, trou forcé) : 22/22 avec le
+			# nouveau grappin, 21/21 avec l'ancien (option F2 à 0).
+			anchors.append(Vector2(end.x + gap * 0.74, end.y - 1000.0))
 		GRAPPIN_MONTEE:
 			# arrivée BEAUCOUP plus haute : impossible au saut, il faut lâcher
 			# la prise dans la remontée du balancier

@@ -46,6 +46,11 @@ var b = pow(0.01,1/length)
 ## [CHILL 1.28] false = pas de ligne d'arrivée (niveau Chill « Half-pipe » :
 ## on y fait des figures sans fin). Le podium et les décors restent.
 @export var with_finish: bool = true
+## [SURPRISE 1.96] false = pas les deux blocs de glace (prises du grappin)
+## qui flottent au-dessus du half-pipe. Le Gruyère surprise s'en passe :
+## demande de Manu, « qu'on puisse utiliser le half-pipe à la fin » ; ces
+## blocs, juste au-dessus des bords, coupaient les grands sauts.
+@export var with_blocks: bool = true
 
 
 #Permet d'avoir la position de la fin (x,y) y=end_height x=map_width * NUMERO MAP + SOMME DES GAP
@@ -75,8 +80,9 @@ func _ready() -> void:
 	
 
 #	add_block(Vector2(deck_length+height+flat_bottom_length/2,height))
-	add_block(Vector2(deck_length+height,-height-UNIT_SIZE*6))
-	add_block(Vector2(deck_length+height+flat_bottom_length,-height-UNIT_SIZE*6))
+	if with_blocks:   # [SURPRISE 1.96] (voir with_blocks)
+		add_block(Vector2(deck_length+height,-height-UNIT_SIZE*6))
+		add_block(Vector2(deck_length+height+flat_bottom_length,-height-UNIT_SIZE*6))
 ##HALF PIPE 1
 ## POSITION AU MILLIEU
 #	add_finish_podium(Vector2(deck_length+length+(flat_bottom_length/2),0))

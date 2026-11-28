@@ -213,7 +213,8 @@ var direction: Vector2
 const DRAG_REF_SLOPE_DEG := 10.0
 
 # =============================================================================
-#  [GRAPPIN SANS FREIN 1.53] Option d'essai (panneau F2), COUPÉE par défaut
+#  [GRAPPIN SANS FREIN 1.53] Option d'essai (panneau F2) — ACTIVÉE PAR
+#  DÉFAUT depuis la 1.96 (voir le bloc [1.96] plus bas)
 # -----------------------------------------------------------------------------
 #  Enquête 1.48 : à l'accroche du grappin, Pinpouin perd souvent un tiers de
 #  sa vitesse en une image (HookingInAirState.swing efface la vitesse dans
@@ -226,8 +227,16 @@ const DRAG_REF_SLOPE_DEG := 10.0
 #  7/16 au lieu de 18/19). À essayer en jouant avant de décider.
 #  (Un float et pas un bool : le panneau F2 ne règle que des nombres.)
 # =============================================================================
-## 1 = garder la vitesse à l'accroche du grappin (essai) ; 0 = comportement d'origine.
-@export var hook_keep_speed: float = 0.0
+#
+#  [GRAPPIN SANS FREIN PAR DÉFAUT 1.96] Choix de Manu (point du 28/11) :
+#  après l'avoir essayé, il préfère que la vitesse en l'air et la vitesse à
+#  l'accroche soient les mêmes, sans ralentissement. Valeur par défaut
+#  passée de 0.0 à 1.0. Le seul trou qui en souffrait aux bots (grappin
+#  double du Sans fin, 1/13) a été corrigé dans EndlessGenerator (2e prise
+#  plus haute) ; médailles remesurées en 1.96. Le panneau F2 permet toujours
+#  de revenir à l'ancien grappin (0).
+## 1 = garder la vitesse à l'accroche du grappin (défaut depuis 1.96) ; 0 = ancien grappin.
+@export var hook_keep_speed: float = 1.0
 
 # =============================================================================
 #  [BOOST FIGURE 1.30] Une figure réussie donne de l'élan (idée de Manu, façon

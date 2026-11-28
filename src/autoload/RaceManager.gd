@@ -101,10 +101,15 @@ const MEDAL_GOLD := {
 	"LevelRandomCorridor": 61.5,  # [1.53] bot 61,13 s avec figures (glisse lissée) ; 1.49 : 62 (bot 62,00) ; 1.48 : 66,5
 	"LevelRandomNiceSlope": 37.0, # bot 36,88 s avec figures, 41,32 sans : grandes descentes plus rapides (1.48 : 49,5)
 	"LevelRandomSpaghetti": 38.5, # bot 32,3 à 38,4 s selon le terrain (40,5 sur un terrain difficile) (1.48 : 33,5)
+	# [GRAPPIN SANS FREIN PAR DÉFAUT 1.96] remesuré avec le nouveau grappin (même
+	# graine, ancien -> nouveau) : Flat, Corridor, Spaghetti identiques (pas de
+	# grappin) ; Nice Slope 40,38 -> 36,25 s ; Hook you fool 86,05 -> 82,15 ;
+	# L'Œuf 106,25 -> 103,60 ; Gruyère bas 119,85 -> 119,90, haut 154,7 -> 141,1.
+	# Le bot reste sous l'or partout : médailles gardées.
 	"LevelRandomGap": 83.0,       # [1.68] sans plafonds (air au grappin, pump puissance) : gap_bot 82,65 s (1.67 : 86,27 s, or 86,5)
 	"LevelEgg": 106.0,            # [1.94] virage en U au bout de la 1re corniche + 3 boosts au sol du bas : egg_bot 104,50 s (1.93 : 108,18 s, or 108 ; [ŒUF 1.60] egg_bot 106,33 s)
 	"LevelGruyere": 120.0,        # [GRUYÈRE 1.67] or à 2:00 (demande de l'équipe) : Manu fait 2:07 avec des ratés et une chute ; bot 2:00,5 au hasard sans optimiser, 2:09 par le haut ou par le bas (1.66 : 130 s)
-	"LevelGruyereSurprise": 150.0, # [GRUYÈRE SURPRISE 1.94] cavernes au hasard : gruyere_bot depuis la 1re caverne 89 à 146 s selon le tirage (8 tirages ; Gruyère : 92 s), + ~24 s de piliers -> 113 à 170 s ; or large à 2:30
+	"LevelGruyereSurprise": 155.0, # [SURPRISE 1.96] nouveau début tiré au hasard, cavernes sinueuses, montagne taillée + grand half-pipe : gruyere_bot de bout en bout 130,8 à 154,3 s (7 tirages, 0 à 1 chute) ; or large à 2:35 (1.94 : 150 s, cavernes plates et début du Gruyère)
 }
 const SILVER_FACTOR := 1.25       # argent = or × 1,25
 const BRONZE_FACTOR := 1.6        # bronze = or × 1,6

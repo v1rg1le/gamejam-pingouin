@@ -161,9 +161,16 @@ func _ready() -> void:
 	# au bot, sans PUMP, partir à plat ne donnait que 450 px/s au 1er trou
 	# (impossible à franchir). Ici on arrive lancé, même sans pomper.
 	spawn_point = Vector2(START_RAMP.x + 150.0, START_RAMP.y - 80.0)
-	checkpoints.append({"name": "départ", "pos": spawn_point, "vel": Vector2(300, 0), "x": -INF})
-	for m in 3:
-		cur = _build_motif(m, cur)
+	if random_caves:
+		# [SURPRISE 1.96] le Gruyère surprise a SON PROPRE DÉBUT (demande de
+		# Manu : « le début du niveau différent ») : une descente de sauts
+		# tirés au hasard à chaque partie (voir _build_surprise_start), au
+		# lieu des 3 motifs piliers / bols du Gruyère de glace.
+		cur = _build_surprise_start()
+	else:
+		checkpoints.append({"name": "départ", "pos": spawn_point, "vel": Vector2(300, 0), "x": -INF})
+		for m in 3:
+			cur = _build_motif(m, cur)
 	_add_caves(cur)   # [CAVERNES 1.63] (remplace l'arrivée provisoire de la 1.62)
 	get_parent()._set_spawn_position(spawn_point)
 
@@ -446,6 +453,245 @@ func _add_bowl(m: int, entry: Vector2) -> Vector2:
 	return lip
 
 
+# =============================================================================
+#  [SURPRISE 1.96] DÉBUT DU GRUYÈRE SURPRISE : « La descente des séracs »
+# -----------------------------------------------------------------------------
+#  Demande de Manu (point du 28/11) : « dans Gruyère surprise, le début du
+#  niveau différent ». Avant (1.94), le Gruyère surprise reprenait les 3
+#  motifs piliers / bols / grand saut du Gruyère de glace : seules les
+#  cavernes changeaient. Maintenant, le début est AUSSI tiré au hasard à
+#  chaque partie (même graine que les cavernes : RaceManager.race_seed ; en
+#  multijoueur, la même pour tous) :
+#   - une grande pente de départ (on part lancé, sans avoir à pomper) ;
+#   - puis SURPRISE_SECTIONS sauts à la suite. Chaque saut = un pilier dont
+#     le dessus descend dans un creux puis remonte vers un tremplin (angle,
+#     longueur, profondeur tirés au hasard), au-dessus du vide ; deux sortes :
+#       « tremplin » : on se pose sur la pente du pilier suivant, placée SOUS
+#                      la trajectoire calculée (on atterrit dans le sens de
+#                      la pente, comme un saut à ski) ;
+#       « œuf »      : le pilier suivant est PLUS HAUT que la fin du saut, il
+#                      faut grappiner l'œuf au-dessus et se laisser retomber
+#                      de l'autre côté (même règle que les motifs 2 et 3 du
+#                      Gruyère de glace : sans l'œuf, on passe sous le bord) ;
+#   - le dernier saut se pose sur le pilier qui mène à la 1re caverne
+#     (_add_caves, inchangé).
+#  Les vitesses au bord des tremplins sont CALCULÉES (glisse avec gravité,
+#  frottement et air, mêmes lois que Player : _slide_speed), puis les
+#  pentes d'arrivée sont posées sur la trajectoire (_trajectory). Vérifié au
+#  bot sur plusieurs graines (doc de migration, section 107).
+#  Aucun asset ajouté : piliers, œufs et bordures sont ceux du Gruyère.
+# =============================================================================
+const SURPRISE_SECTIONS := 5
+## Pente d'entrée de chaque pilier (degrés) : la même que la pente qui mène
+## aux cavernes (_add_caves part à 26°), pour que tous les raccords se fassent
+## sans cassure.
+const SURPRISE_IN_DEG := 26.0
+## Vitesse d'entrée prévue sur chaque pilier (px/s) : au plus lent (on
+## réapparaît au point de passage du pilier avec SURPRISE_RESPAWN_V) et au
+## plus rapide (on arrive lancé du saut d'avant en pompant).
+const SURPRISE_RESPAWN_V := 1100.0
+const SURPRISE_FAST_V := 1900.0
+## [SURPRISE 1.96] amplitude des vagues des cavernes (voir _make_cave)
+const SURPRISE_SINU_AMP := 900.0
+var surprise_sections: Array = []   # [{kind, lip, edge, v_lo, v_nom, v_hi}] (bot, doc)
+
+
+## Vitesse au bout d'une ligne de sol `top` (de gauche à droite) en partant à
+## `v_in` (px/s) : gravité le long de la pente, frottement de glisse μ·g·cos θ
+## et résistance de l'air k·v² (mêmes lois que Player._apply_air_drag_and_friction).
+## `pump` = true : Pinpouin pompe dans les descentes (même loi que
+## Player.apply_pump_accel : force limitée sous pump_max_speed, puissance
+## limitée au-dessus) — c'est ce que fait un bon joueur, et ce qui donne les
+## sauts les plus longs.
+## Renvoie 0 si Pinpouin s'arrête avant le bout (montée trop forte).
+func _slide_speed(top: PackedVector2Array, v_in: float, pump := false) -> float:
+	var mu := 0.02
+	var p_acc := 450.0
+	var p_bonus := 1.5
+	var p_max := 1650.0
+	var p_pow := 182500.0
+	var res = load("res://src/actors/Player.gd")
+	if res != null:
+		var pl = res.new()
+		mu = pl.ground_friction
+		p_acc = pl.pump_accel
+		p_bonus = pl.pump_slope_bonus
+		p_max = pl.pump_max_speed
+		p_pow = pl.pump_power()
+		pl.free()
+	var v := v_in
+	for i in top.size() - 1:
+		var d: Vector2 = top[i + 1] - top[i]
+		var ds := d.length()
+		if ds < 0.01:
+			continue
+		var sin_t := d.y / ds          # > 0 = on descend (y vers le bas)
+		var cos_t := absf(d.x) / ds
+		# petits pas de 20 px : dv = a · dt, dt = ds / v
+		var n := maxi(1, int(ds / 20.0))
+		for _k in n:
+			var a := G * sin_t - mu * G * cos_t - K * v * v
+			if pump and sin_t > 0.0:
+				var pa := p_acc + G * sin_t * p_bonus
+				if v > p_max:
+					pa = minf(pa, p_pow / v)
+				a += pa
+			v += a * (ds / n) / maxf(v, 50.0)
+			if v <= 0.0:
+				return 0.0
+	return v
+
+
+## Premier point où une trajectoire (`traj`) passe SOUS la ligne de sol
+## `top` (de gauche à droite) : là où Pinpouin s'y pose. Vector2.INF si
+## elle ne la touche pas.
+func _first_hit(traj: PackedVector2Array, top: PackedVector2Array) -> Vector2:
+	for q in traj:
+		if q.x < top[0].x or q.x > top[top.size() - 1].x:
+			continue
+		for i in top.size() - 1:
+			if top[i].x <= q.x and top[i + 1].x > q.x:
+				var y := lerpf(top[i].y, top[i + 1].y, (q.x - top[i].x) / (top[i + 1].x - top[i].x))
+				if q.y >= y:
+					return q
+				break
+	return Vector2.INF
+
+
+## Dessus d'un pilier du début surprise : pente d'entrée SURPRISE_IN_DEG,
+## creux `run` px plus loin et `dip` px plus bas, puis remontée de `rise`
+## vers le tremplin (angle `lip_deg`).
+func _surprise_top(edge: Vector2, run: float, dip: float, rise: float, lip_deg: float) -> PackedVector2Array:
+	var valley := edge + Vector2(run, dip)
+	var lip := valley + Vector2(rise * 2.6, -rise)
+	return _join(_hermite(edge, valley, SURPRISE_IN_DEG, 0.0, 20), _hermite(valley, lip, 0.0, -lip_deg, 16))
+
+
+## Construit le départ et les sauts ; renvoie le bord du pilier d'arrivée du
+## dernier saut (le pilier qui mène aux cavernes y commence).
+func _build_surprise_start() -> Vector2:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([RaceManager.race_seed, "début surprise"])
+	# --- 1) tirage des sortes de sauts : le 1er est toujours un tremplin (on
+	# découvre le niveau), jamais deux œufs de suite, au moins un œuf
+	var kinds: Array = ["tremplin"]
+	for k in range(1, SURPRISE_SECTIONS):
+		var egg_ok: bool = kinds[k - 1] != "oeuf"
+		kinds.append("oeuf" if egg_ok and rng.randf() < 0.45 else "tremplin")
+	if not kinds.has("oeuf"):
+		kinds[2] = "oeuf"
+	print("[GRUYÈRE SURPRISE] début : ", kinds)
+	# --- 2) grande pente de départ, jusqu'au bord du 1er pilier
+	var edge := Vector2.ZERO
+	var start_top := PackedVector2Array([Vector2(-2600.0, -1500.0), Vector2(-2200.0, -1490.0)])
+	start_top = _join(start_top, _hermite(Vector2(-2200.0, -1490.0), edge, 4.0, SURPRISE_IN_DEG, 24))
+	spawn_point = Vector2(-2450.0, -1580.0)
+	checkpoints.append({"name": "départ", "pos": spawn_point, "vel": Vector2(300, 0), "x": -INF})
+	# dessus du pilier courant (le pilier du saut k), tiré au hasard
+	var cur_top := _surprise_top(edge, rng.randf_range(1100.0, 1500.0), rng.randf_range(300.0, 420.0),
+		rng.randf_range(150.0, 260.0), rng.randf_range(14.0, 24.0))
+	# vitesse d'entrée la plus lente sur le pilier courant : celle de la
+	# réapparition, ou bien moins après un œuf (on lâche l'œuf presque à
+	# l'arrêt et on retombe sur la descente : ~400 px/s mesuré au bot)
+	var vin_lo := SURPRISE_RESPAWN_V
+	for k in SURPRISE_SECTIONS:
+		var lip: Vector2 = cur_top[cur_top.size() - 1]
+		var d_last: Vector2 = cur_top[cur_top.size() - 1] - cur_top[cur_top.size() - 2]
+		var lip_deg := -rad_to_deg(atan2(d_last.y, d_last.x))
+		if k == 0:
+			_add_pillar(_join(start_top, cur_top))   # la pente de départ et le 1er pilier : un seul bloc
+		else:
+			_add_pillar(cur_top)
+			# point de passage au début du pilier (on y réapparaît lancé)
+			checkpoints.append({"name": "saut %d" % (k + 1), "pos": cur_top[2] + Vector2(0, -60),
+				"vel": Vector2(SURPRISE_RESPAWN_V, 0), "x": cur_top[0].x + 50.0})
+		# --- 3) vitesses au bord du tremplin : au plus lent (on vient de
+		# réapparaître, sans pomper), au plus vite (on arrive lancé en pompant)
+		var v_lo: float
+		var v_hi: float
+		if k == 0:
+			var whole := _join(start_top, cur_top)
+			v_lo = _slide_speed(whole, 300.0, false)
+			v_hi = _slide_speed(whole, 300.0, true)
+		else:
+			v_lo = _slide_speed(cur_top, vin_lo, false)
+			v_hi = _slide_speed(cur_top, SURPRISE_FAST_V, true)
+		v_lo = maxf(v_lo, 500.0)
+		v_hi = maxf(v_hi, v_lo + 50.0)
+		var v_mid := (v_lo + v_hi) * 0.5
+		var dir := Vector2.from_angle(deg_to_rad(-lip_deg))
+		var traj_lo := _trajectory(lip, dir * v_lo, lip.y + 5000.0)
+		var traj_mid := _trajectory(lip, dir * v_mid, lip.y + 5000.0)
+		var traj_hi := _trajectory(lip, dir * v_hi, lip.y + 5000.0)
+		var next_top := PackedVector2Array()
+		var target: Vector2
+		var dip := rng.randf_range(300.0, 420.0)
+		var rise := rng.randf_range(150.0, 260.0)
+		var nlip_deg := rng.randf_range(14.0, 24.0)
+		if kinds[k] == "tremplin":
+			# --- 4a) on se pose sur la pente d'entrée du pilier suivant. Son
+			# bord est 70 px SOUS le saut le plus lent, là où celui-ci descend
+			# déjà à 20° (il se pose juste après le bord, dans le sens de la
+			# pente) ; le creux est assez loin pour que le saut le plus rapide
+			# se pose AVANT lui, sur la pente qui descend (sinon on allonge).
+			var ex := lip.x + 400.0
+			for q in range(1, traj_lo.size()):
+				var dd: Vector2 = traj_lo[q] - traj_lo[q - 1]
+				if dd.y > 0.0 and atan2(dd.y, dd.x) >= deg_to_rad(20.0):
+					ex = maxf(traj_lo[q].x, lip.x + 400.0)
+					break
+			var nedge := Vector2(ex, _traj_y(traj_lo, ex) + 70.0)
+			var run := 1100.0
+			while true:
+				next_top = _surprise_top(nedge, run, maxf(dip, run * 0.28), rise, nlip_deg)
+				var hit := _first_hit(traj_hi, next_top)
+				var valley_x: float = nedge.x + run
+				if (hit != Vector2.INF and hit.x < valley_x - 150.0) or run >= 3600.0:
+					break
+				run += 250.0
+			target = nedge + Vector2(run * 0.5, 300.0)
+		else:
+			# --- 4b) œuf : plateforme plus haute que la fin du saut (comme les
+			# motifs 2 et 3, _build_motif), réglée sur le saut moyen ; la
+			# descente est posée EGG_DROP sous l'œuf, repoussée tant que le saut
+			# moyen sans grappin passerait au-dessus de son bord (sans l'œuf,
+			# on tombe ; un saut très rapide peut s'en passer)
+			var span := 1200.0
+			for i in range(1, traj_mid.size()):
+				if traj_mid[i].y >= lip.y and traj_mid[i].x > lip.x + 100.0:
+					span = traj_mid[i].x - lip.x
+					break
+			var x2: float = lip.x + span * 1.05
+			var high := Vector2(x2, _traj_y(traj_mid, x2) - 280.0)
+			var egg := high + Vector2(120.0, -440.0)
+			var name := "surprise_oeuf%d" % (k + 1)
+			_add_egg(name, egg)
+			var ey: float = egg.y + EGG_DROP
+			var ex: float = egg.x + EGG_LAND_MIN
+			while _traj_y(traj_mid, ex) < ey + 150.0 and ex < egg.x + 1500.0:
+				ex += 50.0
+			var nedge := Vector2(ex, ey)
+			platforms_high.append({"edge": nedge, "egg": name, "motif": 10 + k})
+			# après l'œuf on repart presque à l'arrêt : pilier plus long et plus
+			# creux, pour reprendre de l'élan avant le saut suivant
+			next_top = _surprise_top(nedge, rng.randf_range(1500.0, 1900.0), dip + 120.0, rise, nlip_deg)
+			target = egg
+		var ne: Vector2 = next_top[0]
+		# zone de dézoom (caméra) : du tremplin jusqu'à l'arrivée
+		var top_y := minf(lip.y, target.y) - 900.0
+		var rect := Rect2(Vector2(lip.x - 1200.0, top_y), Vector2(ne.x - lip.x + 2400.0, ne.y - top_y + 1200.0))
+		jump_zones.append({"rect": rect, "target": target, "motif": 10 + k, "lip": lip, "traj": traj_mid})
+		surprise_sections.append({"kind": kinds[k], "lip": lip, "edge": ne, "v_lo": v_lo, "v_hi": v_hi})
+		print("[GRUYÈRE SURPRISE] saut %d (%s) : tremplin %d°, vitesse prévue %d à %d px/s, arrivée en x = %d (%d px après le tremplin)" % [k + 1, kinds[k], roundi(lip_deg), roundi(v_lo), roundi(v_hi), roundi(ne.x), roundi(ne.x - lip.x)])
+		vin_lo = 400.0 if kinds[k] == "oeuf" else SURPRISE_RESPAWN_V
+		if k == SURPRISE_SECTIONS - 1:
+			# le dernier saut se pose sur le pilier qui mène aux cavernes
+			# (_add_caves part de son bord, à 26° comme nos pentes d'entrée)
+			return ne
+		cur_top = next_top
+	return Vector2.ZERO
+
+
 ## Petite prise ronde (même dessin que les prises des cavernes et de L'Œuf).
 const HOLD_TEXTURE := preload("res://sprites/levels/egg/prise.png")
 func _add_small_hold(name: String, center: Vector2) -> void:
@@ -648,6 +894,17 @@ func _make_cave(i: int, origin: Vector2) -> CaveGenerator:
 	# [SINUEUX 1.84] le Gruyère garde des cavernes plates (choix de l'équipe) ;
 	# Settings.cave_sinuous_test (0 par défaut) sert seulement aux essais au bot
 	g.sinuous_amp = Settings.cave_sinuous_test
+	if random_caves and Settings.cave_sinuous_test <= 0.0:
+		# [SURPRISE 1.96] demande de Manu : « les cavernes avec plus de
+		# sinusoïde » dans le Gruyère surprise (le Gruyère de glace reste
+		# plat). Amplitude SURPRISE_SINU_AMP (vagues de ±900 px, comme les
+		# essais validés au bot en 1.84) ; longueur de vague tirée de la
+		# graine de la caverne (2 à 3 colonnes : virages plus ou moins
+		# serrés). Voir SURPRISE_SINU_AMP pour la mesure au bot.
+		var srng := RandomNumberGenerator.new()
+		srng.seed = hash([RaceManager.race_seed, i, "vague"])
+		g.sinuous_amp = SURPRISE_SINU_AMP
+		g.sinuous_wave = srng.randf_range(2.0, 3.0)
 	if random_caves:
 		if i == CAVES.size() - 1:
 			print("[GRUYÈRE SURPRISE] graine de course ", RaceManager.race_seed, " -> cavernes ", cave_seeds)
@@ -699,7 +956,10 @@ func _add_caves(edge: Vector2) -> void:
 		var g := _make_cave(i, _cave_origin_for_entry(k0 + Vector2(VOID_FAR, VOID_DROP)))
 		_add_void_zone(prev, g)
 		prev = g
-	_add_final(prev)
+	if random_caves:
+		_add_final_surprise(prev)   # [SURPRISE 1.96] montagne taillée + grand half-pipe
+	else:
+		_add_final(prev)
 
 
 ## [1.66] Bout du virage de sortie de l'étage l (tremplin ou plongeon),
@@ -897,6 +1157,184 @@ func _add_final(g: CaveGenerator) -> void:
 	print("[GRUYÈRE] half-pipe en ", hp.position, " ; arche x = ", finish_x)
 
 
+# =============================================================================
+#  [SURPRISE 1.96] ARRIVÉE DU GRUYÈRE SURPRISE : la montagne taillée et le
+#  grand half-pipe
+# -----------------------------------------------------------------------------
+#  Demandes de Manu (point du 28/11) :
+#   - « une caverne type montagne taillée, sympa à mettre à la toute fin » :
+#     une MONTAGNE (même bloc que « Caverne taillée → Montagne » du créateur,
+#     DrawnLevel.carved_base) creusée de DEUX galeries :
+#       · galerie du BAS : tout droit, au niveau de la piste (le sol est la
+#         piste elle-même : pas de marche à l'entrée ni à la sortie), avec
+#         des boosts pour garder l'élan ;
+#       · galerie du HAUT : on y entre par la sortie du HAUT de la dernière
+#         caverne (une passerelle y mène), elle serpente puis redescend
+#         rejoindre la galerie du bas avant la sortie ;
+#     la roche est accrochable partout (comme dans le créateur) ;
+#   - « pouvoir utiliser le half-pipe à la fin » : un half-pipe PLUS GRAND
+#     (768 px de haut au lieu de 448, decks de 1024 px), SANS les deux blocs
+#     de glace qui flottaient juste au-dessus (ils coupaient les grands
+#     sauts), et une caméra qui dézoome pour le montrer en entier pendant
+#     qu'on y fait des figures (bonus du mode Score, glisse libre en Chill).
+#  L'arche reste sur le deck gauche du half-pipe : les deux routes de la
+#  montagne y arrivent.
+# =============================================================================
+const MOUNTAIN_W := 7200.0         # largeur de la montagne (px)
+const MOUNTAIN_H := 2600.0         # hauteur du sommet au-dessus de la piste
+const MOUNTAIN_GAP := 2400.0       # piste entre la dernière caverne et le pied de la montagne
+const LOW_TUBE_R := 300.0          # galerie du bas : 460 px de haut au-dessus de la piste
+const HIGH_TUBE_R := 260.0         # galerie du haut : « Normale » du créateur (520 px)
+const BIG_HP_HEIGHT := 768.0       # half-pipe d'arrivée (HalfPipe.height, 12 × 64)
+const BIG_HP_DECK := 1024.0        # (HalfPipe.deck_length, 16 × 64)
+const BIG_HP_FLAT := 640.0         # (HalfPipe.flat_bottom_length, 10 × 64)
+var mountain_rect := Rect2()       # (bot, caméra)
+var big_hp_rect := Rect2()         # le half-pipe d'arrivée en entier (caméra)
+
+
+func _add_final_surprise(g: CaveGenerator) -> void:
+	var x0 := _exit_end(g, g.exit_lanes.min())   # sortie du HAUT
+	var x1 := _exit_end(g, g.exit_lanes.max())   # sortie du BAS
+	# --- 1) piste du BAS : petite descente (8° -> plat) puis tout droit
+	# jusqu'au half-pipe, sous la montagne. Au moins 900 px sous la
+	# passerelle du haut (place pour la galerie du bas et la passerelle).
+	var a_hi := x0 + Vector2(900.0, 90.0)        # début du plat de la passerelle
+	var y_low := maxf(x1.y + 90.0, a_hi.y + 900.0)
+	var b_low := Vector2(x1.x + 900.0, y_low)
+	var mx := maxf(x0.x, x1.x) + MOUNTAIN_GAP        # pied gauche de la montagne
+	var hx := mx + MOUNTAIN_W + 900.0                # bord gauche du half-pipe
+	var low_line := _join(_hermite(x1, b_low, 8.0, 0.0, 10), PackedVector2Array([b_low, Vector2(hx, y_low)]))
+	var low_poly := low_line.duplicate()
+	low_poly.append(Vector2(hx, y_low + 4000.0))
+	low_poly.append(Vector2(x1.x, y_low + 4000.0))
+	_add_body(low_poly, [low_line], 2)
+	# --- 2) la montagne (bloc « Montagne » du créateur, posé sur la piste)
+	var hup := y_low - a_hi.y                        # hauteur de la galerie du haut au-dessus de la piste
+	var o := {"type": "carved", "pos": Vector2(mx, y_low - MOUNTAIN_H), "rot": 0.0, "scale": 1.0,
+		"props": {"base": "mountain", "w": MOUNTAIN_W, "h": MOUNTAIN_H, "outline": [], "ops": []}}
+	# flanc gauche à la hauteur de la galerie du haut (pour y amener la passerelle)
+	var base := DrawnLevel.carved_base(o)
+	var flank_x := 0.0
+	for i in range(1, base.size()):
+		if base[i].y <= MOUNTAIN_H - hup:
+			flank_x = base[i].x
+			break
+	# galerie du BAS : tube droit dont le bas passe SOUS le pied de la
+	# montagne (le sol de la galerie est la piste : aucun raccord)
+	var yc_low := MOUNTAIN_H - (LOW_TUBE_R - 140.0)
+	var ops: Array = [{"k": "tunnel", "r": LOW_TUBE_R, "p": [-400.0, yc_low, MOUNTAIN_W + 400.0, yc_low]}]
+	# galerie du HAUT : son plancher (bas du tube) est au niveau de la
+	# passerelle ; elle avance à plat, ondule un peu, puis redescend en
+	# courbe douce (Hermite, points serrés : sol sans cassure) jusqu'à la
+	# galerie du bas, qu'elle rejoint aux 4/5 de la montagne
+	var yc_hi := MOUNTAIN_H - hup - HIGH_TUBE_R
+	var hi_pts := PackedVector2Array([Vector2(-400.0, yc_hi), Vector2(flank_x + 900.0, yc_hi)])
+	hi_pts = _join(hi_pts, _hermite(Vector2(flank_x + 900.0, yc_hi), Vector2(MOUNTAIN_W * 0.45, yc_hi - 180.0), 0.0, 0.0, 16))
+	hi_pts = _join(hi_pts, _hermite(Vector2(MOUNTAIN_W * 0.45, yc_hi - 180.0), Vector2(MOUNTAIN_W * 0.8, yc_low - 40.0), 0.0, 10.0, 28))
+	var flat_hi: Array = []
+	for q in hi_pts:
+		flat_hi.append(q.x)
+		flat_hi.append(q.y)
+	ops.append({"k": "tunnel", "r": HIGH_TUBE_R, "p": flat_hi})
+	o.props.ops = ops
+	_add_carved_block(o)
+	mountain_rect = Rect2(Vector2(mx, y_low - MOUNTAIN_H), Vector2(MOUNTAIN_W, MOUNTAIN_H))
+	# --- 3) passerelle du HAUT : de la sortie du haut jusque dans la galerie
+	# du haut (elle entre de 150 px dans la roche : même hauteur que le
+	# plancher taillé, raccord à plat)
+	var hi_line := _join(_hermite(x0, a_hi, 8.0, 0.0, 10), PackedVector2Array([a_hi, Vector2(mx + flank_x + 150.0, a_hi.y)]))
+	_add_slab(hi_line, 240.0)
+	# --- 4) boosts : sur la piste avant la montagne et dans la galerie du bas
+	# (au sol, force 0,35 comme les boosts au sol de L'Œuf : on garde l'élan
+	# sur ces ~10 000 px de plat)
+	for bxx in [b_low.x + 500.0, mx + 300.0, mx + MOUNTAIN_W * 0.3, mx + MOUNTAIN_W * 0.6, mx + MOUNTAIN_W + 200.0]:
+		_add_boost_node({"pos": Vector2(bxx, y_low), "rot": 0.0, "strength": 0.35, "scale": 2.0, "air": false})
+	# --- 5) le grand half-pipe (sans blocs au-dessus), arche sur le deck gauche
+	var hp = half_pipe_res.instantiate()
+	hp.with_finish = false
+	hp.with_blocks = false
+	hp.height = BIG_HP_HEIGHT
+	hp.deck_length = BIG_HP_DECK
+	hp.flat_bottom_length = BIG_HP_FLAT
+	# (map_width est calculé à la création avec les valeurs par défaut : on le refait)
+	hp.map_width = 2.0 * BIG_HP_DECK + 2.0 * BIG_HP_HEIGHT + BIG_HP_FLAT
+	hp.position = Vector2(hx, y_low + BIG_HP_HEIGHT + hp.deck_length_start)
+	add_child(hp)
+	hp_x = hx
+	hp_deck_y = y_low
+	hp_holds = []
+	var hp_w: float = hp.map_width
+	# cadre de la caméra : le creux et les deux bords (pas les longs decks :
+	# avec eux, Pinpouin devenait minuscule à l'écran)
+	big_hp_rect = Rect2(Vector2(hx + BIG_HP_DECK * 0.6, y_low - 500.0), Vector2(hp_w - BIG_HP_DECK * 1.2, BIG_HP_HEIGHT + 560.0))
+	finish_x = hx + 300.0
+	var gate = finish_gate_res.instantiate()
+	gate.position = Vector2(finish_x, y_low)
+	gate.finish_band_height = 2200.0
+	add_child(gate)
+	# mur de roche au bout du deck de droite (visible, comme dans le Gruyère)
+	var wx: float = hx + hp_w
+	_add_body(PackedVector2Array([Vector2(wx, y_low - 3000.0), Vector2(wx + 600.0, y_low - 3000.0),
+		Vector2(wx + 600.0, y_low + 5000.0), Vector2(wx, y_low + 5000.0)]), [], 2)
+	final_ramp = low_line
+	print("[GRUYÈRE SURPRISE] montagne en x = %d ; galerie du haut à %d px au-dessus de la piste ; half-pipe en %s" % [roundi(mx), roundi(hup), hp.position])
+
+
+## [SURPRISE 1.96] Bloc taillé (même rendu que DrawnGenerator._add_carved :
+## roche en tranches, voile de glace dans les galeries, collisions en
+## segments, bordures de glace ; grappin accroché partout dans la roche).
+func _add_carved_block(o: Dictionary) -> void:
+	var d := DrawnLevel.carved_data(o)
+	var root := Node2D.new()
+	root.name = "MontagneTaillee"
+	root.position = o.pos
+	add_child(root)
+	var rock := Node2D.new()
+	rock.name = "Roche"
+	rock.z_index = 1
+	root.add_child(rock)
+	for pc in d.pieces:
+		var f := Polygon2D.new()
+		f.polygon = pc
+		f.color = CaveGenerator.ROCK_COLOR
+		f.antialiased = false
+		rock.add_child(f)
+	var glass := Node2D.new()
+	glass.name = "Glace"
+	glass.z_index = -5
+	root.add_child(glass)
+	for v in d.veil:
+		var gl := Polygon2D.new()
+		gl.polygon = v
+		gl.color = CaveGenerator.GLASS_COLOR
+		gl.texture = CaveGenerator.GLASS_TILE
+		gl.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		gl.texture_scale = Vector2.ONE / 6.0
+		glass.add_child(gl)
+	var body := StaticBody2D.new()
+	body.name = "Collisions"
+	body.collision_layer = 2
+	root.add_child(body)
+	if d.segs.size() >= 2:
+		var shape := ConcavePolygonShape2D.new()
+		shape.segments = d.segs
+		var cs := CollisionShape2D.new()
+		cs.shape = shape
+		body.add_child(cs)
+	for ch in d.chains:
+		if (ch as PackedVector2Array).size() < 2:
+			continue
+		var edge := Line2D.new()
+		edge.texture = EDGE_TEXTURE
+		edge.texture_mode = Line2D.LINE_TEXTURE_TILE
+		edge.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		edge.width = 64.0
+		edge.position = Vector2(0, 28)
+		edge.points = ch
+		edge.z_index = 3
+		root.add_child(edge)
+
+
 var final_ramp := PackedVector2Array()   # [1.66] rampe finale (bot)
 const BOOST_SCENE := preload("res://src/levels/boost/BoostArea.tscn")
 
@@ -982,6 +1420,12 @@ func _update_camera_focus(p) -> void:
 		var cf := _cave_focus(pos)
 		target = cf[0]
 		target2 = cf[1]
+	if target == null and big_hp_rect.size.x > 0.0 and pos.x > big_hp_rect.position.x - 400.0:
+		# [SURPRISE 1.96] dans le grand half-pipe d'arrivée : on dézoome pour
+		# le voir en entier (les deux bords), pendant les figures
+		target = big_hp_rect.position
+		target2 = big_hp_rect.end
+		min_zoom = 0.4
 	p.camera.focus_min_zoom = min_zoom if target != null else p.camera.FOCUS_MIN_ZOOM
 	p.camera.focus_point = target
 	if "focus_point2" in p.camera:
