@@ -1043,8 +1043,18 @@ func _has_rescue_hook_in_reach(space: PhysicsDirectSpaceState2D) -> bool:
 	return false
 
 
+## [PILOTE AUTO 2.0] Si ce Callable est valide et renvoie vrai, la chute est
+## évitée : le pilote automatique du mode enfant (KidAssist) vient de poser
+## Pinpouin ailleurs (« ne tombe jamais »). Vide le reste du temps.
+var death_guard := Callable()
+
 func die() -> void:
 	if _respawning:
+		return
+	if death_guard.is_valid() and death_guard.call():
+		_fall_timer = 0.0
+		_doomed_timer = 0.0
+		_last_support_y = global_position.y
 		return
 	death_count += 1
 	print("[MORT] chute ! (mort n°", death_count, ")")
@@ -1229,7 +1239,13 @@ const MOUSE_AIM_MEMORY := 2.0
 var _mouse_moved_at := -100.0     # dernier mouvement réel de la souris (s)
 var _hook_by_mouse := false       # dernier grappin lancé au clic (et pas à Espace)
 
+## [PILOTE AUTO 2.0] visée du pilote automatique du mode enfant (KidAssist) ;
+## Vector2.ZERO = pas de pilote, visée normale selon les commandes
+var pilot_aim := Vector2.ZERO
+
 func _get_aim_direction() -> Vector2:
+	if pilot_aim != Vector2.ZERO:
+		return pilot_aim   # [PILOTE AUTO 2.0]
 	match Settings.controls:
 		Settings.GAMEPAD:
 			return Vector2(
@@ -1565,6 +1581,17 @@ func _update_sounds() -> void:
 			Sfx.loop("vent_boucle", clampf(speed / 1600.0, 0.0, 1.0) * 0.45)
 			if speed > 1300.0:
 				Sfx.loop("vitesse_boucle", clampf((speed - 1300.0) / 600.0, 0.0, 1.0) * 0.35)
+	# [SON DU MANUAL 2.0] son PROVISOIRE (généré, en attendant celui de Léo) :
+	# frottement fin de la tail ou du bec sur la glace tant qu'on tient un
+	# manual, un nose manual ou un Beak ride. Plus fort quand on est bien au
+	# milieu de la zone d'équilibre (42°), plus aigu au Beak ride (turbo).
+	# En pause en l'air, il se tait (pas de frottement sans sol).
+	if landing != null and landing.manual_time > 0.0 and not landing.manual_paused and gliding:
+		var lean := absf(rad_to_deg(landing.tail_tilt))
+		# 1 au milieu de la zone (42°), 0,5 sur ses bords (22° et 62°)
+		var centered := 1.0 - clampf(absf(lean - 42.0) / 40.0, 0.0, 0.5)
+		var ride := landing.manual_kind == "beak"
+		Sfx.loop("manual_boucle", (0.55 if ride else 0.45) * centered, 1.25 if ride else 1.0)
 	# fond sonore : vent arctique lointain, très doux
 	Sfx.loop("ambiance_vent", 0.25)
 	# atterrissage : plus fort si on tombait vite (pas en réapparaissant)

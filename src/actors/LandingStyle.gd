@@ -143,6 +143,8 @@ var manual_kind := "manual"
 const BEAK_START_DEG := 38.0
 ## Turbo du Beak ride (px/s², le long de la pente, tant qu'on tient).
 const BEAK_RIDE_ACCEL := 260.0
+## [BEAK RIDE 2.0] pente maxi (°) où le turbo du Beak ride pousse encore
+const BEAK_TURBO_MAX_SLOPE := 35.0
 ## Couleur de la traînée pendant le Beak ride (même rose que le boost de figure).
 const BEAK_RIDE_COLOR := Color(1.0, 0.45, 0.85)
 ## [BEAK RIDE 1.99] manual en pause (en l'air) et son inclinaison au décollage
@@ -340,7 +342,10 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 		# l'en-tête « BEAK RIDE ») ; au grappin, il se termine (points gagnés).
 		# (on regarde l'ÉTAT et pas les capteurs : à l'image du décollage,
 		# les capteurs touchent parfois encore le sol)
-		if manual_time > 0.0 and not manual_paused:
+		# [BEAK RIDE 2.0] image de l'atterrissage (voir plus bas) : rien à
+		# mettre en pause, Pinpouin vient de toucher le sol
+		var landing_frame: bool = grounded and not hooked and st.super_state_name == "IN AIR"
+		if manual_time > 0.0 and not manual_paused and not landing_frame:
 			if st.super_state_name == "IN AIR" and not hooked:
 				manual_paused = true
 				_paused_tilt = tail_tilt
@@ -349,7 +354,15 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 				_end_manual("ok")
 		elif manual_paused and hooked:
 			_end_manual("ok")
-		if not manual_paused:
+		# [BEAK RIDE 2.0] CORRECTIF : à l'image même de l'atterrissage, les
+		# capteurs touchent le sol mais l'état est encore « en l'air » (il ne
+		# passe « au sol » qu'à l'image suivante). Avant, on remettait ici
+		# l'inclinaison à 0 : l'inclinaison de départ du BEAK (38°) était
+		# effacée et le Beak ride ne commençait JAMAIS en jeu (vu au bot des
+		# défis figures en 2.0 ; le test de la 1.99 simulait l'atterrissage
+		# déjà au sol et ne le voyait pas). On garde donc l'inclinaison tant
+		# que Pinpouin touche le sol sans être encore passé « au sol ».
+		if not manual_paused and not landing_frame:
 			tail_tilt = 0.0
 		return
 	if manual_paused:
@@ -392,7 +405,14 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 		manual_kind = kind
 	_update_manual(delta, in_zone)
 	# [BEAK RIDE 1.99] turbo continu tant qu'on tient le Beak ride
-	if manual_kind == "beak" and manual_time > 0.0 and in_zone and player.has_method("pad_boost"):
+	# [BEAK RIDE 2.0] pas de turbo en MONTANT une pente raide (plus de
+	# BEAK_TURBO_MAX_SLOPE) : dans le Half-pipe, un Beak ride tenu poussait
+	# Pinpouin jusqu'en haut des parois, et au-delà. En descente, sur le plat
+	# et les pentes douces, rien ne change.
+	var gn: Vector2 = player._get_ground_normal() if player.has_method("_get_ground_normal") else Vector2.UP
+	var steep: bool = gn != Vector2.ZERO and player._velocity.y < 0.0 \
+		and absf(rad_to_deg(gn.angle_to(Vector2.UP))) > BEAK_TURBO_MAX_SLOPE
+	if manual_kind == "beak" and manual_time > 0.0 and in_zone and not steep and player.has_method("pad_boost"):
 		var v: Vector2 = player._velocity
 		var dir := v.normalized() if v.length() > 30.0 else Vector2(float(player.facing), 0.0)
 		player.pad_boost(dir, BEAK_RIDE_ACCEL, 0.2, BEAK_RIDE_COLOR, true)

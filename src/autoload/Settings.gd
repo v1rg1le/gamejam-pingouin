@@ -75,6 +75,9 @@ var show_speed: bool = false
 # tactiles plus faciles à toucher, carte d'aide simplifiée (voir KidAssist.gd).
 # Désactivé par défaut ; jamais actif en multijoueur.
 var kid_mode: bool = false
+## [PILOTE AUTO 2.0] en mode enfant, un pilote prend le relais après quelques
+## secondes sans toucher (voir KidAssist.gd, « PILOTE AUTOMATIQUE »)
+var kid_autopilot: bool = true
 # [MODES 1.25] Deux façons de jouer (retours de Léo : « Chill > score,
 # Tricks > score ») :
 #  - MODE_CHILL (par défaut) : pas de chrono ni de score à l'écran, pas de
@@ -236,6 +239,7 @@ func _load_options() -> void:
 		master_wink = cfg.get_value("options", "master_wink", true)
 		show_speed = cfg.get_value("options", "show_speed", false)   # [VITESSE 1.48]
 		kid_mode = cfg.get_value("options", "kid_mode", false)   # [MODE ENFANT 1.23]
+		kid_autopilot = bool(cfg.get_value("options", "kid_autopilot", true))   # [PILOTE AUTO 2.0]
 		game_mode = clampi(int(cfg.get_value("options", "game_mode", MODE_CHILL)), MODE_CHILL, MODE_SCORE)   # [MODES 1.25]
 		ui_size = clampf(float(cfg.get_value("options", "ui_size", 1.0)), 0.8, 1.5)
 		player_arrows = clampi(int(cfg.get_value("options", "player_arrows", ARROWS_ALL)), ARROWS_ALL, ARROWS_NONE)

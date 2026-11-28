@@ -96,6 +96,11 @@ const MEDAL_GOLD := {
 	# les ateliers) : temps remesuré au bot sur ce seul tronçon.
 	# [PHYSIQUE RÉELLE 1.49] tout remesuré avec la résistance de l'air (bot
 	# « bon joueur », dossier joueur neuf). Valeurs 1.48 en fin de ligne.
+	# [2.0] filets en U sous les trous de Flat, Corridor, Nice Slope (voir
+	# GroundGenerator._add_gap_pipes) : medal_bot, mêmes graines, Flat 60,45 ->
+	# 59,92 s, Corridor 59,55 -> 60,28, Nice Slope 36,25 -> 35,78 : sous l'or,
+	# médailles gardées. Course finale du Tutoriel avec les règles 1.99 :
+	# tuto_bot 13,20 s : or 13,5 gardé.
 	"LevelBateau": 13.5,          # [1.53] bot 12,38 à 13,27 s selon les figures tirées (1.49 : 13, trop juste ; 1.48 : 13,5)
 	"LevelRandomFlat": 62.0,      # bot 61,55 s avec figures, 64,15 sans (1.48 : 64)
 	"LevelRandomCorridor": 61.5,  # [1.53] bot 61,13 s avec figures (glisse lissée) ; 1.49 : 62 (bot 62,00) ; 1.48 : 66,5
@@ -131,6 +136,11 @@ var _best_medals := {}            # niveau -> meilleure médaille (1..3)
 # toujours pour les messages à l'écran) et une chute fait réapparaître sur le
 # bord du half-pipe.
 var free_ride := false
+## [PILOTE AUTO 2.0] le pilote du mode enfant a sauté un passage (point de
+## passage suivant, faute de savoir faire la route au grappin) : la course est
+## plus courte que la vraie, elle ne compte ni pour le record, ni pour la
+## médaille, ni pour le meilleur score (KidAssist._pilot_guard le met à vrai).
+var pilot_skipped := false
 
 ## Courir contre son meilleur fantôme (réglable dans le menu des niveaux).
 var ghost_enabled: bool = true
@@ -386,6 +396,7 @@ func _physics_process(delta: float) -> void:
 
 func _start_race() -> void:
 	has_finish = not get_tree().get_nodes_in_group("finish_gate").is_empty()
+	pilot_skipped = false   # [PILOTE AUTO 2.0]
 	_show_start_help()   # [AIDE 1.7] carte d'aide (jeu en pause) si l'option est active
 	# [MODE ENFANT 1.23] aide de jeu pour les petits (poussée auto, coup de
 	# pouce, cercles sur ▶ / PUMP). Toujours créée en solo, y compris dans les
@@ -528,7 +539,7 @@ func finish_race() -> bool:
 		gold_time = DrawnLevel.current_gold
 	var previous_best := get_best_time(level_path)
 	var is_record := previous_best < 0.0 or race_time < previous_best
-	if _is_drawn_level():   # [CRÉATEUR 1.45] rien d'enregistré (voir DRAWN_LEVEL)
+	if _is_drawn_level() or pilot_skipped:   # [CRÉATEUR 1.45] rien d'enregistré (voir DRAWN_LEVEL) ; [PILOTE AUTO 2.0] passage sauté
 		previous_best = -1.0
 		is_record = false
 	if is_record:
@@ -662,12 +673,12 @@ func _complete_race() -> void:
 	last_score = {"speed": speed, "tricks": tricks, "score": speed + tricks, "gold_time": gold_time,
 		"medal": medal, "new_medal": medal > previous_medal,
 		"best_score": previous_best_score, "is_best_score": speed + tricks > previous_best_score}
-	if _is_drawn_level():   # [CRÉATEUR 1.45] score affiché mais pas enregistré
+	if _is_drawn_level() or pilot_skipped:   # [CRÉATEUR 1.45] score affiché mais pas enregistré ; [PILOTE AUTO 2.0] idem
 		last_score.new_medal = false
 		last_score.is_best_score = false
 	if last_score.is_best_score:
 		_save_best_score(level_path, speed + tricks)
-	if medal > previous_medal and not _is_drawn_level():
+	if medal > previous_medal and not _is_drawn_level() and not pilot_skipped:
 		_save_best_medal(level_path, medal)
 	# [SONS DE LÉO 1.94] médaille d'or : « youhou ! » (si un record vient déjà
 	# de le faire dire, Sfx.voice() ne le répète pas)

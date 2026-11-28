@@ -103,6 +103,17 @@ func _ready() -> void:
 	help_on_start.get_parent().move_child(kid, help_on_start.get_index())
 	kid.button_pressed = Settings.kid_mode
 	kid.toggled.connect(func(v): Settings.set_option("kid_mode", v))
+	# [PILOTE AUTO 2.0] juste sous le mode enfant (qu'il complète)
+	var pilot: CheckButton = help_on_start.duplicate(Node.DUPLICATE_GROUPS | Node.DUPLICATE_SCRIPTS)
+	pilot.name = "KidAutopilot"
+	pilot.text = "Mode enfant : pilote automatique"
+	pilot.tooltip_text = "Si l'enfant ne touche plus à rien pendant 3 secondes, un pilote\nprend le relais : il avance, saute, s'accroche au grappin et ne tombe jamais.\nIl rend la main dès qu'on touche l'écran, une touche ou la manette."
+	help_on_start.get_parent().add_child(pilot)
+	help_on_start.get_parent().move_child(pilot, kid.get_index() + 1)
+	pilot.button_pressed = Settings.kid_autopilot
+	pilot.disabled = not Settings.kid_mode
+	pilot.toggled.connect(func(v): Settings.set_option("kid_autopilot", v))
+	kid.toggled.connect(func(v): pilot.disabled = not v)
 	# [VITESSE 1.48] « Afficher la vitesse de Pinpouin » : même style (copie du
 	# bouton « Aide en début de niveau »), juste sous « Panneau de réglage
 	# physique » (les deux options « pour regarder sous le capot »)

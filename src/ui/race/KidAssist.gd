@@ -24,6 +24,32 @@ extends CanvasLayer
 #      faut le grappin), Pinpouin réapparaît sur l'île suivante, avec un petit
 #      message « Coup de pouce ! ».
 #
+#   5. [PILOTE AUTO 2.0] PILOTE AUTOMATIQUE (option « Mode enfant : pilote
+#      automatique », activée par défaut) : souhait de l'équipe (« un bot de
+#      niveau moyen qui prend le relais, ne tombe jamais, avec des temps entre
+#      l'argent et l'or »). Après PILOT_DELAY s sans aucune touche (écran,
+#      clavier, manette), le pilote joue à la place de l'enfant :
+#       - il avance (dans le sens du niveau), PUMP dans les descentes ;
+#       - une figure quand le vol est long, pendant le bonus du half-pipe
+#         d'arrivée (en course, le boost des figures le rendait plus rapide
+#         que l'or) ;
+#       - au-dessus d'un trou, grappin sur la prise devant, lâché dans la
+#         remontée du balancier (comme le bot « bon joueur » des médailles) ;
+#       - il ne tombe JAMAIS : si, en l'air, plus rien ne peut le rattraper
+#         (ni sol sur sa trajectoire, ni prise), il est posé tout de suite de
+#         l'autre côté du trou (« Coup de pouce ! »), sans chute ni réapparition ;
+#       - coincé (L'Œuf, cavernes du Gruyère : routes au grappin qu'il ne
+#         sait pas faire), il passe au point de passage suivant après
+#         PILOT_RESCUE_TIME s au lieu de KID_COURSE_RESCUE_TIME. Une course
+#         où le pilote a sauté un passage ne compte ni pour le record, ni
+#         pour la médaille (RaceManager.pilot_skipped) : elle est plus courte ;
+#       - jamais dans le tuto (les ateliers sont faits pour apprendre).
+#      Un bandeau « Pilote automatique — touche pour reprendre » reste affiché.
+#      Le moindre appui de l'enfant lui rend la main tout de suite.
+#      « Niveau moyen » : il PUMP moins souvent qu'un bon joueur
+#      (PILOT_PUMP_MIN_VY) ; temps mesurés au bot (voir MIGRATION_GODOT4.md,
+#      section 112).
+#
 #  Créé par RaceManager au début de chaque niveau (solo uniquement : jamais
 #  en multijoueur, ce serait un avantage injuste). Le joueur garde la main sur
 #  tout : la poussée s'arrête dès qu'il appuie sur ◀, qu'il est en l'air ou
@@ -57,6 +83,23 @@ var _bridge_pending := false      # téléporter après la prochaine réappariti
 var _toast: Label                 # message « Coup de pouce ! »
 var _fall_from_x := -INF          # [RÈGLES 1.90] x du dernier endroit sûr avant la chute
 var _toast_time := 0.0
+
+# --- [PILOTE AUTO 2.0] ---------------------------------------------------------
+const PILOT_DELAY := 3.0           # s sans toucher avant que le pilote prenne la main
+const PILOT_PUMP_MIN_VY := 120.0   # PUMP seulement si l'on descend plus vite que ça (bon joueur : 30) ; 160 : Hook you fool juste au-dessus de l'argent
+const PILOT_TRICK_AIR := 1.2       # s de vol prévues au moins pour lancer une figure
+const PILOT_RESCUE_TIME := 6.0     # s sans avancer avant le point de passage suivant (au lieu de 15)
+const PILOT_HOOK_MIN := 350.0      # distance de la prise visée (comme le bot des médailles)
+const PILOT_HOOK_MAX := 1150.0
+const PILOT_RELEASE_DX := 250.0    # on lâche une fois la prise dépassée de ça, en remontant
+const PILOT_ACTIONS := ["move_right", "move_left", "pump", "trix", "hook", "jump"]
+var pilot := false                 # le pilote joue en ce moment ?
+var _idle_t := 0.0                 # temps depuis le dernier appui de l'enfant
+var _pilot_badge: Label            # bandeau « Pilote automatique… »
+var _hook_target = null            # prise visée au grappin (nœud)
+var _hook_t := 0.0
+var _tricked := false              # figure déjà lancée pendant ce vol
+var _holds: Array = []             # prises « poisson » du niveau (relevées une fois)
 
 
 ## [RÈGLES 1.90] Le niveau a-t-il des ponts magiques posés à la main ?
@@ -223,6 +266,15 @@ func _ready() -> void:
 	_toast.offset_bottom = 160
 	_toast.add_theme_font_size_override("font_size", 36)
 	add_child(_toast)
+	# [PILOTE AUTO 2.0] bandeau du pilote (même style, plus petit, en bas)
+	_pilot_badge = _label.duplicate()
+	_pilot_badge.add_theme_font_size_override("font_size", 24)
+	_pilot_badge.add_theme_color_override("font_color", Color(0.6, 1.0, 0.7))
+	_pilot_badge.offset_top = -80
+	_pilot_badge.offset_bottom = -40
+	_pilot_badge.text = "Pilote automatique — touche pour reprendre la main"
+	_pilot_badge.visible = false
+	add_child(_pilot_badge)
 
 
 func _show_toast(text: String) -> void:
@@ -237,6 +289,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if get_tree().paused or player.process_mode == Node.PROCESS_MODE_DISABLED:
 		return
+	_update_pilot(delta)   # [PILOTE AUTO 2.0]
 	# [ŒUF 1.59] « vers l'avant » n'est pas toujours la droite : dans « Le
 	# Half-Pipe de l'œuf », le bas se parcourt vers la GAUCHE et la cheminée
 	# vers le haut. Le niveau le dit (groupe « course_direction ») : sens
@@ -259,23 +312,31 @@ func _physics_process(delta: float) -> void:
 	# « en arrière » = la touche du sens opposé à l'avant
 	var wants_back: bool = Input.is_action_pressed("move_right" if fwd < 0.0 else "move_left")
 	# --- 1. Poussée automatique (au sol, pas de grappin, pas de « en arrière ») ---
-	if fwd != 0.0 and player.is_on_ground and not hooked and not wants_back and player._velocity.x * fwd < KID_PUSH_SPEED:
+	# [2.0] pas pendant le bonus du half-pipe d'arrivée : la poussée vers la
+	# droite finissait par faire sortir Pinpouin par le haut de la paroi
+	# (vu au bot, mode enfant avec ou sans pilote : une chute après l'arrivée)
+	if fwd != 0.0 and player.is_on_ground and not hooked and not wants_back and player._velocity.x * fwd < KID_PUSH_SPEED \
+			and not RaceManager.bonus_active:
 		player._velocity.x = fwd * minf(player._velocity.x * fwd + KID_PUSH_ACCEL * delta, KID_PUSH_SPEED)
 	# --- 2. Coup de pouce si coincé dans un creux ---
-	if fwd != 0.0 and _still_time > KID_STUCK_TIME and _kick_cooldown <= 0.0 and player.is_on_ground and not hooked and not wants_back:
+	if fwd != 0.0 and _still_time > KID_STUCK_TIME and _kick_cooldown <= 0.0 and player.is_on_ground and not hooked and not wants_back \
+			and not RaceManager.bonus_active:
 		player._velocity += Vector2(KID_STUCK_KICK.x * fwd, KID_STUCK_KICK.y)
 		_kick_cooldown = 2.0
 	# --- [ŒUF 1.59] coincé longtemps (ex. au pied de la cheminée, où il faut
 	# le grappin) : on emmène l'enfant au point de passage suivant ---
-	if course != null and _still_time > KID_COURSE_RESCUE_TIME and not hooked:
+	var rescue_time := PILOT_RESCUE_TIME if pilot else KID_COURSE_RESCUE_TIME   # [PILOTE AUTO 2.0]
+	if course != null and _still_time > rescue_time and not hooked:
 		_still_time = 0.0
 		course.kid_skip()
+		if pilot:
+			RaceManager.pilot_skipped = true   # [PILOTE AUTO 2.0] passage sauté par le pilote : pas de record
 		var cs = course.respawn_sample(player.global_position)
 		if cs != null:
 			player.teleport_to(cs.pos, cs.vel)
 			_show_toast("Coup de pouce !")
-	# --- 3. Aide visuelle ---
-	_set_hint(_still_time > KID_HINT_DELAY)
+	# --- 3. Aide visuelle --- (pas pendant le pilote : c'est lui qui joue)
+	_set_hint(_still_time > KID_HINT_DELAY and not pilot)
 
 
 func _process(delta: float) -> void:
@@ -311,3 +372,195 @@ func _draw_hint() -> void:
 		var r: float = b.r + 10.0 + 14.0 * pulse
 		_canvas.draw_arc(c, r, 0.0, TAU, 48, col, 7.0, true)
 		_canvas.draw_arc(c, r + 16.0, 0.0, TAU, 48, Color(col, col.a * 0.4), 4.0, true)
+
+
+
+# =============================================================================
+#  [PILOTE AUTO 2.0] Pilote automatique (voir l'en-tête, point 5)
+# =============================================================================
+
+## Un appui de l'enfant (écran, clavier, souris, manette) : on note l'heure et
+## le pilote rend la main tout de suite. Les appuis du pilote lui-même passent
+## par Input.action_press : ils ne créent aucun évènement, on ne les voit pas ici.
+func _input(event: InputEvent) -> void:
+	var real := false
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		real = true
+	elif event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton:
+		real = event.is_pressed()
+	elif event is InputEventJoypadMotion:
+		real = absf(event.axis_value) > 0.4
+	if not real:
+		return
+	_idle_t = 0.0
+	if pilot:
+		_stop_pilot()
+
+
+func _start_pilot() -> void:
+	pilot = true
+	player.death_guard = _pilot_guard
+	_hook_target = null
+	_tricked = false
+	_holds.clear()
+	_scan_holds(get_tree().current_scene)
+	_pilot_badge.visible = true
+	_show_toast("Pilote automatique !")
+	print("[PILOTE AUTO] le pilote prend la main")
+
+
+func _stop_pilot() -> void:
+	pilot = false
+	for a in PILOT_ACTIONS:
+		Input.action_release(a)
+	if player != null and is_instance_valid(player):
+		player.pilot_aim = Vector2.ZERO
+		player.death_guard = Callable()
+	_hook_target = null
+	_pilot_badge.visible = false
+	print("[PILOTE AUTO] l'enfant reprend la main")
+
+
+## Prises de grappin flottantes (« poissons », blocs de glace du Sans fin).
+func _scan_holds(n: Node) -> void:
+	if n == null:
+		return
+	for c in n.get_children():
+		if str(c.scene_file_path).contains("StaticBody2DFish"):
+			_holds.append(c)
+		_scan_holds(c)
+
+
+func _update_pilot(delta: float) -> void:
+	# pendant la course, et pendant les figures bonus du half-pipe d'arrivée
+	# (jamais dans le tuto : les ateliers sont faits pour apprendre les gestes)
+	var on: bool = Settings.kid_autopilot and (RaceManager.racing or RaceManager.bonus_active) \
+		and not RaceManager.free_ride and not RaceManager.level_path.contains("LevelBateau")
+	_idle_t += delta
+	if pilot and not on:
+		_stop_pilot()
+	if not pilot and on and _idle_t > PILOT_DELAY:
+		_start_pilot()
+	if not pilot:
+		return
+	var space: PhysicsDirectSpaceState2D = player.get_world_2d().direct_space_state
+	var course = get_tree().get_first_node_in_group("course_direction")
+	var fwd: float = 1.0
+	if course != null:
+		fwd = course.forward_dir(player.global_position)
+	if fwd == 0.0:
+		fwd = signf(player._velocity.x) if absf(player._velocity.x) > 30.0 else 1.0
+	# --- avancer --- (pas pendant le bonus du half-pipe d'arrivée : en y
+	# poussant dans un sens puis dans l'autre, il finissait par sortir par le
+	# haut d'une paroi ; il se laisse aller et ne fait que des figures)
+	if RaceManager.bonus_active:
+		Input.action_release("move_right")
+		Input.action_release("move_left")
+	else:
+		Input.action_press("move_right" if fwd > 0.0 else "move_left")
+		Input.action_release("move_left" if fwd > 0.0 else "move_right")
+	# --- PUMP dans les descentes (moins souvent qu'un bon joueur) ---
+	# (pas dans le half-pipe du bonus : il finissait par en sortir, par le haut)
+	if player.is_on_ground and player._velocity.y > PILOT_PUMP_MIN_VY and not RaceManager.bonus_active:
+		Input.action_press("pump")
+	else:
+		Input.action_release("pump")
+	# --- figures pendant les longs vols --- (seulement au bonus : en course,
+	# le boost des figures rendait le pilote plus rapide que l'or)
+	if player.is_on_ground or not RaceManager.bonus_active:
+		_tricked = false
+		Input.action_release("trix")
+	elif not player.chain.hooked and not _tricked and _hook_target == null:
+		var hit := _flight(space)
+		if hit.t > PILOT_TRICK_AIR and not hit.hold:
+			Input.action_press("trix")
+			_tricked = true
+	else:
+		Input.action_release("trix")
+	# --- grappin au-dessus des trous ---
+	var over_gap: bool = not player.is_on_ground and _ground_at(space, player.global_position.x, player.global_position.y) == null
+	if _hook_target == null and over_gap and not player.chain.hooked:
+		var best = null
+		var bd := INF
+		for f in _holds:
+			if not is_instance_valid(f):
+				continue
+			var d: Vector2 = f.global_position - player.global_position
+			if d.x * fwd > 100.0 and d.length() > PILOT_HOOK_MIN and d.length() < PILOT_HOOK_MAX and d.length() < bd:
+				bd = d.length()
+				best = f
+		if best != null:
+			_hook_target = best
+			_hook_t = 0.0
+			player.pilot_aim = (best.global_position - player.global_position).normalized()
+			Input.action_press("hook")
+	elif _hook_target != null:
+		_hook_t += delta
+		var past: float = (player.global_position.x - _hook_target.global_position.x) * fwd if is_instance_valid(_hook_target) else 1e9
+		if past > 900.0 or _hook_t > 2.5 or (past > PILOT_RELEASE_DX and player._velocity.y < -100.0) or player.is_on_ground:
+			Input.action_release("hook")
+			_hook_target = null
+			player.pilot_aim = Vector2.ZERO
+	# --- ne tombe jamais : voir _pilot_guard (appelé par Player.die) ---
+
+
+## Vol simulé (pas de 0,05 s, gravité du pingouin, 3 s au plus) : quand la
+## trajectoire touche-t-elle quelque chose (-1 : jamais) et est-ce une prise ?
+func _flight(space: PhysicsDirectSpaceState2D) -> Dictionary:
+	var pos: Vector2 = player.global_position
+	var vel: Vector2 = player._velocity
+	for k in range(60):
+		var nv := vel + Vector2(0, player.gravity * 0.05)
+		var np := pos + nv * 0.05
+		var q := PhysicsRayQueryParameters2D.create(pos, np + Vector2(0, 20), player.collision_mask, [player.get_rid()])
+		var r := space.intersect_ray(q)
+		if not r.is_empty():
+			return {"t": k * 0.05, "hold": str(r.collider.scene_file_path).contains("StaticBody2DFish")}
+		pos = np
+		vel = nv
+	return {"t": -1.0, "hold": false}
+
+
+## Appelé par Player.die() pendant le pilote, au moment où le jeu allait
+## déclarer une chute : Pinpouin est posé de l'autre côté du trou (ou, dans les
+## niveaux à points de passage, repart du point de passage, puis du suivant à
+## la 2e fois au même endroit), sans chute comptée. Vrai si c'est fait.
+var _guard_cp := -1
+var _guard_count := 0
+
+func _pilot_guard() -> bool:
+	var course = get_tree().get_first_node_in_group("course_direction")
+	var provider = _bridges()
+	var landing = null
+	if provider != null:
+		landing = provider.kid_bridge_after(player.last_safe_position.x)
+	if landing == null and course != null and course.has_method("kid_skip"):
+		var cp: int = course.current_checkpoint()
+		_guard_count = _guard_count + 1 if cp == _guard_cp else 1
+		_guard_cp = cp
+		if _guard_count >= KID_GAP_DEATHS:
+			course.kid_skip()   # 2e fois au même point : on passe au suivant
+			_guard_count = 0
+			RaceManager.pilot_skipped = true   # course raccourcie : pas de record
+		var cs = course.respawn_sample(player.global_position)
+		if cs == null:
+			return false
+		player.teleport_to(cs.pos, cs.vel)
+		_show_toast("Coup de pouce !")
+		print("[PILOTE AUTO] rattrapé : point de passage %d" % course.current_checkpoint())
+		return true
+	if landing == null:
+		var gx = _gap_start(player.get_world_2d().direct_space_state, player.last_safe_position.x, player.last_safe_position.y)
+		if gx != null:
+			landing = _find_landing(gx - 64.0, player.last_safe_position.y)
+	if landing == null:
+		return false   # rien devant (fin de niveau…) : chute normale
+	player.chain.release()
+	player.global_position = landing + Vector2(0, -60)
+	player._velocity = Vector2(KID_PUSH_SPEED, 0)
+	player.camera.reset_smoothing()
+	_best_x = player.global_position.x
+	_still_time = 0.0
+	_show_toast("Coup de pouce !")
+	print("[PILOTE AUTO] rattrapé : posé en x=%d" % landing.x)
+	return true

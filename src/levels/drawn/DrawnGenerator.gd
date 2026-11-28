@@ -444,6 +444,7 @@ func _add_carved(o: Dictionary) -> void:
 		f.polygon = pc
 		f.color = CaveGenerator.ROCK_COLOR
 		f.antialiased = false
+		CaveGenerator.skin_rock(f)   # [HABILLAGE 2.0] roche pixel art
 		rock.add_child(f)
 	var glass := Node2D.new()
 	glass.name = "Glace"
@@ -453,8 +454,9 @@ func _add_carved(o: Dictionary) -> void:
 		var g := Polygon2D.new()
 		g.polygon = v
 		g.color = CaveGenerator.GLASS_COLOR
-		g.texture = CaveGenerator.GLASS_TILE
+		g.texture = CaveGenerator.gallery_tile()   # [HABILLAGE 2.0] glace des galeries
 		g.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		g.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		g.texture_scale = Vector2.ONE / 6.0
 		glass.add_child(g)
 	var body := StaticBody2D.new()

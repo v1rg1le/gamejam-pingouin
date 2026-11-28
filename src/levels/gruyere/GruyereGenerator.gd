@@ -844,6 +844,7 @@ const CATCH_RADIUS := 1400.0
 ## SOUS l'œuf : en lâchant à hauteur de l'œuf, on passe par-dessus.
 const LADDER_EGG := Vector2(1250.0, -470.0)
 const CATCH_RADIUS_166 := 1000.0   # œuf de l'échelle, depuis le bout du tremplin de son étage
+var _guide: GuideMarks = null   # [LISIBILITÉ 2.0] repères des zones de vide
 var void_zones: Array = []     # [{rect, a, b, kick_ends: {l: Vector2}, mouths: {l: Vector2}, eggs: {l: name}}]
 const CAVE_COLUMNS := 10       # [1.63] 10 colonnes : ~35 à 45 s par caverne au bot (niveau visé : 3 à 5 min pour un joueur)
 const PASS_W := 1450.0         # largeur d'un passage (flanc à flanc)
@@ -1026,6 +1027,25 @@ func _add_void_zone(a: CaveGenerator, b: CaveGenerator) -> void:
 	var x1 := _entry_start(b, b.entry_lanes.min()).x
 	zone.rect = Rect2(x0, top_kick.y - 2500.0, x1 - x0, 9000.0)
 	void_zones.append(zone)
+	# [LISIBILITÉ 2.0] pistes d'atterrissage sur les rampes d'accueil de la
+	# caverne b (repères lumineux, voir GuideMarks.gd). Une entrée sans virage
+	# (tout droit à 8°) : on marque ses 600 derniers px avant l'entrée.
+	var strips := {}
+	for l in b.entry_lanes:
+		var pts := PackedVector2Array()
+		if b.entry_floors.has(l):
+			for q in b.entry_floors[l]:
+				pts.append(b.position + q)
+		else:
+			var m: Vector2 = zone.mouths[l]
+			pts = PackedVector2Array([m - Vector2.from_angle(deg_to_rad(8.0)) * 600.0, m])
+		strips[l] = pts
+	if _guide == null:
+		_guide = GuideMarks.new()
+		_guide.name = "GuideMarks"
+		_guide.generator = self
+		add_child(_guide)
+	_guide.zones.append({"rect": zone.rect, "strips": strips})
 
 
 ## Passage à l'air libre entre la caverne `a` (sorties) et `b` (entrées).
@@ -1305,6 +1325,7 @@ func _add_carved_block(o: Dictionary) -> void:
 		f.polygon = pc
 		f.color = CaveGenerator.ROCK_COLOR
 		f.antialiased = false
+		CaveGenerator.skin_rock(f)   # [HABILLAGE 2.0] roche pixel art
 		rock.add_child(f)
 	var glass := Node2D.new()
 	glass.name = "Glace"
@@ -1314,8 +1335,9 @@ func _add_carved_block(o: Dictionary) -> void:
 		var gl := Polygon2D.new()
 		gl.polygon = v
 		gl.color = CaveGenerator.GLASS_COLOR
-		gl.texture = CaveGenerator.GLASS_TILE
+		gl.texture = CaveGenerator.gallery_tile()   # [HABILLAGE 2.0] glace des galeries
 		gl.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		gl.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		gl.texture_scale = Vector2.ONE / 6.0
 		glass.add_child(gl)
 	var body := StaticBody2D.new()
@@ -1494,6 +1516,24 @@ func _void_focus(pos: Vector2) -> Array:
 			return [egg, null]
 		return [mouth[1] + Vector2(-300.0, -250.0), egg]
 	return [null, null]
+
+
+## [LISIBILITÉ 2.0] Pour GuideMarks : dans la zone de vide n° `i`, l'étage de
+## la rampe d'accueil qui attend Pinpouin et le centre de l'œuf de son étage
+## (même choix que la caméra, voir _void_focus juste au-dessus).
+func void_guide(i: int, pos: Vector2) -> Dictionary:
+	var z: Dictionary = void_zones[i]
+	var lane: int = z.kick_ends.keys().min()
+	for l in z.kick_ends:
+		if z.kick_ends[l].y <= pos.y + 300.0 and l > lane:
+			lane = l
+	var out := {}
+	for l in z.mouths:
+		if l >= lane and (not out.has("lane") or l < out.lane):
+			out["lane"] = l
+	if z.eggs.has(lane):
+		out["egg"] = holds[z.eggs[lane]]
+	return out
 
 
 ## Appelé par Player._pick_respawn_sample : point de passage atteint en dernier.

@@ -265,6 +265,12 @@ func generate_curve() -> PackedVector2Array:
 #	print(n_point)
 	return curve
 
+## [VIRAGES 2.0] y du dessus de l'îlot en x (repère de l'îlot), même formule
+## que generate_curve. Sert aux filets en U de GroundGenerator.
+func top_y(x: float) -> float:
+	return map_height * _noise(x) + coeff_pente * x
+
+
 # [RELIEF 3.4] Lecture du bruit le long de la ligne y = 0, calibrée pour
 # reproduire l'échelle de l'OpenSimplexNoise de Godot 3.4.
 func _noise(x: float) -> float:

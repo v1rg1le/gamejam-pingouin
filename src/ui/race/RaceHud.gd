@@ -152,11 +152,14 @@ func _show_then_fade(panel: Control, content: String) -> void:
 		return
 	# même texte qu'avant (ex. signal multi renvoyé sans changement) : on ne
 	# fait pas « clignoter » le bandeau, le fondu continue / reste fini
-	if panel.visible and panel.get_meta("fade_text", null) == content:
+	# [2.0] has_meta d'abord : sous Godot 4, get_meta(clé, null) sans la clé
+	# affiche une erreur (null n'est pas pris comme valeur par défaut) ; vu
+	# dans la console à chaque fin de course
+	if panel.visible and panel.has_meta("fade_text") and panel.get_meta("fade_text") == content:
 		return
 	panel.set_meta("fade_text", content)
 	# fondu précédent de ce même bandeau : on l'arrête (gardé en méta du nœud)
-	var old_tween = panel.get_meta("fade_tween", null)
+	var old_tween = panel.get_meta("fade_tween") if panel.has_meta("fade_tween") else null
 	if old_tween is Tween and (old_tween as Tween).is_valid():
 		(old_tween as Tween).kill()
 	panel.modulate.a = 1.0          # bien lisible pendant FADE_DELAY s

@@ -40,6 +40,13 @@ const TIME_LIMITS := {
 ## [PHYSIQUE RÉELLE 1.49] remesuré avec la résistance de l'air (bot figures
 ## seules) : 704 = 3600 pts, 917 = 7100, Half-pipe = 5300 (6500 avant : l'air
 ## raccourcit un peu les sauts du half-pipe). Arrondi au 500 le plus proche.
+## [2.0] remesuré avec les règles de la 1.99 (points seulement en tenant
+## l'équilibre, plus de +50 aux atterrissages) et le Beak ride qui marche
+## vraiment (correctif 2.0) : figures seules 704 = 2700, 917 = 6900,
+## Half-pipe = 5300 ; figures + Beak ride tenu après chaque BEAK : 704 =
+## 3280 à 4115, 917 = 6765 à 8290, Half-pipe = 4165 à 4835 (le bot retombe
+## mal dans les parois en penchant le bec). Ors gardés : un joueur qui fait des
+## figures ET des Beak rides les atteint.
 const MEDAL_POINTS_GOLD := {
 	"LevelChill704": 3500,
 	"LevelChill917": 7000,

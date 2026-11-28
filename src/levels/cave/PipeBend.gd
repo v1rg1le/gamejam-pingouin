@@ -107,3 +107,36 @@ static func boosts_along(line: PackedVector2Array, spacing := 420.0, arrow_scale
 			next += spacing
 		dist += seg
 	return out
+
+
+## [VIRAGES 2.0] Ligne de sol d'un VIRAGE EN U entre p0 (cap h0 > 0 : on
+## descend) et p1 (cap h1 < 0 : on remonte) : descente droite, virage vers le
+## plat, fond droit, virage vers le haut, montée droite. Même calcul que le
+## virage en U du Gruyère (GruyereGenerator._add_u_pipe, 1.66-1.67), sorti ici
+## pour servir aussi aux courses générées (GroundGenerator, trous entre les
+## îlots). On essaie le plus GRAND rayon de r_max à r_min (pas de 25 px) avec
+## la plus longue montée droite possible (jusqu'à climb_max).
+## Retourne {} si les deux bouts ne se raccordent pas (trop proches).
+static func u_line(p0: Vector2, h0: float, p1: Vector2, h1: float, r_max := 900.0, r_min := 200.0, climb_max := 700.0) -> Dictionary:
+	var u1 := Vector2.from_angle(deg_to_rad(h0))
+	var u2 := Vector2.from_angle(deg_to_rad(h1))
+	var r := r_max
+	while r >= r_min:
+		var d1: Vector2 = arc(Vector2.ZERO, h0, -h0, r)[-1]
+		var d2: Vector2 = arc(Vector2.ZERO, 0.0, h1, r)[-1]
+		var l2 := climb_max
+		while l2 >= 0.0:
+			var rest := p1 - p0 - d1 - d2 - u2 * l2
+			var l1 := rest.y / u1.y
+			var lb := rest.x - l1 * u1.x
+			if l1 >= 0.0 and lb >= 0.0:
+				var a := p0 + u1 * l1
+				var b := a + d1
+				var c := b + Vector2(lb, 0.0)
+				var d := c + d2
+				var line := join([PackedVector2Array([p0, a]), arc(a, h0, -h0, r),
+					PackedVector2Array([b, c]), arc(c, 0.0, h1, r), PackedVector2Array([d, p1])])
+				return {"line": line, "radius": r, "down": l1, "bottom": lb, "climb": l2}
+			l2 -= 50.0
+		r -= 25.0
+	return {}

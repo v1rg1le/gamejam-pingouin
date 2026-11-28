@@ -194,7 +194,10 @@ func _bank_manual(label_name: String, secs: float) -> void:
 	tricks_done += 1
 	last_bank_items.clear()
 	last_bank_items.append("%s %.1f s" % [label_name.capitalize(), secs])
-	Sfx.play("figure_ok", -5.0)
+	# [SON DU MANUAL 2.0] « ding-ding » montant provisoire (manual_gagne_01..03,
+	# généré) à la place du son de figure réussie, pour bien distinguer
+	# l'équilibre tenu d'une figure en l'air
+	Sfx.play("manual_gagne", -4.0)
 	emit_signal("points_banked", pts, total, "+%d  %s !" % [pts, label_name])
 
 

@@ -160,6 +160,40 @@ const RIM_WIDTH := 14.0
 const GLASS_COLOR := Color(1.0, 1.0, 1.0, 0.55)    # voile de glace des galeries (léger : on voit le décor à travers)
 ## « galerie des glaces » : la tuile de glace pixel art de L'Œuf, à moitié transparente
 const GLASS_TILE := preload("res://sprites/levels/egg/tuile_glace.png")
+## [HABILLAGE 2.0] pixel art des cavernes (tools/art/cavernes_2_0.py) : roche
+## bleu ardoise pour la montagne, glace plus profonde pour les galeries. Avec
+## l'option « Plateformes en glace » coupée, on garde le rendu d'avant.
+const ROCK_TILE := preload("res://sprites/levels/cave/roche_montagne.png")
+const GALLERY_TILE := preload("res://sprites/levels/cave/glace_galerie.png")
+## 1 pixel d'art = 6 px du niveau (comme la glace de L'Œuf)
+const ART_SCALE := 6.0
+## roche : pixels plus gros (10 px) ; à 6 px, au dézoom des cavernes (0,13 à
+## 0,33), le motif fourmillait (vu en capture)
+const ROCK_ART_SCALE := 10.0
+
+
+## [HABILLAGE 2.0] Habillage pixel art actif ? (option « Plateformes en glace »)
+static func pixel_skin() -> bool:
+	return Settings.ground_style == 1
+
+
+## [HABILLAGE 2.0] Habille un morceau de roche (montagne d'une caverne, ou
+## bloc de caverne taillée) : roche pixel art si l'habillage est actif.
+## La marque « ice_style » empêche IceStyle de la repeindre en glace.
+static func skin_rock(f: Polygon2D) -> void:
+	if not pixel_skin():
+		return
+	f.color = Color.WHITE
+	f.texture = ROCK_TILE
+	f.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	f.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	f.texture_scale = Vector2.ONE / ROCK_ART_SCALE
+	f.set_meta("ice_style", true)
+
+
+## [HABILLAGE 2.0] Image du voile de glace des galeries.
+static func gallery_tile() -> Texture2D:
+	return GALLERY_TILE if pixel_skin() else GLASS_TILE
 const EDGE_TEXTURE := preload("res://sprites/levels/tiles/tile_ice_up_long1.png")
 ## [1.65] habillage des plafonds accrochables : bandeau de glace et stalactites
 ## (nouvelle image, 32×16 px d'art, affichée ×4)
@@ -211,6 +245,10 @@ var outer_polys: Array = []    # [1.66] blocs de roche des virages hors de la mo
 ## virage lâche Pinpouin ; entrée : début du virage (côté vide).
 var exit_tips := {}
 var entry_tips := {}
+## [LISIBILITÉ 2.0] étage -> ligne de sol de la rampe d'accueil d'une entrée
+## (repère local de la caverne). Lu par le Gruyère pour tracer, dans les zones
+## de vide, la « piste d'atterrissage » lumineuse (voir GuideMarks.gd).
+var entry_floors := {}
 const STUB_DEG := 8.0          # [1.66] pente des couloirs d'entrée et de sortie (fixe)
 const DIVE_STRAIGHT := 600.0   # [1.66] tout droit après un virage qui plonge
 var floor_chains: Array = []   # morceaux de sol (bordure de glace)
@@ -696,6 +734,7 @@ func _build_geometry() -> void:
 	bend_slabs = []
 	exit_tips = {}
 	entry_tips = {}
+	entry_floors = {}
 	floor_chains = []
 	carved = []
 	var room_at := {}
@@ -1044,6 +1083,11 @@ func _build_room(r: Dictionary) -> void:
 	floor_chains.append(fl)
 	if r.ul:
 		floor_chains.append(PackedVector2Array([Vector2(x0, yul), Vector2(x0 + LEDGE_L, yul)]))
+		if not r.ur:
+			# [LISIBILITÉ 2.0] carrefour où la galerie du HAUT ne continue pas :
+			# on doit se laisser tomber dans la salle. Panneau « bas-droite » au
+			# bout du rebord (avant : rien, on hésitait à sauter dans le noir).
+			signs.append({"pos": Vector2(x0 + LEDGE_L * 0.45, yul), "dir": "bas-droite"})
 	if r.ur and not ramp:
 		floor_chains.append(PackedVector2Array([Vector2(x1 - LEDGE_R, yur), Vector2(x1, yur)]))
 	# [SINUEUX 1.84] fond de salle qui remonte (vague) : un boost au creux
@@ -1267,6 +1311,7 @@ func _build_entry_bend(l: int, theta: float, radius: float) -> void:
 	floor_chains.append(floor_line)
 	_outer_slab(floor_line, 240.0, false, theta > STUB_DEG)   # [BALCONS 1.79] rampe d'accueil = balcon
 	entry_tips[l] = {"pos": floor_line[0], "heading": theta}
+	entry_floors[l] = floor_line   # [LISIBILITÉ 2.0]
 	if theta < STUB_DEG:
 		# ARRIVÉE PAR EN DESSOUS : on monte, le virage tourne vers le bas (le
 		# sol est à l'intérieur du virage) ; c'est le PLAFOND, à l'extérieur,
@@ -1375,6 +1420,9 @@ func _build_nodes() -> void:
 			f.polygon = pc
 			f.color = ROCK_COLOR
 			f.antialiased = false
+			# [HABILLAGE 2.0] roche de la montagne en pixel art (les bords de
+			# neige des sols restent dessinés à part, par-dessus)
+			skin_rock(f)
 			rock.add_child(f)
 		x = x2
 	# --- [1.66] blocs des virages hors de la montagne
@@ -1415,8 +1463,9 @@ func _build_nodes() -> void:
 			var g := Polygon2D.new()
 			g.polygon = poly
 			g.color = GLASS_COLOR
-			g.texture = GLASS_TILE
+			g.texture = gallery_tile()   # [HABILLAGE 2.0]
 			g.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+			g.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			g.texture_scale = Vector2.ONE / 6.0      # 1 pixel d'art = 6 px (comme L'Œuf)
 			glass.add_child(g)
 	# --- collisions : chaînes de segments (sols, plafonds, murs)
