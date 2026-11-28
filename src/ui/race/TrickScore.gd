@@ -29,6 +29,9 @@ extends Node
 signal points_banked(points: int, total: int, label: String)
 signal points_lost(label: String)
 signal pending_changed(text: String)
+## [BEAK RIDE 1.99] petit message sans points (« TAIL ! », « BEAK ! ») à
+## l'atterrissage : dit au joueur qu'il peut enchaîner sur un manual / Beak ride
+signal announce(text: String)
 
 const TRICK_POINTS = 100
 const SPIN_POINTS = 150
@@ -137,32 +140,42 @@ func _physics_process(_delta: float) -> void:
 func _on_landed(style: String) -> void:
 	if not (RaceManager.racing or RaceManager.bonus_active or RaceManager.free_ride):
 		return
+	# [BEAK RIDE 1.99] demande de l'équipe : plus de points (ni de boost, ni
+	# de place dans le combo) pour l'atterrissage lui-même ; seul son nom
+	# s'affiche. Les points viennent du manual / nose manual / Beak ride
+	# qu'on tient ensuite (_check_manual). (Avant : +50, dans le combo.)
 	if style == "nose":
-		_add("Nose", LandingStyle.NOSE_POINTS)
+		emit_signal("announce", "BEAK !")
 	elif style == "feet":
-		# [TAIL 1.50] atterrissage bec relevé : « TAIL ! », comme le nose
-		_add("Tail", LandingStyle.TAIL_POINTS)
+		emit_signal("announce", "TAIL !")
 	elif style == "crash":
 		_lose("Chute !")
 		_reset_spin()
 
 
-## [MANUAL 1.97] Suit le manual de LandingStyle (voir son en-tête « MANUAL »).
+## [MANUAL 1.97] Suit le manual de LandingStyle (voir ses en-têtes « MANUAL »
+## et « BEAK RIDE ») : durée affichée pendant qu'on le tient (« en l'air »
+## pendant une pause) ; à la fin, points gagnés tout de suite, SANS boost et
+## hors combo ([BEAK RIDE 1.99] : le Beak ride donne sa vitesse pendant le
+## ride, pas à la fin), ou perdus (chute, couché sur le ventre).
+const MANUAL_NAMES := {"manual": "MANUAL", "nose": "NOSE MANUAL", "beak": "BEAK RIDE"}
 var _manual_shown := -1   # dixièmes de seconde déjà affichés (évite de renvoyer le même texte)
 func _check_manual() -> void:
 	var ls = player.landing if "landing" in player else null
 	if ls == null:
 		return
 	if ls.manual_time > 0.0:
-		var tenths := int(ls.manual_time * 10.0)
+		var tenths := int(ls.manual_time * 10.0) * 2 + (1 if ls.manual_paused else 0)
 		if tenths != _manual_shown:
 			_manual_shown = tenths
-			emit_signal("pending_changed", "%s %.1f s  +%d" % ["NOSE MANUAL" if ls.manual_kind == "nose" else "MANUAL", ls.manual_time, _manual_points(ls.manual_time)])
+			emit_signal("pending_changed", "%s %.1f s  +%d%s" % [MANUAL_NAMES.get(ls.manual_kind, "MANUAL"), ls.manual_time,
+				_manual_points(ls.manual_time), "  (en l'air)" if ls.manual_paused else ""])
 		return
 	if ls.manual_end == "":
 		return
 	var how: String = ls.manual_end
 	var secs: float = ls.manual_end_time
+	var kind: String = ls.manual_end_kind
 	ls.manual_end = ""
 	_manual_shown = -1
 	emit_signal("pending_changed", "")
@@ -170,11 +183,19 @@ func _check_manual() -> void:
 		emit_signal("points_lost", "Trop penché !")   # [NOSE MANUAL 1.98] couché sur le ventre
 	if how == "crash" or how == "lost" or secs < LandingStyle.MANUAL_MIN_TIME:
 		return
+	_bank_manual(MANUAL_NAMES.get(kind, "MANUAL"), secs)
+
+
+## [BEAK RIDE 1.99] Points d'un manual / nose manual / Beak ride terminé :
+## comptés à part (pas dans le combo d'un saut), sans boost de figure.
+func _bank_manual(label_name: String, secs: float) -> void:
 	var pts := _manual_points(secs)
-	_add("%s %.1f s" % ["Nose manual" if ls.manual_kind == "nose" else "Manual", secs], pts)
-	if how == "ok":
-		bank()   # redressé au sol : gagné tout de suite (boost compris)
-	# "air" : reste en jeu avec le saut qui commence (combo), gagné à l'atterrissage
+	total += pts
+	tricks_done += 1
+	last_bank_items.clear()
+	last_bank_items.append("%s %.1f s" % [label_name.capitalize(), secs])
+	Sfx.play("figure_ok", -5.0)
+	emit_signal("points_banked", pts, total, "+%d  %s !" % [pts, label_name])
 
 
 ## [MANUAL 1.97] Points d'un manual de `secs` secondes (arrondis à 5).

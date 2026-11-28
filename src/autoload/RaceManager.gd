@@ -106,7 +106,13 @@ const MEDAL_GOLD := {
 	# grappin) ; Nice Slope 40,38 -> 36,25 s ; Hook you fool 86,05 -> 82,15 ;
 	# L'Œuf 106,25 -> 103,60 ; Gruyère bas 119,85 -> 119,90, haut 154,7 -> 141,1.
 	# Le bot reste sous l'or partout : médailles gardées.
-	"LevelRandomGap": 83.0,       # [1.68] sans plafonds (air au grappin, pump puissance) : gap_bot 82,65 s (1.67 : 86,27 s, or 86,5)
+	# [BEAK RIDE 1.99] plus de boost aux atterrissages TAIL / NOSE (devenu
+	# BEAK) : seul le Beak ride tenu donne de la vitesse. Remesuré (bot qui ne
+	# fait pas de Beak ride) : Flat, Corridor, Spaghetti, L'Œuf, Nice Slope
+	# inchangés ; Hook you fool 82,15 -> 83,2 / 84,5 / 86,2 selon la graine :
+	# or 83 -> 84,5 ; Gruyère (sauts recalibrés, JUMP_SPEED) bas 116,3, haut
+	# 121,2 : or 120 gardé.
+	"LevelRandomGap": 84.5,       # [1.99] (1.68 à 1.98 : 83 ; sans plafonds, air au grappin, pump puissance : gap_bot 82,65 s ; 1.67 : 86,27 s, or 86,5)
 	"LevelEgg": 106.0,            # [1.94] virage en U au bout de la 1re corniche + 3 boosts au sol du bas : egg_bot 104,50 s (1.93 : 108,18 s, or 108 ; [ŒUF 1.60] egg_bot 106,33 s)
 	"LevelGruyere": 120.0,        # [GRUYÈRE 1.67] or à 2:00 (demande de l'équipe) : Manu fait 2:07 avec des ratés et une chute ; bot 2:00,5 au hasard sans optimiser, 2:09 par le haut ou par le bas (1.66 : 130 s)
 	"LevelGruyereSurprise": 155.0, # [SURPRISE 1.96] nouveau début tiré au hasard, cavernes sinueuses, montagne taillée + grand half-pipe : gruyere_bot de bout en bout 130,8 à 154,3 s (7 tirages, 0 à 1 chute) ; or large à 2:35 (1.94 : 150 s, cavernes plates et début du Gruyère)
@@ -481,6 +487,10 @@ func _setup_tricks(scene: Node) -> void:
 	trick_score.pending_changed.connect(func(text):
 		if is_instance_valid(_hud):
 			_hud.set_pending(text))
+	# [BEAK RIDE 1.99] « TAIL ! » / « BEAK ! » sans points (bleu clair)
+	trick_score.announce.connect(func(text):
+		if is_instance_valid(_hud):
+			_hud.show_trick_popup(text, Color(0.7, 0.9, 1.0)))
 
 
 # Un échantillon = 10 nombres : t, x, y, rotation, n° d'animation, image,

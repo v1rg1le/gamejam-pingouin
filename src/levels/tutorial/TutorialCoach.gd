@@ -57,7 +57,8 @@ class_name TutorialCoach
 #            (signal Player.landed, LandingStyle 1.40) ;
 #   nose   : atterrissage « nose » ;   crash : atterrissage « crash » ;
 #   figure : un saut validé par TrickScore qui contient une figure ;
-#   combo  : un saut validé avec au moins 2 éléments (figure, vrille, nose) ;
+#   combo  : un saut validé avec au moins 2 éléments (figure, vrille ;
+#            [BEAK RIDE 1.99] plus le nose / beak, qui ne compte plus) ;
 #   hook   : accroché ≥ 1 s au plafond, en tout (balancier ou en tirant) ;
 #   swing  : de retour au sol de l'AUTRE côté du trou ;
 #   cliff, cliff2 : [TUTO 1.55] posé au sol SUR le dessus de la falaise
@@ -762,6 +763,12 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 			if ground or vel.y <= 0.0 or _air_t < 0.3:
 				return false
 			return _time_to_ground() < 0.45
+		"after_trick":
+			# [BEAK RIDE 1.99] atelier COMBO : la figure est finie, encore en
+			# l'air avec assez de temps pour un tour (vrille) avant le sol
+			if ground or trixing or _air_t < 0.35:
+				return false
+			return _time_to_ground() > 0.9
 		"land_soon":
 			# en l'air, en train de redescendre, sol tout proche (et la figure
 			# finie : on ne penche pas pendant une figure)

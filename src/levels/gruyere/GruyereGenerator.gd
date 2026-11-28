@@ -104,7 +104,14 @@ const KICK_DEG := 45.0         # angle du tremplin au bord du bol
 ## Mesuré au bot (PUMP dans les descentes) : 1559-1568 / 1583-1589 / 1515-1568 ;
 ## sans PUMP à peine moins (1562 au 1er bol). On prend un peu en dessous : un
 ## joueur moins rapide doit encore pouvoir accrocher l'œuf.
-const JUMP_SPEED := [1540.0, 1560.0, 1530.0]
+## [BEAK RIDE 1.99] remesuré sans les boosts d'atterrissage TAIL / NOSE
+## (supprimés : seul le Beak ride tenu donne de la vitesse). Avant, le bot
+## gagnait +220 px/s en retombant en NOSE dans le bol 2 et arrivait à 1672 au
+## bord ; sans ce boost, 1322 à 1367 : l'œuf 2 était hors de portée (2 chutes,
+## 1:45 perdue). Maintenant (bot sans Beak ride) : 1534 / 1435 / 1513 au bord
+## des bols, 0 chute ; un joueur qui fait un Beak ride va plus vite et se
+## pose plus loin sur la descente (sans risque). (1.62 à 1.98 : 1540, 1560, 1530)
+const JUMP_SPEED := [1520.0, 1320.0, 1530.0]
 ## Motif 1 : l'arrivée (pente descendante) commence à cette fraction de la
 ## portée et SOUS la trajectoire de LAND_BELOW px.
 const LAND_FRAC := 0.62

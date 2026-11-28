@@ -119,6 +119,35 @@ const TAIL_FALL_DEG := 70.0
 # sur le ventre, sans chute, mais les points du nose manual sont perdus.
 # manual_kind dit lequel est en cours : "manual" (arrière) ou "nose" (avant).
 var manual_kind := "manual"
+# =============================================================================
+#  [BEAK RIDE 1.99] Demandes de l'équipe (28/11, soir) :
+#   - l'atterrissage NOSE s'appelle maintenant BEAK (le bec) ; au lieu de
+#     coucher Pinpouin sur le ventre, il le laisse DEBOUT PENCHÉ SUR LE BEC
+#     (BEAK_START_DEG, dans la zone d'équilibre vers l'avant) : c'est le
+#     BEAK RIDE, le même jeu d'équilibre que le nose manual (mêmes angles,
+#     mêmes points) ;
+#   - le nose manual garde son nom quand on y entre DEBOUT après un TAIL ;
+#   - plus de points ni de boost à l'atterrissage (TAIL, BEAK) : seuls le
+#     manual, le nose manual et le Beak ride rapportent des points, et SEUL le
+#     Beak ride donne de la vitesse, PENDANT qu'on le tient sans
+#     l'interrompre (BEAK_RIDE_ACCEL, turbo continu comme une zone de boost,
+#     traînée rose) ;
+#   - un saut (ou la courbe du terrain qui fait décoller) n'interrompt pas un
+#     manual / nose manual / Beak ride : le compteur se met en PAUSE en l'air
+#     (manual_paused) et reprend si on retombe dans la MÊME posture (TAIL pour
+#     un manual ou un nose manual, avec la même inclinaison ; BEAK pour un
+#     Beak ride). Retomber à plat (ventre) : terminé, points gagnés ; chute
+#     (dos, figure ratée) : perdus. S'accrocher au grappin : terminé.
+# =============================================================================
+## Inclinaison vers l'avant juste après un atterrissage BEAK (degrés).
+const BEAK_START_DEG := 38.0
+## Turbo du Beak ride (px/s², le long de la pente, tant qu'on tient).
+const BEAK_RIDE_ACCEL := 260.0
+## Couleur de la traînée pendant le Beak ride (même rose que le boost de figure).
+const BEAK_RIDE_COLOR := Color(1.0, 0.45, 0.85)
+## [BEAK RIDE 1.99] manual en pause (en l'air) et son inclinaison au décollage
+var manual_paused := false
+var _paused_tilt := 0.0
 ## Zone du manual : penché vers l'arrière (ou l'avant pour le nose manual)
 ## entre ces deux angles (degrés).
 const MANUAL_MIN_DEG := 22.0
@@ -143,6 +172,7 @@ var manual_time := 0.0
 ## perdus, sans chute) ; manual_end_time = sa durée
 var manual_end := ""
 var manual_end_time := 0.0
+var manual_end_kind := "manual"   # [BEAK RIDE 1.99] "manual", "nose" ou "beak"
 var _manual_out := 0.0      # temps passé hors de la zone pendant le manual
 var _wobble_t := 0.0
 
@@ -178,6 +208,7 @@ func setup(p) -> void:
 			fresh_spawn = true
 			# [MANUAL 1.97] une réapparition efface un manual en cours (sans points)
 			manual_time = 0.0
+			manual_paused = false
 			manual_end = "")
 
 
@@ -220,8 +251,11 @@ func _on_landing(st) -> void:
 		if Settings.kid_mode:
 			# [MODE ENFANT] pas de chute : Pinpouin se retrouve sur ses pattes
 			player.rotation = last_slope_rotation
+			_resume_or_end(false, "")
 			_set_pose("feet")
 			return
+		if manual_time > 0.0:
+			_end_manual("crash")   # [BEAK RIDE 1.99] chute : manual en pause perdu
 		print("[ATTERRISSAGE] chute sur le dos (%d°)" % int(rad_to_deg(rel)))
 		player.emit_signal("landed", "crash")
 		snow_burst(player.global_position, player._velocity)
@@ -230,19 +264,48 @@ func _on_landing(st) -> void:
 	if st.sub_state_name == "TRIXING":
 		return   # figure pas finie : c'est la « figure ratée » d'avant (StaggeredState)
 	if forward > deg_to_rad(NOSE_ANGLE_DEG):
-		_set_pose("belly")
-		player.emit_signal("landed", "nose")
+		# [BEAK RIDE 1.99] « BEAK ! » (avant : NOSE, à plat ventre) : debout,
+		# penché sur le bec, dans la zone d'équilibre = Beak ride. Un Beak
+		# ride en pause reprend ; un manual / nose manual en pause se termine
+		# (points gagnés) et le Beak ride commence.
+		var resume_beak := manual_time > 0.0 and manual_paused and manual_kind == "beak"
+		if manual_time > 0.0 and not resume_beak:
+			_end_manual("ok")
+		manual_paused = false
+		_set_pose("feet")
+		tail_tilt = deg_to_rad(BEAK_START_DEG)
+		manual_kind = "beak"
+		player.emit_signal("landed", "nose")   # (nom du signal gardé : le tuto s'en sert)
 	elif forward < -deg_to_rad(FEET_ANGLE_DEG):
 		# [ATTERRISSAGES 1.41] bec RELEVÉ (pattes vers le sol) : debout
-		# [TAIL 1.50] = « TAIL ! » : TrickScore ajoute TAIL_POINTS au saut
+		# [TAIL 1.50] = « TAIL ! » ([BEAK RIDE 1.99] sans points ni boost)
+		# [BEAK RIDE 1.99] un manual / nose manual en pause reprend avec
+		# l'inclinaison qu'il avait au décollage ; un Beak ride se termine
 		tail_tilt = 0.0
+		_resume_or_end(true, "feet")
 		_set_pose("feet")
 		player.emit_signal("landed", "feet")
 	else:
 		# [ATTERRISSAGES 1.41] à plat, parallèle à la pente : sur le ventre,
 		# la glisse d'origine (avant la 1.41, c'était debout)
+		# [BEAK RIDE 1.99] à plat : un manual en pause se termine (points gagnés)
+		_resume_or_end(false, "")
 		_set_pose("belly")
 		player.emit_signal("landed", "belly")
+
+
+## [BEAK RIDE 1.99] À l'atterrissage, un manual en pause reprend (même
+## posture : TAIL pour un manual / nose manual) ou se termine (points gagnés).
+func _resume_or_end(tail_landing: bool, _style: String) -> void:
+	if manual_time <= 0.0 or not manual_paused:
+		manual_paused = false
+		return
+	manual_paused = false
+	if tail_landing and manual_kind != "beak":
+		tail_tilt = _paused_tilt
+		print("[MANUAL] reprise (%s) après le saut" % manual_kind)
+	else:
+		_end_manual("ok")
 
 
 func _set_pose(pose: String) -> void:
@@ -269,16 +332,31 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 		# l'inclinaison et le manual en pause (avant, l'inclinaison revenait
 		# à 0 d'un coup : sans effet visible, mais ça cassait un manual)
 		return
+	if manual_time > 0.0 and (st.super_state_name == "CRASH" or st.super_state_name == "STAGGERED"):
+		_end_manual("crash")   # [BEAK RIDE 1.99] figure ratée, roulade… : manual perdu
 	if not riding:
-		# [MANUAL 1.97] on quitte la glisse debout en plein manual : en l'air
-		# (saut, bord d'un tremplin) il compte dans le combo du saut ; sinon
-		# (grappin, chute gérée plus bas…) il se termine proprement
-		if manual_time > 0.0:
-			# (on regarde l'ÉTAT et pas les capteurs : à l'image du décollage,
-			# les capteurs touchent parfois encore le sol)
-			_end_manual("air" if st.super_state_name == "IN AIR" and not hooked else "ok")
-		tail_tilt = 0.0
+		# [BEAK RIDE 1.99] on quitte la glisse debout en plein manual : en
+		# l'air (saut, bord d'un tremplin, bosse), il se met en PAUSE (voir
+		# l'en-tête « BEAK RIDE ») ; au grappin, il se termine (points gagnés).
+		# (on regarde l'ÉTAT et pas les capteurs : à l'image du décollage,
+		# les capteurs touchent parfois encore le sol)
+		if manual_time > 0.0 and not manual_paused:
+			if st.super_state_name == "IN AIR" and not hooked:
+				manual_paused = true
+				_paused_tilt = tail_tilt
+				print("[MANUAL] pause en l'air (%s, %.2f s)" % [manual_kind, manual_time])
+			else:
+				_end_manual("ok")
+		elif manual_paused and hooked:
+			_end_manual("ok")
+		if not manual_paused:
+			tail_tilt = 0.0
 		return
+	if manual_paused:
+		# petit saut (moins de MIN_AIR_TIME : pas un « atterrissage ») : on
+		# reprend là où on en était
+		manual_paused = false
+		tail_tilt = _paused_tilt
 	# touche « vers l'avant » / « vers l'arrière » selon le sens de la glisse :
 	# en allant à droite, horaire = bec vers l'avant (comme pour le nose)
 	var input: float = (Input.get_action_strength("rotate_horaire") - Input.get_action_strength("rotate_trigo")) * player.facing
@@ -305,12 +383,19 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 	# [NOSE MANUAL 1.98] passer d'un côté à l'autre (arrière -> avant) termine
 	# le manual en cours avant d'en commencer un autre
 	var kind := "nose" if tail_tilt > 0.0 else "manual"
+	if kind == "nose" and manual_kind == "beak" and (manual_time > 0.0 or _in_manual_zone()):
+		kind = "beak"   # [BEAK RIDE 1.99] on reste en Beak ride tant qu'il n'est pas fini
 	if manual_time > 0.0 and kind != manual_kind and _in_manual_zone():
 		_end_manual("ok")
 	in_zone = _in_manual_zone()
 	if in_zone and manual_time <= 0.0:
 		manual_kind = kind
 	_update_manual(delta, in_zone)
+	# [BEAK RIDE 1.99] turbo continu tant qu'on tient le Beak ride
+	if manual_kind == "beak" and manual_time > 0.0 and in_zone and player.has_method("pad_boost"):
+		var v: Vector2 = player._velocity
+		var dir := v.normalized() if v.length() > 30.0 else Vector2(float(player.facing), 0.0)
+		player.pad_boost(dir, BEAK_RIDE_ACCEL, 0.2, BEAK_RIDE_COLOR, true)
 
 	# trop vers l'avant : il se couche sur le ventre (aucun point en plus)
 	if tail_tilt >= deg_to_rad(TAIL_TO_BELLY_DEG):
@@ -364,8 +449,12 @@ func _end_manual(how: String) -> void:
 	print("[MANUAL] fin (%s, %s) après %.2f s" % [manual_kind, how, manual_time])
 	manual_end = how
 	manual_end_time = manual_time
+	manual_end_kind = manual_kind   # [BEAK RIDE 1.99] lu par TrickScore (le nom affiché)
 	manual_time = 0.0
 	_manual_out = 0.0
+	manual_paused = false
+	if manual_kind == "beak":
+		manual_kind = "nose"   # le prochain équilibre vers l'avant, debout, sera un nose manual
 
 
 ## Ce capteur touche-t-il un sol tourné vers le haut (pas un plafond) ?
