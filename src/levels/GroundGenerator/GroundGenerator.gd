@@ -38,6 +38,8 @@ var block_res= preload("res://src/levels/parts/StaticBody2DFish.tscn")
 
 ## [VIRAGES 2.0] « Filet en U » sous chaque trou entre deux îlots (voir
 ## _add_gap_pipes). Coupé : les trous d'origine (on y tombe).
+## [TROUS 2.3] Depuis la 2.3, les filets ne sont posés QU'EN MODE ENFANT
+## (Settings.kid_mode) : en jeu normal, les vrais trous sont de retour.
 @export var gap_pipes: bool = true
 ## îlots du SOL (pas les plafonds), dans l'ordre, pour les filets en U
 var _ground_sols: Array = []
@@ -99,7 +101,13 @@ func _ready():
 #				for nb in range(1,n_block+1):
 #					add_block(Vector2(end_of_previous,0) + Vector2(nb*gap[i]/(n_block+1), fuck_position.y-500))
 			
-	if gap_pipes:
+	# [TROUS 2.3] Demande de l'équipe (08/12) : les trous entre les îlots de
+	# Flat and fun, Corridor et Nice Slope (et celui juste avant l'arrivée)
+	# avaient été « rebouchés » en 2.0 par les filets en U. Choix de l'équipe :
+	# on REMET LES VRAIS TROUS (on y tombe -> réapparition au dernier point),
+	# SAUF en mode enfant où les filets restent (les petits ne tombent jamais).
+	# L'option de scène gap_pipes garde son sens : coupée = jamais de filet.
+	if gap_pipes and Settings.kid_mode:
 		call_deferred("_add_gap_pipes")   # [VIRAGES 2.0] (après le _ready des îlots)
 ### FIN GENERATION DES ILOTS
 	if gap_offset == 0:

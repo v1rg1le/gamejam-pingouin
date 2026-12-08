@@ -535,29 +535,83 @@ func _chill_buttons21() -> void:
 	_chill_row21.theme = Menu21.theme()
 	_chill_row21.add_theme_constant_override("separation", 12)
 	var next := Menu21.next_level(RaceManager.level_path)
+	# [FIN DISCRÈTE 2.3] Demande de l'équipe (08/12) : les deux gros boutons
+	# texte au milieu de l'écran (« Niveau suivant », « Menu ») cachaient le
+	# half-pipe où l'on continue à glisser. Ils deviennent deux PETITS BOUTONS
+	# RONDS À ICÔNE, en haut à gauche (coin vide en Chill : le chrono y est
+	# caché), avec un mot très discret dessous. Mêmes actions qu'avant.
+	#   ▶|  = niveau suivant      ⌂ = menu (retour à la liste des niveaux)
+	# En haut à gauche, ils restent hors de la zone du joystick tactile
+	# (TouchControls : x < 38 % ET y > 22 % de l'écran).
 	var buttons := []
 	if next != "":
-		buttons.append(["Niveau suivant", "light", func(): get_tree().change_scene_to_file(next)])
-	buttons.append(["Menu", "", func(): get_tree().change_scene_to_file(_back_scene21())])
+		buttons.append(["next", "suivant", func(): get_tree().change_scene_to_file(next)])
+	buttons.append(["home", "menu", func(): get_tree().change_scene_to_file(_back_scene21())])
 	for bd in buttons:
-		var b := Menu21.button(bd[0], bd[1], 170, 48, 18)
-		b.add_to_group("touch_block")   # un toucher ici ne lance pas le grappin
+		var col := _icon_button21(bd[0], bd[1])
+		var b: Button = col.get_child(0)
 		var action: Callable = bd[2]
 		b.pressed.connect(func():
 			get_tree().paused = false
 			action.call())
-		_chill_row21.add_child(b)
+		_chill_row21.add_child(col)
 	(_ui_root if _ui_root != null else self).add_child(_chill_row21)
 	_chill_row21.reset_size()
 	_place_chill_buttons21.call_deferred()
 
 
+## [FIN DISCRÈTE 2.3] Petit bouton rond à icône + mot discret dessous.
+## `icon` : "next" (▶|) ou "home" (maison). Renvoie la colonne (bouton en
+## enfant 0, légende en enfant 1). L'icône est DESSINÉE (draw_*) plutôt
+## qu'écrite avec un caractère spécial : rendu identique partout, sans
+## dépendre des glyphes de la police.
+func _icon_button21(icon: String, caption: String) -> VBoxContainer:
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 2)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var b := Button.new()
+	b.name = "Icone_" + icon
+	b.custom_minimum_size = Vector2(56, 56)
+	b.focus_mode = Control.FOCUS_NONE   # pas de cadre de focus jaune autour
+	b.add_to_group("touch_block")   # un toucher ici ne lance pas le grappin
+	b.tooltip_text = "Niveau suivant" if icon == "next" else "Menu"
+	# fond rond sombre et translucide (plus clair au survol, plus sombre appuyé)
+	for st in [["normal", 0.55], ["hover", 0.75], ["pressed", 0.9]]:
+		b.add_theme_stylebox_override(st[0], Menu21._flat(Color(Menu21.NAVY, st[1]), 28, 2, Color(1, 1, 1, 0.55), 0, 0))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	# icône blanche dessinée par-dessus le fond du bouton
+	b.draw.connect(func():
+		var c := b.size * 0.5
+		var w := Color(1, 1, 1, 0.92)
+		if icon == "next":
+			# triangle « lecture » + barre verticale : ▶|
+			b.draw_colored_polygon(PackedVector2Array([c + Vector2(-11, -12), c + Vector2(7, 0), c + Vector2(-11, 12)]), w)
+			b.draw_rect(Rect2(c + Vector2(8, -12), Vector2(5, 24)), w)
+		else:
+			# petite maison : toit (triangle) + corps (rectangle) + porte creusée
+			b.draw_colored_polygon(PackedVector2Array([c + Vector2(-15, -2), c + Vector2(0, -15), c + Vector2(15, -2)]), w)
+			b.draw_rect(Rect2(c + Vector2(-10, -3), Vector2(20, 16)), w)
+			b.draw_rect(Rect2(c + Vector2(-3, 4), Vector2(6, 9)), Color(Menu21.NAVY, 0.9)))
+	col.add_child(b)
+	# mot discret sous l'icône (pour qui ne devine pas le symbole)
+	var l := Label.new()
+	l.text = caption
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_size_override("font_size", 13)
+	l.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.6))
+	l.add_theme_constant_override("outline_size", 3)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(l)
+	return col
+
+
 func _place_chill_buttons21() -> void:
 	if _chill_row21 == null or not is_instance_valid(_chill_row21) or _chill_panel == null:
 		return
-	var view: Vector2 = _ui_root.size if _ui_root != null else get_viewport().get_visible_rect().size
 	_chill_row21.reset_size()
-	_chill_row21.position = Vector2((view.x - _chill_row21.size.x) * 0.5, _chill_panel.position.y + _chill_panel.size.y + 10.0)
+	# [FIN DISCRÈTE 2.3] en haut à gauche (avant : centrés sous le bandeau BRAVO)
+	_chill_row21.position = Vector2(18, 14)
 
 
 ## Écran où l'on revient (« Menu », « Niveaux ») : celui de la ligne
