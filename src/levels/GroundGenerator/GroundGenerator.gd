@@ -21,6 +21,9 @@ var block_res= preload("res://src/levels/parts/StaticBody2DFish.tscn")
 
 @export var height_ground = [200, 260, 280, 400]
 @export var space_btw_grd_roof = [1300, 1100, 800, 600]
+## [DÉCORS 2.2] faux = aucun décor (igloos, glaçons, buissons, colisée) sur les
+## sols de ce niveau (Corridor). Les panneaux et l'arche restent.
+@export var decorations: bool = true
 
 
 @export var slope_angle: float = 0
@@ -137,6 +140,7 @@ func add_sol(position:Vector2, i, is_final_map:bool):
 	sol.is_igloo = is_igloo
 	sol.igloo_treshold = igloo_treshold
 	sol.is_final_map = is_final_map
+	sol.decorations_enabled = decorations   # [DÉCORS 2.2]
 	
 	sol.map_width = map_width
 	sol.map_height = max_height

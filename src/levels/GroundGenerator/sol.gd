@@ -65,6 +65,11 @@ var end_res = preload("res://src/levels/Arche.tscn")
 @export var is_igloo: bool = false
 @export var igloo_treshold = 0.01 #ATTENTION -igloo_treshold<...<igloo_treshold
 @export var is_final_map: bool = false
+## [DÉCORS 2.2] faux = aucun décor posé sur ce sol (Corridor : décision de
+## l'équipe, ses décors finissaient enfermés sous les plafonds bas). Le décor
+## est quand même tiré au hasard puis libéré : le reste du niveau (et les
+## autres sols) reste identique, à la même graine.
+@export var decorations_enabled: bool = true
 
 @export var world_seed: String = "LEO"
 @export var noise_octaves: int = 1
@@ -294,7 +299,7 @@ func add_decoration(position:Vector2, rotation_degrees): #point_a:Vector2,point_
 	# [CHILL 1.21] sol retourné : décor non posé (voir _is_flipped plus bas).
 	# Il est quand même tiré au hasard puis libéré, pour ne pas décaler le
 	# hasard des sols suivants (mêmes décors qu'avant ailleurs).
-	if _is_flipped():
+	if _is_flipped() or not decorations_enabled:   # [DÉCORS 2.2]
 		deco.free()
 		return
 #	var dvec = (point_b - point_a).normalized()
@@ -325,6 +330,38 @@ func add_warning(position :Vector2):#, rotation_degrees): #point_a:Vector2,point
 #	var normal = Vector2(dvec.y, -dvec.x)
 	warning.global_position = position
 	add_child(warning)
+	_fit_warning.call_deferred(warning)   # [DÉCORS 2.2]
+
+
+# [DÉCORS 2.2] Retour de l'équipe (relevé des décors dans les blocs) : dans
+# Corridor, la pointe d'un panneau « attention » entrait dans le plafond bas.
+# Choix de l'équipe : le panneau est RÉDUIT quand le plafond est trop bas.
+# On lance un rayon vers le haut depuis le pied du panneau ; si un solide est
+# plus proche que la hauteur du panneau (+ 10 %), le panneau est réduit pour
+# tenir dessous (jamais moins de 45 % de sa taille). Ailleurs : inchangé.
+const WARNING_MIN_SCALE := 0.45
+
+func _fit_warning(warning: Node2D) -> void:
+	if not is_instance_valid(warning) or not warning.is_inside_tree():
+		return
+	# on attend que les sols voisins soient construits et dans la physique
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if not is_instance_valid(warning):
+		return
+	var spr: Sprite2D = warning.get_node_or_null("Sprite2D")
+	if spr == null or spr.texture == null:
+		return
+	var height: float = spr.texture.get_height() * absf(spr.scale.y)   # hauteur du panneau (px du monde)
+	var foot: Vector2 = warning.global_position
+	var q := PhysicsRayQueryParameters2D.create(foot + Vector2(0, -12), foot + Vector2(0, -height * 1.1))
+	q.collide_with_areas = false
+	var hit := get_world_2d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return
+	var room: float = foot.y - (hit.position as Vector2).y   # place libre au-dessus du pied
+	var s := clampf(room / (height * 1.1), WARNING_MIN_SCALE, 1.0)
+	warning.scale = Vector2(s, s)
 #	return deco
 
 func add_end(position :Vector2):#, rotation_degrees): #point_a:Vector2,point_b:Vector2):

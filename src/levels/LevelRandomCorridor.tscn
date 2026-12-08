@@ -53,6 +53,7 @@ region_enabled = true
 region_rect = Rect2( -3.104, 26.159, 7000, 298.478 )
 
 [node name="GroundGenerator" parent="." instance=ExtResource( 6 )]
+decorations = false
 gap_offset = 0
 height_ground = [ 200, 260, 320, 400 ]
 world_seed = "NIQUETOIMANU"
