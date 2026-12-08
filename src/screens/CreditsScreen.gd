@@ -4,8 +4,8 @@ extends Control
 # -----------------------------------------------------------------------------
 #  Demande de l'équipe (avant / après des menus) : un écran Crédits, avec
 #  « Lorem, Léo, Virgile et Manu » comme nom de la team qui a créé le jeu.
-#  Les rôles de chacun sont PROVISOIRES (« à compléter ») : la team les
-#  remplira dans CREDITS ci-dessous (une ligne = [rubrique, noms]).
+#  Rôles de chacun : donnés par la team le 08/12 (CREDITS ci-dessous, une
+#  ligne = [rubrique, noms]).
 #  Les deux musiques viennent de FesliyanStudios.com, qui demande de créditer
 #  leurs auteurs (« 8 Bit Surf » : David Renda ; « A Bit Of Hope » : David
 #  Fesliyan, noms lus dans les fichiers de assets/musics) : les lignes sont là.
@@ -13,14 +13,14 @@ extends Control
 # =============================================================================
 
 const TEAM := "Lorem   ·   Léo   ·   Virgile   ·   Manu"
-## [rubrique, qui] — textes provisoires, à compléter par la team
+## [rubrique, qui] — rôles donnés par la team le 08/12
 const CREDITS := [
-	["Développement", "à compléter"],
-	["Dessins et animations", "à compléter"],
-	["Sons et voix", "à compléter"],
-	["Niveaux", "à compléter"],
-	["Tests", "à compléter"],
-	["Idée et direction", "à compléter"],
+	["Développement", "Léo · Virgile · Manu"],
+	["Dessins et animations", "Lorem"],
+	["Sons et voix", "Léo"],
+	["Niveaux", "Léo · Manu"],
+	["Tests", "Lorem · Léo · Virgile · Manu"],
+	["Idée et direction", "Lorem · Léo · Virgile · Manu"],
 ]
 const OTHER_LINES := [
 	"Musique « 8 Bit Surf » de David Renda — FesliyanStudios.com",
