@@ -178,6 +178,27 @@ func _label(size: int, color: Color) -> Label:
 
 ## Nouvelle consigne du maître. `pause` : on fige le jeu le temps de lire
 ## (seulement si l'option des Options est active, et jamais en multijoueur).
+# =============================================================================
+#  [TUTO 2.5] Bulle « réduite » : le maître ne parle plus
+# -----------------------------------------------------------------------------
+#  Refonte du tuto (retour de l'équipe 08/12 : trop de texte, surtout sur
+#  téléphone). Les consignes, invites et indices ne passent plus par la bulle
+#  (le geste est dessiné, 1 à 3 mots : voir ActionPrompt et TutoStage). Il ne
+#  reste du maître que son portrait en haut à gauche (il fait toujours son clin
+#  d'œil à chaque réussite, cheer()) et le petit rappel « Passer : Tab ou menu
+#  pause » quand il est permis. say() continue de mémoriser le texte (pour ne
+#  rien casser), mais la bulle et sa pointe restent cachées.
+# =============================================================================
+var minimal := false
+
+func set_minimal(on: bool) -> void:
+	minimal = on
+	_tail.visible = not on
+	_bubble.visible = not on
+	visible = true
+	_fit.call_deferred()
+
+
 func say(title: String, text: String, pause := false) -> void:
 	_prompt_on = false   # [TUTO 1.55b] une nouvelle phrase remplace l'invite
 	_raw_title = title
@@ -368,6 +389,10 @@ func _refresh_text() -> void:
 
 func _fit() -> void:
 	_bubble.reset_size()
+	if minimal:
+		# [TUTO 2.5] plus de bulle : le rappel « Passer » se met sous le maître
+		_skip.position = Vector2(12.0, _master.position.y + MASTER_SIZE + 6.0)
+		return
 	# le bouton « Passer » se place sous la bulle, une fois la bulle mesurée
 	_skip.position = Vector2(BUBBLE_X, _bubble.position.y + _bubble.size.y + 8.0)
 

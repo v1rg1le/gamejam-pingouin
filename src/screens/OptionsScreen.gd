@@ -537,7 +537,7 @@ var SHORT_HINTS := {   # [TACTILE 2.2] (var : complété par code)
 	"KidAutopilot": "En mode enfant : prend le relais après 3 s sans toucher",
 	"HelpOnStart": "Rappel des commandes avant de partir",
 	"MasterWink": "Après une figure réussie",
-	"TutorialPause": "Le jeu s'arrête et montre le bon bouton",
+	"TutorialPause": "Ralenti et geste dessiné au bon moment",   # [TUTO 2.5] (avant : « Le jeu s'arrête et montre le bon bouton »)
 	"GhostEnabled": "Mode Score : ton meilleur temps glisse avec toi",
 	"Fullscreen": "Le jeu occupe tout l'écran",
 	"FreeZoom": "Molette, stick droit ou pincer à deux doigts",

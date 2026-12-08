@@ -62,10 +62,53 @@ class_name ActionPrompt
 #  aucune bulle n'est donnée. Le voile léger et le cercle tactile restent.
 # =============================================================================
 
+#
+#  [TUTO 2.5] GRAND RALENTI, GESTE DESSINÉ, 1 À 3 MOTS (refonte du tuto)
+# -----------------------------------------------------------------------------
+#  Retour de l'équipe (08/12) : « Le tuto sur mobile est très dur à
+#  comprendre ! Des pavés de texte restent quand on veut faire l'action. »
+#  Choix validés par l'équipe :
+#   - au moment du geste, le jeu passe au GRAND RALENTI (Engine.time_scale =
+#     SLOW_SCALE, 20 %) au lieu d'être figé : on voit Pinpouin arriver au
+#     bord du tremplin, au-dessus du sol… et on comprend POURQUOI maintenant ;
+#   - le jeu repart à pleine vitesse dès que le geste est fait ;
+#   - plus de phrase : UN verbe de 1 à 3 mots près de Pinpouin (« Saute ! »,
+#     « Bec en l'air », « Accroche »…), et le geste DESSINÉ (GestureArt.gd) :
+#     sur téléphone, le vrai bouton bat et un doigt tape dessus (ou reste posé
+#     avec un anneau qui se remplit pour « garder ») ; cercle fléché sur le
+#     joystick pour tourner ; cible à toucher pour le grappin ; étapes ① ② ③
+#     pour les enchaînements du grappin. Au clavier et à la manette : la vraie
+#     touche dessinée sous Pinpouin, qui s'enfonce en rythme.
+#   - la bulle du maître n'affiche plus l'invite (variable `bubble` gardée,
+#     mais plus utilisée) ; le panneau du milieu n'est plus jamais montré.
+#  Ce qui reste du GEL (1.55d) : quand Pinpouin est ACCROCHÉ au grappin, des
+#  forces non multipliées par delta (traction) s'emballeraient au ralenti
+#  comme pendant un gel : dans ce cas seulement, on fige comme avant
+#  (time_scale 0 + pingouin arrêté + appui rejoué).
+#  Au ralenti, le moment peut PASSER (on n'a pas appuyé, le tremplin est
+#  derrière) : TutorialCoach appelle alors miss(), l'invite s'efface sans
+#  rien dire (signal `missed`) ; elle reviendra au prochain essai.
+# =============================================================================
+
 signal done
+signal missed   # [TUTO 2.5] le moment est passé sans le geste (ralenti)
 
 const UNFROZEN_TIMEOUT := 4.0   # s : invite sans gel (option coupée)
 const MIN_SHOW_TIME := 0.15     # s réelles avant d'accepter le geste (évite un appui « déjà en route »)
+const SLOW_SCALE := 0.2         # [TUTO 2.5] vitesse du jeu pendant le geste (grand ralenti, 20 %)
+const SLOW_IN_TIME := 0.18      # [TUTO 2.5] s réelles : on glisse de 1 à SLOW_SCALE (pas de « coup de frein »)
+## [TUTO 2.5] Ralenti PROFOND (6 %) pour viser une prise : la prise n'est
+## « dans l'axe » qu'un court instant, et à 20 % Pinpouin avait le temps
+## d'avancer jusqu'au pied du mur avant l'appui (grappin planté dans la paroi
+## sous le bord, vu au bot qui réagit en 0,7 s).
+## 6 % ne suffisait pas pour un joueur qui met 1 s à réagir (bot « lent ») :
+## 3 %, et on y arrive presque d'un coup (DEEP_IN_TIME), car le temps qui passe
+## pendant la glissade fait aussi avancer Pinpouin.
+const DEEP_SLOW_SCALE := 0.03
+const DEEP_IN_TIME := 0.05
+const LINGER_TIME := 1.5        # [TUTO 2.5] s : un mot « après » reste près de Pinpouin
+const HOLD_SHOW_MAX := 1.6      # [TUTO 2.5] s : l'anneau « garder » reste après l'appui, tant qu'on garde
+const HOLD_GOAL := 1.0          # [TUTO 2.5] s : anneau plein (≈ PUMP long, grappin tenu)
 
 # Bouton tactile (TouchControls._buttons[].id) de chaque action
 const TOUCH_BUTTON := {"move_right": "right", "move_left": "left", "jump": "jump", "pump": "pump",
@@ -74,6 +117,8 @@ const TOUCH_BUTTON := {"move_right": "right", "move_left": "left", "jump": "jump
 # Sur téléphone, le nom du bouton tactile à toucher (TutorialSign donne une
 # phrase pour le grappin, « le doigt sur l'endroit visé », qui se lisait mal
 # après « TOUCHE » : vu en capture)
+# [TUTO 2.5] ces textes ne sont plus affichés (le geste est dessiné) ; gardés
+# pour ne rien casser (les noms restent lisibles par d'autres scripts / outils).
 const TOUCH_KEY := {"hook": "GRAPPIN", "pull": "GLISSE-LE LOIN"}
 const TOUCH_HEAD := {"pull": "GARDE LE DOIGT SUR GRAPPIN ET"}
 const TOUCH_EXTRA := {"hook": "(ou touche directement l'endroit visé)"}
@@ -83,10 +128,10 @@ const TOUCH_KEY_V3 := {"hook": "L'ENDROIT VISÉ", "pull": "TIRER", "rotate_trigo
 const TOUCH_HEAD_V3 := {"pull": "GARDE LE DOIGT ET TOUCHE", "rotate_trigo": "TOURNE LE JOYSTICK", "rotate_horaire": "TOURNE LE JOYSTICK",
 	"move_right": "POUSSE", "move_left": "POUSSE"}
 
-var bubble: MasterBubble = null  # [TUTO 1.55b] bulle où afficher l'invite
+var bubble: MasterBubble = null  # [TUTO 1.55b] bulle où afficher l'invite ([TUTO 2.5] plus utilisée)
 var action := ""                # action de l'InputMap attendue
 var mode := "press"
-var _text := ""                 # phrase sous la touche ({action} remplacés)
+var _text := ""                 # [TUTO 2.5] LE verbe (1 à 3 mots) montré près de Pinpouin
 var _active := false
 var _frozen := false
 var _started_ms := 0
@@ -100,13 +145,31 @@ var _held_by_code := ""         # [1.55d] action « rejouée », à relâcher av
 ## Le tuto le tourne donc vers la prise montrée, au moment de l'appui.
 var face_dir := 0
 
+# --- [TUTO 2.5] le geste dessiné -------------------------------------------------
+var hold := false               # « garder » : anneau qui se remplit
+var step := 0                   # pastille ① ② ③ (0 : aucune)
+var target_world = null         # point visé dans le monde (prise, plafond) ou null
+var _slowed := false            # grand ralenti en cours (sinon : gel, ou rien)
+var _slow_ms := 0               # début du ralenti (pour glisser vers SLOW_SCALE)
+var _linger_text := ""          # mot « après » (ex. « Lâche en montée »)
+var _linger_ms := -100000
+var _hold_after := false        # l'anneau « garder » continue après l'appui
+var _hold_ms := 0               # début de l'appui gardé
+var _verb_ms := 0               # apparition du verbe (petit « pop »)
+var _aim_set := Vector2.ZERO    # aide à la visée en cours (Player.pilot_aim posé par le tuto)
+var sustain := false            # le ralenti continue après l'appui, jusqu'au sol (rotation dosée)
+var _scale := SLOW_SCALE        # vitesse du ralenti de cette invite (SLOW_SCALE ou DEEP_SLOW_SCALE)
+var _sustaining := false        # … et c'est en cours
+var _sustain_ms := 0
+const SUSTAIN_MAX := 4.0        # s réelles au plus (sécurité)
+
 var _root: Control              # calque agrandi (UiScaler) : le panneau
-var _veil: ColorRect            # voile léger : « le jeu est figé »
-var _panel: PanelContainer
+var _veil: ColorRect            # voile léger : « le jeu est figé » ([TUTO 2.5] et ralenti)
+var _panel: PanelContainer      # [TUTO 2.5] plus montré (gardé pour ne rien casser)
 var _head: Label                # « APPUIE SUR » / « RELÂCHE » …
 var _key: Label                 # LE bouton, en gros
 var _sub: Label                 # ce que ça fait
-var _ring_layer: CanvasLayer    # cercles autour des boutons tactiles (non agrandi)
+var _ring_layer: CanvasLayer    # cercles autour des boutons tactiles (non agrandi) ; [TUTO 2.5] tout le dessin du geste
 var _ring: Control
 
 
@@ -116,38 +179,31 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	# voile très léger pendant le ralenti / le gel : on « met en scène » le geste
 	_veil = ColorRect.new()
-	_veil.color = Color(0.02, 0.05, 0.15, 0.28)
+	_veil.color = Color(0.02, 0.05, 0.15, 0.2)
 	_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE   # ne bloque jamais les doigts
 	add_child(_veil)
 
+	# ancien panneau (jamais montré depuis la 2.5, gardé pour ne rien casser)
 	_panel = PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.1, 0.22, 0.92)
-	style.border_color = Color(1, 0.94, 0.4)
-	style.set_border_width_all(4)
-	style.set_corner_radius_all(16)
-	style.set_content_margin_all(16)
-	_panel.add_theme_stylebox_override("panel", style)
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.visible = false
 	add_child(_panel)
 	var box := VBoxContainer.new()
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 4)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(box)
 	_head = _label(22, Color(1, 1, 1, 0.85))
 	_key = _label(44, Color(1, 0.94, 0.4))
 	_sub = _label(21, Color(1, 1, 1))
-	_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for l in [_head, _key, _sub]:
 		box.add_child(l)
-
 	_root = UiScaler.apply(self)   # [RESPONSIVE 1.14] plus gros sur téléphone
 
-	# Les cercles tactiles se dessinent dans le repère des boutons tactiles
-	# (TouchControls n'est pas agrandi) : calque à part, au-dessus d'eux (50).
+	# [TUTO 2.5] calque du geste, au-dessus des boutons tactiles, NON agrandi :
+	# même repère que TouchControls (les boutons) et que la position de
+	# Pinpouin à l'écran (get_global_transform_with_canvas)
 	_ring_layer = CanvasLayer.new()
 	_ring_layer.layer = 51
 	add_child(_ring_layer)
@@ -156,7 +212,6 @@ func _ready() -> void:
 	_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ring.draw.connect(_draw_ring)
 	_ring_layer.add_child(_ring)
-
 	Settings.controls_changed.connect(func(_s): _refresh())
 	_set_shown(false)
 
@@ -165,63 +220,112 @@ func _label(size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0.1, 0.14, 0.26))
-	l.add_theme_constant_override("outline_size", 6)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return l
 
 
-## Montre l'invite pour `p_action` (ex. "jump") et fige le jeu (si l'option
-## est active). `p_text` : la phrase d'explication ({action} acceptés).
-func show_prompt(p_action: String, p_text: String, p_mode := "press", p_freeze := true) -> void:
+## Montre le geste attendu et passe au ralenti (ou fige si Pinpouin est accroché).
+##  p_action : action de l'InputMap ; p_text : [TUTO 2.5] LE verbe (1 à 3 mots) ;
+##  p_mode : "press" / "release" / "repress" ; p_freeze : false = ni ralenti ni gel ;
+##  extra : [TUTO 2.5] {"hold": bool, "step": int, "target": Vector2 monde ou null}.
+func show_prompt(p_action: String, p_text: String, p_mode := "press", p_freeze := true, extra := {}) -> void:
 	action = p_action
 	mode = p_mode
 	_text = p_text
+	hold = bool(extra.get("hold", false))
+	step = int(extra.get("step", 0))
+	target_world = extra.get("target", null)
+	sustain = bool(extra.get("sustain", false))
+	_scale = DEEP_SLOW_SCALE if bool(extra.get("deep", false)) else SLOW_SCALE
+	if extra.has("scale"):
+		_scale = float(extra.scale)   # [TUTO 2.5] ralenti choisi par le moment (TutorialCoach)
+	_sustaining = false
 	_active = true
+	_hold_after = false
 	_released_once = not Input.is_action_pressed(action)
 	_started_ms = Time.get_ticks_msec()
-	# [1.55d] p_freeze = false : invite sans gel (le geste se voit en bougeant)
-	_frozen = p_freeze and Settings.tutorial_pause and not NetSession.in_race
-	if _frozen:
-		Engine.time_scale = 0.0
-		# [1.55d] le pingouin ne « tourne » plus pendant le gel (voir en-tête)
+	_verb_ms = _started_ms
+	_linger_ms = -100000   # [TUTO 2.5] le nouveau verbe remplace le petit mot d'avant
+	_frozen = false
+	_slowed = false
+	if p_freeze and Settings.tutorial_pause and not NetSession.in_race:
 		var p = get_tree().get_first_node_in_group("player")
-		if p != null:
-			_player_mode = p.process_mode
-			p.process_mode = Node.PROCESS_MODE_DISABLED
+		if p != null and p.chain.hooked:
+			_freeze_now(p)   # [1.55d] accroché : vrai gel (forces non multipliées par delta)
+		else:
+			# [TUTO 2.5] grand ralenti : on glisse vers SLOW_SCALE dans _process
+			_slowed = true
+			_slow_ms = _started_ms
+			if face_dir != 0 and p != null:
+				p.facing = face_dir   # (au ralenti, Pinpouin lit l'appui lui-même : on le tourne tout de suite)
+				face_dir = 0
 	_refresh()
 	_set_shown(true)
-	# petit « pop » du panneau (en temps réel : le jeu est figé)
-	_panel.pivot_offset = _panel.size * 0.5
-	_panel.scale = Vector2(0.8, 0.8)
-	var tw := create_tween().set_ignore_time_scale(true)
-	tw.tween_property(_panel, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	Sfx.play("maitre_clin", 0.0)   # [SONS DE LÉO 1.94 bis] +6 dB, comme dans RaceHud
 
 
-## Retire l'invite et rend le temps (sans émettre `done`) : atelier passé,
-## chute, course finale…
+## [1.55d] Gel complet : le temps s'arrête et le pingouin ne « tourne » plus.
+func _freeze_now(p) -> void:
+	_frozen = true
+	_slowed = false
+	Engine.time_scale = 0.0
+	if p != null and _player_mode < 0:
+		_player_mode = p.process_mode
+		p.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+## Annule l'invite (changement d'atelier, réussite, saut d'atelier…).
 func cancel() -> void:
+	# [TUTO 2.5] l'anneau « garder » et le petit mot « après » s'effacent aussi
+	# (réussite : l'éclat de la technique prend la place)
+	_hold_after = false
+	_linger_ms = -100000
+	if _sustaining:
+		_sustaining = false
+		Engine.time_scale = 1.0
 	if not _active:
 		return
 	_active = false
+	_release_aim_now()   # [TUTO 2.5]
 	_unfreeze()
 	_set_shown(false)
+
+
+## [TUTO 2.5] Le moment est passé sans le geste (appelé par TutorialCoach).
+func miss() -> void:
+	if not _active:
+		return
+	cancel()
+	emit_signal("missed")
 
 
 func is_active() -> bool:
 	return _active
 
 
+## [TUTO 2.5] Le jeu est-il complètement figé (Pinpouin accroché) ? Au ralenti,
+## le jeu continue (TutorialCoach continue alors de surveiller l'atelier).
+func is_frozen() -> bool:
+	return _active and _frozen
+
+
+## [TUTO 2.5] Un mot court qui reste un instant près de Pinpouin (ex. « Lâche en
+## montée » après « Pompe ! »), à pleine vitesse, sans rien attendre.
+func linger(text: String) -> void:
+	_linger_text = TutorialSign.resolve_text(text)
+	_linger_ms = Time.get_ticks_msec()
+	_ring.visible = true
+
+
 func _unfreeze() -> void:
-	if _frozen:
+	if _frozen or _slowed:
 		_frozen = false
+		_slowed = false
 		Engine.time_scale = 1.0
 	_wake_player()
 
 
-# [1.55d] Rend la main au pingouin (s'il avait été arrêté pour le gel).
 func _wake_player() -> void:
 	if _player_mode >= 0:
 		var p = get_tree().get_first_node_in_group("player") if is_inside_tree() else null
@@ -230,107 +334,79 @@ func _wake_player() -> void:
 		_player_mode = -1
 
 
-# [1.55d] L'action « rejouée » par le code suit le vrai bouton : relâchée
-# quand le joueur relâche la touche / le bouton de manette / la souris.
 func _input(event: InputEvent) -> void:
 	if _held_by_code != "" and event.is_action_released(_held_by_code):
 		Input.action_release(_held_by_code)
 		_held_by_code = ""
 
 
-# Changement de scène pendant une invite : on rend TOUJOURS le temps.
 func _exit_tree() -> void:
-	if _frozen:
+	# quoi qu'il arrive (changement de scène, menu), le temps repart à 1
+	if _frozen or _slowed or _sustaining:
 		Engine.time_scale = 1.0
 		_frozen = false
+		_slowed = false
 	_wake_player()
 
 
 func _set_shown(on: bool) -> void:
-	_veil.visible = on and _frozen
-	_panel.visible = on and bubble == null   # [TUTO 1.55b] sinon : dans la bulle
-	if bubble != null:
-		if not on:
-			bubble.end_prompt()
-	_ring.visible = on and Settings.controls == Settings.TOUCH
+	_veil.visible = on and (_frozen or _slowed)
+	_panel.visible = false   # [TUTO 2.5] plus de panneau (le geste est dessiné)
+	_ring.visible = on or _hold_after or _linger_left() > 0.0
 
 
-# Textes selon l'appareil (une manette branchée en cours de route change tout).
+## (texte des anciens labels, gardé à jour pour les outils de capture)
 func _refresh() -> void:
 	if _head == null:
 		return
-	var touch: bool = Settings.controls == Settings.TOUCH
-	match mode:
-		"release":
-			_head.text = "RELÂCHE" if not touch else "LÈVE LE DOIGT DE"
-		"repress":
-			_head.text = "RELÂCHE PUIS RÉAPPUIE SUR" if not touch else "LÈVE LE DOIGT PUIS TOUCHE À NOUVEAU"
-		_:
-			_head.text = "APPUIE SUR" if not touch else (TOUCH_HEAD.get(action, "TOUCHE") if Settings.touch_classic else TOUCH_HEAD_V3.get(action, "TOUCHE"))
-	_key.text = TutorialSign.resolve_text("{%s}" % action)
-	_sub.text = TutorialSign.resolve_text(_text)
-	if touch:
-		_key.text = TOUCH_KEY.get(action, _key.text) if Settings.touch_classic else TOUCH_KEY_V3.get(action, _key.text)
-		if mode == "press" and TOUCH_EXTRA.has(action):
-			_sub.text += "\n" + TOUCH_EXTRA[action]
-	_sub.visible = _sub.text != ""
-	if bubble != null:
-		if not _active:
-			return   # (changement de manette hors invite : rien à montrer)
-		# [TUTO 1.55b] l'invite passe dans la bulle de Pinpouin
-		bubble.show_prompt(_head.text, _key.text, _sub.text)
-		return
-	_sub.custom_minimum_size.x = 0.0
-	_panel.reset_size()
-	# largeur du texte d'explication : celle du panneau, sans dépasser 560 px
-	var font := _sub.get_theme_font("font")
-	var widest := 0.0
-	for line in _sub.text.split("\n"):
-		widest = maxf(widest, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x)
-	_sub.custom_minimum_size.x = minf(widest + 4.0, 560.0)
-	_place.call_deferred()
+	_head.text = _text
+	_key.text = TutorialSign.resolve_text("{%s}" % action) if action != "" else ""
+	_sub.text = ""
 
 
-# Panneau au centre, sous la bulle du maître (vu en capture : à 17 % de la
-# hauteur, il cachait la fin de la consigne) : Pinpouin reste visible (la
-# caméra le garde vers le milieu) et les boutons tactiles (en bas) aussi.
-# Si Pinpouin est à cet endroit de l'écran (en l'air, la caméra le place
-# souvent haut), le panneau passe SOUS lui, ou au-dessus s'il n'y a pas la
-# place : on doit toujours voir le pingouin pendant le gel.
-func _place() -> void:
-	if _panel == null:
-		return
-	_panel.reset_size()
-	var vs: Vector2 = _root.size if _root != null else get_viewport().get_visible_rect().size
-	var h: float = _panel.size.y
-	var y := maxf(vs.y * 0.29, 200.0)
-	var player = get_tree().get_first_node_in_group("player")
-	if player != null:
-		# position du pingouin à l'écran, dans le repère agrandi du panneau
-		var sp: Vector2 = player.get_global_transform_with_canvas().origin / maxf(scale.x, 0.01)
-		if y < sp.y + 50.0 and y + h > sp.y - 70.0:
-			if sp.y + 80.0 + h < vs.y - 10.0:
-				y = sp.y + 80.0          # sous Pinpouin
-			else:
-				y = maxf(10.0, sp.y - 90.0 - h)   # au-dessus de Pinpouin
-	_panel.position = Vector2((vs.x - _panel.size.x) * 0.5, y)
-	_panel.pivot_offset = _panel.size * 0.5
+func _linger_left() -> float:
+	return LINGER_TIME - (Time.get_ticks_msec() - _linger_ms) / 1000.0
 
 
 func _process(_delta: float) -> void:
-	if not _active:
-		return
-	# Menu pause ouvert par-dessus : on le laisse faire (rien à vérifier)
 	if get_tree().paused:
 		return
-	var t := (Time.get_ticks_msec() - _started_ms) / 1000.0
-	# le gros bouton « respire » (heure réelle : delta vaut 0 quand c'est figé)
-	var pulse := 0.5 + 0.5 * sin(t * 6.0)
-	_key.modulate = Color(1, 1, 1, 0.75 + 0.25 * pulse)
-	if bubble != null:
-		bubble.pulse_key(0.6 + 0.4 * pulse)
+	_ring.visible = _active or _hold_after or _sustaining or _linger_left() > 0.0
+	_veil.visible = (_active and (_frozen or _slowed)) or _sustaining
 	if _ring.visible:
 		_ring.queue_redraw()
+	if _hold_after and (not Input.is_action_pressed(action) or (Time.get_ticks_msec() - _hold_ms) / 1000.0 > HOLD_SHOW_MAX):
+		_hold_after = false
+	if _sustaining:
+		var ps = get_tree().get_first_node_in_group("player")
+		var over: bool = ps == null or ps.is_on_ground or ps.chain.hooked \
+				or (Time.get_ticks_msec() - _sustain_ms) / 1000.0 > SUSTAIN_MAX
+		if over:
+			_sustaining = false
+			Engine.time_scale = 1.0
+		else:
+			Engine.time_scale = _scale
+	if not _active:
+		return
+	var t := (Time.get_ticks_msec() - _started_ms) / 1000.0
+	# [TUTO 2.5] ralenti : glisse en douceur de 1 à SLOW_SCALE ; si Pinpouin se
+	# retrouve accroché pendant le ralenti, on fige (forces non multipliées par delta)
+	if _slowed:
+		var p = get_tree().get_first_node_in_group("player")
+		if p != null and p.chain.hooked and action != "hook":
+			_freeze_now(p)
+		else:
+			var glide: float = DEEP_IN_TIME if _scale <= DEEP_SLOW_SCALE else SLOW_IN_TIME
+			var k := clampf((Time.get_ticks_msec() - _slow_ms) / 1000.0 / glide, 0.0, 1.0)
+			Engine.time_scale = lerpf(1.0, _scale, ease(k, 0.5))
+	# [TUTO 2.5] AIDE À LA VISÉE du grappin (tuto seulement) : au ralenti,
+	# Pinpouin continue d'avancer entre l'apparition de l'invite (prise pile
+	# dans l'axe) et l'appui ; à la manette / au clavier, le grappin part à
+	# 45° et ratait la prise (vu au bot, balancier). Tant que l'invite
+	# « Accroche » est là, on vise donc LA prise montrée (Player.pilot_aim,
+	# comme le pilote automatique du mode enfant), recalculé à chaque image.
+	if action == "hook" and mode != "release" and target_world != null:
+		_assist_aim(target_world)
 	if t < MIN_SHOW_TIME:
 		if not Input.is_action_pressed(action):
 			_released_once = true
@@ -345,49 +421,114 @@ func _process(_delta: float) -> void:
 				_released_once = true
 			ok = _released_once and pressed
 		_:
-			# un nouvel appui (ou une touche qu'on vient d'enfoncer)
 			ok = Input.is_action_just_pressed(action) or (pressed and _released_once)
 			if not pressed:
 				_released_once = true
-	if not ok and not _frozen and t >= UNFROZEN_TIMEOUT:
+	if not ok and not _frozen and not _slowed and t >= UNFROZEN_TIMEOUT:
 		cancel()   # option coupée : l'invite ne reste pas indéfiniment
 		return
 	if ok:
 		_active = false
 		var was_frozen := _frozen
+		# [TUTO 2.5] rotation avant le sol (TAIL, BEAK, chute, vrille) : le
+		# ralenti CONTINUE jusqu'à l'atterrissage, on dose au ralenti
+		var keep_slow := sustain and _slowed
 		_unfreeze()
-		# [1.55d] le pingouin était arrêté : on rejoue l'appui pour qu'il le
-		# voie comme un appui tout neuf à la prochaine image
+		if keep_slow:
+			_sustaining = true
+			_sustain_ms = Time.get_ticks_msec()
+			Engine.time_scale = _scale
 		if face_dir != 0:
 			var pl = get_tree().get_first_node_in_group("player")
 			if pl != null:
 				pl.facing = face_dir
 			face_dir = 0
+		# [1.55d] gel : on « rejoue » l'appui pour que Pinpouin (qui était
+		# arrêté) le voie. Au ralenti, il l'a déjà vu lui-même.
 		if was_frozen and mode != "release":
 			Input.action_release(action)
 			Input.action_press(action)
 			if Settings.controls != Settings.TOUCH:
 				_held_by_code = action
+		# [TUTO 2.5] aide à la visée : on la garde encore un instant (le
+		# grappin part à l'image où Pinpouin lit l'appui), puis visée normale
+		if _aim_set != Vector2.ZERO:
+			_release_aim_later()
+		# [TUTO 2.5] « garder » : l'anneau continue de se remplir tant qu'on garde
+		if hold and mode != "release":
+			_hold_after = true
+			_hold_ms = Time.get_ticks_msec()
 		_set_shown(false)
 		emit_signal("done")
 
 
-# Cercle jaune qui « respire » autour du bouton tactile à utiliser (positions
-# réelles lues dans TouchControls, comme les cercles d'aide du mode enfant).
+## [TUTO 2.5] Vise `target` pour le prochain lancer du grappin.
+func _assist_aim(target: Vector2) -> void:
+	var p = get_tree().get_first_node_in_group("player")
+	if p == null or not "pilot_aim" in p:
+		return
+	if p.pilot_aim != Vector2.ZERO and p.pilot_aim != _aim_set:
+		return   # (le pilote automatique du mode enfant vise déjà : on ne s'en mêle pas)
+	_aim_set = (target - p.global_position).normalized()
+	p.pilot_aim = _aim_set
+
+
+## [TUTO 2.5] Rend la visée normale 0,4 s plus tard (le grappin est parti).
+func _release_aim_later() -> void:
+	var dir := _aim_set
+	_aim_set = Vector2.ZERO
+	get_tree().create_timer(0.4, true, false, true).timeout.connect(func():
+		var p = get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+		if p != null and p.pilot_aim == dir:
+			p.pilot_aim = Vector2.ZERO)
+
+
+## [TUTO 2.5] Visée rendue tout de suite (invite annulée ou ratée).
+func _release_aim_now() -> void:
+	if _aim_set == Vector2.ZERO:
+		return
+	var p = get_tree().get_first_node_in_group("player") if is_inside_tree() else null
+	if p != null and p.pilot_aim == _aim_set:
+		p.pilot_aim = Vector2.ZERO
+	_aim_set = Vector2.ZERO
+
+
+## [TUTO 2.5] Dessin : le geste (GestureArt), le verbe près de Pinpouin, le mot « après ».
 func _draw_ring() -> void:
-	var tc = get_node_or_null("/root/TouchControls")
-	if tc == null or not TOUCH_BUTTON.has(action):
+	var player = get_tree().get_first_node_in_group("player")
+	if player == null:
 		return
-	var bid: String = TOUCH_BUTTON[action]
-	if action == "pull" and not Settings.touch_classic:
-		bid = "jump"   # [TACTILE 2.2] TIRER = le bouton du haut (même bouton que SAUT)
-	var b: Dictionary = tc._get_button(bid)
-	if b.is_empty():
-		return
-	var t := (Time.get_ticks_msec() - _started_ms) / 1000.0
-	var pulse := 0.5 + 0.5 * sin(t * 6.0)
-	var col := Color(1, 0.94, 0.4, 0.5 + 0.5 * pulse)
-	var c: Vector2 = tc._pos(b)
-	var r: float = b.r + 10.0 + 14.0 * pulse
-	_ring.draw_arc(c, r, 0.0, TAU, 48, col, 7.0, true)
-	_ring.draw_arc(c, r + 16.0, 0.0, TAU, 48, Color(col, col.a * 0.4), 4.0, true)
+	var s: float = Settings.hud_scale()
+	var anchor: Vector2 = player.get_global_transform_with_canvas().origin
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var now := Time.get_ticks_msec()
+	var t := (now - _started_ms) / 1000.0
+	var g := {"action": action, "mode": mode, "hold": hold, "step": step, "anchor": anchor,
+		"facing": player.facing, "ui": s}
+	if target_world != null:
+		g["target"] = player.get_viewport().get_canvas_transform() * target_world
+	if _active:
+		GestureArt.draw(_ring, g, t)
+		# LE verbe, au-dessus de Pinpouin (petit « pop » à l'apparition)
+		var k := clampf((now - _verb_ms) / 220.0, 0.0, 1.0)
+		var pop := 0.6 + 0.4 * ease(k, 0.35) + 0.08 * sin(k * PI)
+		# au-dessus de Pinpouin, ou dessous s'il est tout en haut de l'écran (repère)
+		var vy: float = anchor.y - 120.0 * s if anchor.y - 120.0 * s > 130.0 * s else anchor.y + 70.0 * s
+		if Settings.controls != Settings.TOUCH:
+			vy = maxf(anchor.y - 120.0 * s, 125.0 * s)   # (dessous : la touche dessinée)
+		var at := Vector2(clampf(anchor.x, 160.0 * s, vs.x - 160.0 * s), vy)
+		at.y += sin(t * 5.0) * 3.0 * s
+		GestureArt.word(_ring, TutorialSign.resolve_text(_text), at, int(42 * s), GestureArt.GOLD, pop, int(12 * s))
+	elif _hold_after:
+		g["fill"] = clampf((now - _hold_ms) / 1000.0 / HOLD_GOAL, 0.0, 1.0)
+		GestureArt.draw(_ring, g, t)
+	elif _sustaining:
+		# [TUTO 2.5] ralenti jusqu'au sol : le geste reste dessiné, un peu effacé
+		g["alpha"] = 0.55
+		GestureArt.draw(_ring, g, t)
+	var left := _linger_left()
+	if left > 0.0 and _linger_text != "":
+		var a := clampf(left / 0.4, 0.0, 1.0)
+		var at2 := Vector2(clampf(anchor.x, 160.0 * s, vs.x - 160.0 * s), maxf(anchor.y - 110.0 * s, 70.0 * s))
+		at2.y -= (LINGER_TIME - left) * 14.0 * s
+		GestureArt.word(_ring, _linger_text, at2, int(32 * s), Color(1, 1, 1, a), 1.0, int(10 * s))

@@ -103,7 +103,8 @@ var _hint_i := 0
 var _final_hide_at := -1.0
 var _welcome_wait := 0.0
 # [TUTO 1.55] invites « Appuie sur… » au moment du geste
-const PROMPT_LAND_SOON := 0.22        # s avant de toucher le sol : invite NOSE / pattes
+const PROMPT_LAND_SOON := 0.35        # s avant de toucher le sol : invite NOSE / pattes ([TUTO 2.5] 0,22 -> 0,35 : au ralenti, on dose la rotation)
+const LIP_WINDOW := 200.0             # [TUTO 2.5] px avant le bord du tremplin : invite « Saute ! » (300 essayé : saut trop tôt, trop bas)
 const PROMPT_AIM_TOL := 45.0          # px : tolérance de « la prise est dans l'axe (45°) »
 const CLIFF_STUCK_TIME := 1.2         # s arrêté au pied de la falaise = échec
 const SWING_STILL_SPEED := 250.0      # [TUTO 1.58] px/s : « pendu sans élan » au balancier
@@ -115,6 +116,60 @@ var _air_t := 0.0                     # s depuis que Pinpouin a quitté le sol
 var _hooked_t := 0.0                  # s accroché (invite « tire ! »)
 var _stuck_t := 0.0                   # s bloqué au pied de la falaise
 var _start_prompt_done := false       # invite « avance » de l'accueil
+
+# =============================================================================
+#  [TUTO 2.5] Refonte du tuto (retour de l'équipe 08/12 : « très dur à
+#  comprendre sur mobile, des pavés de texte restent quand on veut faire
+#  l'action ») : chaque atelier se déroule maintenant en 4 temps :
+#   1. « Regarde ! » : un FANTÔME fait le geste (TutoGhost, enregistré dans
+#      demos.json), les boutons s'allument sur son chemin ; le vrai Pinpouin
+#      attend à l'entrée ; un toucher (ou une touche) passe la démo ;
+#   2. « À toi ! » en gros au centre (≈ 0,8 s), la caméra revient au joueur ;
+#   3. au moment du geste : GRAND RALENTI (ActionPrompt), le vrai bouton bat,
+#      le geste est dessiné, un verbe de 1 à 3 mots près de Pinpouin ; le jeu
+#      repart à pleine vitesse dès que le geste est fait ;
+#   4. réussite : le nom de la technique ÉCLATE (TutoStage.burst), la
+#      pastille du repère « i/13 TITRE » passe au ✓ vert.
+#  Échec : « Encore ! » (+ un petit mot d'aide), puis la démo rejoue plus
+#  lentement. Plus aucun paragraphe : la bulle du maître est réduite à son
+#  portrait et au rappel « Passer » (MasterBubble.set_minimal).
+#  Course finale : « 3, 2, 1… GO ! » en approchant de la ligne, puis
+#  « Ninja diplômé ! » à l'arrivée.
+# =============================================================================
+const PROMPT_ATTEMPTS := 2            # [TUTO 2.5] ralenti + geste dessiné pendant les 2 premiers essais
+const MISS_GRACE := 0.1               # [TUTO 2.5] s (temps du jeu) : moment passé -> l'invite s'efface
+const ENCORE_TIME := 0.9              # [TUTO 2.5] s : « Encore ! » seul, avant la démo au ralenti
+const GO_TIME := 0.8                  # [TUTO 2.5] s : « À toi ! » (la caméra revient au joueur)
+const DEMO_ZOOM := 1.2                # [TUTO 2.5] la démo est filmée un peu plus près (fantôme bien visible)
+## [TUTO 2.5] Moments où le ralenti CONTINUE après l'appui, jusqu'au sol : on
+## dose la rotation (TAIL, BEAK, chute, vrille) au ralenti, c'est tout l'intérêt.
+const SUSTAIN_MOMENTS := ["land_soon", "land_crash", "in_trick"]
+## [TUTO 2.5] Moments COURTS (bord du tremplin, juste avant le sol, pendant la
+## figure) : ralenti plus fort (12 % au lieu de 20 %), sinon un joueur qui met
+## 1 s à réagir arrivait trop tard (vu au bot « lent »). Viser une prise :
+## ralenti profond (ActionPrompt.DEEP_SLOW_SCALE, 6 %).
+const SHORT_MOMENTS := ["lip", "land_soon", "land_crash", "in_trick"]
+const SHORT_SLOW_SCALE := 0.12
+const COUNTDOWN := [2100.0, 1400.0, 700.0]   # [TUTO 2.5] px avant la ligne : « 3 », « 2 », « 1 »
+const DEMOS_PATH := "res://src/levels/tutorial/demos.json"
+## [TUTO 2.5] Outil d'enregistrement des démos (hors projet) : pas de démo,
+## pas d'attente, le bot joue tout seul.
+static var record_mode := false
+var stage: TutoStage                  # [TUTO 2.5] repère, grands mots, éclats
+var _done_flags: Array = []           # [TUTO 2.5] ateliers réussis (pastilles ✓)
+var _demos := {}                      # [TUTO 2.5] démos par atelier (clé = key)
+var _ghost: TutoGhost = null          # [TUTO 2.5] fantôme en cours
+var _demo_phase := ""                 # [TUTO 2.5] "", "wait" (Encore !), "watch" (Regarde !), "go" (À toi !)
+var _demo_slow := false               # [TUTO 2.5] démo rejouée après un échec (plus lente)
+var _demo_k := 0                      # [TUTO 2.5] prochaine invite à montrer pendant la démo
+var _held_mode := -1                  # [TUTO 2.5] process_mode du joueur tenu pendant la démo (-1 : libre)
+var _replay_pending := false          # [TUTO 2.5] rejouer la démo dès que Pinpouin est revenu au début
+var _miss_t := 0.0                    # [TUTO 2.5] temps depuis que le moment de l'invite est passé
+var _ground_t := 0.0                  # [TUTO 2.5] temps posé au sol (moment « on_feet » du MANUAL)
+var _count_step := -1                 # [TUTO 2.5] décompte de la course finale déjà montré (0 = « 3 »…)
+var _stuck_ref := Vector2.ZERO        # [TUTO 2.5] falaises : où Pinpouin était il y a un instant
+const HOOK_STILL_TIME := 3.0          # [TUTO 2.5] s pendu sans bouger (falaises) = nouvel essai
+var _still_t := 0.0                   # [TUTO 2.5] … et depuis combien de temps il n'en a pas bougé
 
 
 func _init() -> void:
@@ -147,9 +202,16 @@ func _ready() -> void:
 	counter = SuccessCounter.new()
 	add_child(counter)
 	prompt = ActionPrompt.new()   # [TUTO 1.55]
-	prompt.bubble = bubble        # [TUTO 1.55b] l'invite s'affiche dans la bulle
-	add_child(prompt)
+	add_child(prompt)             # [TUTO 2.5] l'invite ne passe plus par la bulle (geste dessiné)
 	prompt.done.connect(_on_prompt_done)
+	# [TUTO 2.5] mise en scène : repère « i/13 TITRE », grands mots, éclats
+	stage = TutoStage.new()
+	add_child(stage)
+	bubble.set_minimal(true)      # le maître ne parle plus (portrait + « Passer »)
+	_done_flags.resize(workshops.size())
+	_done_flags.fill(false)
+	_load_demos()
+	RaceManager.race_finished.connect(_on_race_finished)
 
 
 # -----------------------------------------------------------------------------
@@ -180,14 +242,27 @@ func _physics_process(delta: float) -> void:
 		_final_hide_at = -1.0
 		bubble.hide_bubble()
 
+	# [TUTO 2.5] démo du fantôme en cours (ou « Encore ! » / « À toi ! ») :
+	# le joueur attend à l'entrée, rien d'autre à suivre
+	if _demo_phase != "":
+		return
+	# [TUTO 2.5] échec : la démo rejoue quand Pinpouin est revenu au début
+	if _replay_pending and not _player._respawning:
+		_replay_pending = false
+		_begin_demo(true, ENCORE_TIME)
+		return
 	# [TUTO 1.55] jeu figé par une invite : rien à suivre (delta vaut 0)
 	# (_prev_state n'est PAS mis à jour : un saut commencé pendant le gel doit
 	# être vu comme un nouveau saut à la reprise, atelier « saut »)
-	if prompt.is_active():
+	# [TUTO 2.5] seulement pendant un vrai GEL (Pinpouin accroché) : au grand
+	# ralenti, le jeu continue et on continue de tout suivre (delta est
+	# simplement plus petit).
+	if prompt.is_frozen():
 		return
 	# temps en l'air / accroché (pour les moments des invites)
 	_air_t = 0.0 if _player.is_on_ground else _air_t + delta
 	_hooked_t = _hooked_t + delta if _player.chain.hooked else 0.0
+	_ground_t = _ground_t + delta if _player.is_on_ground else 0.0
 
 	var px: float = _player.global_position.x
 	# limite de « chute infinie » : sous la piste à cet endroit (la piste
@@ -226,7 +301,10 @@ func _physics_process(delta: float) -> void:
 	if _index >= 0 and not _completed:
 		_watch(delta)
 	# 5. [TUTO 1.55] invite « Appuie sur… » si c'est le moment
-	_update_prompts()
+	# ([TUTO 2.5] ou : le moment de l'invite en cours est-il passé ?)
+	_update_prompts(delta)
+	# 6. [TUTO 2.5] « 3, 2, 1… » en approchant de la course finale
+	_update_countdown(px)
 	_update_camera_focus()
 	_prev_state = _player._states.current
 
@@ -278,7 +356,24 @@ func _watch(delta: float) -> void:
 			# bloqué au pied d'un mur (au sol, presque arrêté, pas accroché) :
 			# échec + boucle, sinon on ne pourrait jamais atteindre le bout
 			var stuck := false
-			if _player.is_on_ground and absf(_player._velocity.x) < 80.0 and not _player.chain.hooked:
+			# [TUTO 2.5] « presque arrêté » se mesure aussi au DÉPLACEMENT réel :
+			# en poussant contre le mur, la vitesse voulue reste grande alors que
+			# Pinpouin ne bouge plus (vu au bot : bloqué pour toujours, sans
+			# échec, donc sans « Passer » ni nouvel essai)
+			if ppos.distance_to(_stuck_ref) > 30.0:
+				_stuck_ref = ppos
+				_still_t = 0.0
+			else:
+				_still_t += delta
+			# [TUTO 2.5] pendu au grappin sans plus bouger du tout (coincé contre
+			# la paroi en tirant) : on recommence aussi, avec « Plus d'élan ! »
+			if _player.chain.hooked and _still_t > HOOK_STILL_TIME:
+				_still_t = 0.0
+				_fail("still")
+				_loop_back()
+				return
+			var stopped: bool = absf(_player._velocity.x) < 80.0 or _still_t > 0.4
+			if (_player.is_on_ground or _player.is_almost_on_ground) and stopped and not _player.chain.hooked:
 				for i in w.cliff_faces.size():
 					if ppos.x > w.cliff_faces[i] - 250.0 and ppos.x < w.cliff_faces[i] + 10.0 \
 							and ppos.y > w.cliff_tops[i] + 150.0:
@@ -330,7 +425,7 @@ func _on_landed(style: String) -> void:
 		"jump":
 			if _jumped:
 				_success()
-		"feet":
+		"tail":   # [TUTO 2.5] (ancien atelier « feet ») : retomber sur les pattes = TAIL
 			if style == "feet" and _player.landing._air_time >= FEET_MIN_AIR:
 				_success()
 		"nose":
@@ -340,6 +435,19 @@ func _on_landed(style: String) -> void:
 			if style == "crash":
 				_success()
 	_jumped = false
+	# [TUTO 2.5] le petit mot qui suit l'atterrissage : debout sur les pattes en
+	# tenant encore le bec en l'air -> « Lâche ! » (sinon Pinpouin bascule en
+	# arrière ; au MANUAL, c'est l'invite « Tiens bon » qui suit) ; sur le bec à l'atelier BEAK -> « Tiens bon » (Beak ride)
+	if style == "feet" and Input.is_action_pressed("rotate_trigo") and key == "tail":
+		prompt.linger("Lâche !")
+	elif style == "nose" and key == "nose":
+		prompt.linger("Tiens bon")
+	# [TUTO 2.5] ateliers à tremplins : un saut raté (atterri, mais pas comme
+	# il fallait) -> les invites recommencent au tremplin suivant (avant, elles
+	# s'arrêtaient après le 1er tremplin). Sauf au MANUAL quand on est bien
+	# retombé sur les pattes : la suite (« Tiens bon ») vient justement après.
+	if not _completed and workshops[_index].has("ramps") and not (key == "manual" and style == "feet"):
+		_prompt_i = 0
 
 
 func _on_banked(_points: int, _total: int, _label: String) -> void:
@@ -349,7 +457,15 @@ func _on_banked(_points: int, _total: int, _label: String) -> void:
 	match workshops[_index].key:
 		"figure":
 			for it in items:
-				if it != "Nose" and it != "Vrille" and it != "Tail":   # [TAIL 1.50] atterrissage, pas une figure
+				if it != "Nose" and it != "Vrille" and it != "Tail" \
+						and not _is_ride(String(it)):   # [TAIL 1.50] atterrissage, pas une figure ([TUTO 2.5] ni un manual)
+					_success()
+					return
+		"manual":
+			# [TUTO 2.5] MANUAL tenu assez longtemps : TrickScore encaisse « Manual 1.2 s »
+			# (pas « Nose manual », ni « Beak ride » : c'est l'équilibre EN ARRIÈRE)
+			for it in items:
+				if String(it).begins_with("Manual"):
 					_success()
 					return
 		"combo":
@@ -366,6 +482,10 @@ func _on_lost(label: String) -> void:
 func _on_died() -> void:
 	if _index >= 0 and not _completed and not _final_started:
 		_fail("fall")
+		# [TUTO 2.5] Pinpouin réapparaît au début de l'atelier : invites depuis
+		# le début, et la démo rejoue (dès la fin de la réapparition)
+		_prompt_i = 0
+		_replay_pending = not record_mode
 
 
 ## Point de réapparition après une chute dans le vide (Player._pick_respawn_sample) :
@@ -390,16 +510,20 @@ func respawn_sample(x: float):
 func _welcome() -> void:
 	# [TUTO 1.55b] choix de l'équipe : c'est PINPOUIN qui parle au joueur
 	# (avant : « LE MAÎTRE NINJA »)
-	var text := "Salut, c'est moi, Pinpouin ! Viens, je t'apprends la glisse ninja.\nAvance avec {move_right}. Un atelier raté ? On le recommence !"
-	if _done_before:
-		text += "\nTu connais déjà ? Passe directement à la course."
+	# [TUTO 2.5] plus de phrase d'accueil : le geste « Avance » (joystick ou
+	# touche dessinés) suffit. Le texte reste mémorisé par la bulle réduite.
+	var text := "Salut, c'est moi, Pinpouin ! Viens, je t'apprends la glisse ninja."
 	bubble.say("PINPOUIN", text)   # [TUTO 1.55] plus de pause de lecture ici
 	counter.set_goal("", 0)
+	stage.set_tracker(-1, workshops.size(), "", _done_flags)
+	stage.hide_tracker()
 	_update_skip()
 	# [TUTO 1.55] première invite : avancer (Pinpouin est arrêté au départ)
 	if not _start_prompt_done and not Input.is_action_pressed("move_right"):
 		_start_prompt_done = true
-		prompt.show_prompt("move_right", "Pour avancer. Garde-le enfoncé !")
+		prompt.show_prompt("move_right", "Avance", "press", true, {"hold": true})
+	else:
+		stage.big("C'est parti !", "", 1.0)
 
 
 func _enter(i: int) -> void:
@@ -417,15 +541,19 @@ func _enter(i: int) -> void:
 	_stuck_t = 0.0
 	prompt.cancel()
 	_entry_speed = clampf(_player._velocity.length(), LOOP_SPEED_MIN, LOOP_SPEED_MAX)
+	_miss_t = 0.0
+	_replay_pending = false
 	var w: Dictionary = workshops[i]
 	var text: String = w.text
-	if w.need > 1:
-		text += "  (%d fois)" % w.need
 	# [TUTO 1.55] plus de pause en entrant : on fige plutôt au moment du geste
+	# [TUTO 2.5] plus de consigne dans la bulle : repère « i/13 TITRE », puis la
+	# démo du fantôme (« Regarde ! ») et « À toi ! »
 	bubble.say("ATELIER %d / %d · %s" % [i + 1, workshops.size(), w.title], text)
-	counter.set_goal(w.short, w.need)
+	stage.set_tracker(i, workshops.size(), w.title, _done_flags)
 	_update_skip()
 	print("[TUTO] atelier ", i + 1, " : ", w.key)
+	if not record_mode:
+		_begin_demo(false, 0.0)
 
 
 func _success() -> void:
@@ -433,38 +561,38 @@ func _success() -> void:
 		return
 	_count += 1
 	counter.set_count(_count)
-	Sfx.play("figure_ok", -4.0)
 	var w: Dictionary = workshops[_index]
 	print("[TUTO] réussite ", _count, "/", w.need, " (", w.key, ")")
 	if _count >= w.need:
 		_completed = true
 		prompt.cancel()   # [TUTO 1.55]
 		bubble.cheer()
-		counter.flash("RÉUSSI !", Color(0.5, 1, 0.55))
-		var msg: String = w.get("done_text", "")
-		if msg == "":
-			msg = BRAVO[_index % BRAVO.size()] + " Continue tout droit."
-		bubble.say("ATELIER %d / %d · %s" % [_index + 1, workshops.size(), w.title], msg)
+		# [TUTO 2.5] le nom de la technique éclate près de Pinpouin (avec le
+		# « ding » de réussite) et la pastille du repère passe au ✓ vert
+		stage.burst(String(w.get("success", BRAVO[_index % BRAVO.size()])), _player)
+		_done_flags[_index] = true
+		stage.set_tracker(_index, workshops.size(), w.title, _done_flags)
 		_update_skip()
-		get_tree().create_timer(1.6).timeout.connect(func():
-			if _completed and is_instance_valid(counter):
-				counter.set_goal("", 0))
 	else:
-		counter.flash("+1 !", Color(1, 0.94, 0.4))
+		Sfx.play("figure_ok", -4.0)
+		stage.burst("+1", _player)
 
 
 func _fail(reason: String) -> void:
 	_fails += 1
 	# [TUTO 1.55] choix de l'équipe : invites seulement à la 1re tentative
-	_prompts_on = false
+	# [TUTO 2.5] … et à la 2e : le ralenti et le geste dessiné ont remplacé
+	# le texte, on les garde un essai de plus (PROMPT_ATTEMPTS)
+	_prompts_on = _fails < PROMPT_ATTEMPTS
 	prompt.cancel()
 	var w: Dictionary = workshops[_index]
 	var hints: Array = w.hints
 	var hint: String = hints[_hint_i % hints.size()]
 	_hint_i += 1
-	var head: String = {"loop": "On recommence !", "crash": "Aïe, sur le dos !", "trick": "Figure pas finie !", "fall": "Plouf !", "wall": "Bloqué au pied du mur !", "still": "Plus assez d'élan !"}.get(reason, "Encore !")
+	# [TUTO 2.5] 1 à 3 mots : un grand mot (selon la raison) et un petit mot d'aide dessous
+	var head: String = {"loop": "Encore !", "crash": "Aïe !", "trick": "Pas finie !", "fall": "Plouf !", "wall": "Bloqué !", "still": "Plus d'élan !"}.get(reason, "Encore !")
 	bubble.say("ATELIER %d / %d · %s" % [_index + 1, workshops.size(), w.title], head + "  " + hint)
-	counter.flash("Encore !", Color(1, 0.6, 0.3))
+	stage.big(head, hint, ENCORE_TIME + 0.4, TutoStage.ORANGE)
 	_update_skip()
 	print("[TUTO] échec ", _fails, " (", reason, ") atelier ", w.key)
 
@@ -476,6 +604,11 @@ func _loop_back() -> void:
 	_jumped = false
 	_stroke = 0.0
 	_player.teleport_to(_start_point(workshops[_index]), _loop_velocity())
+	# [TUTO 2.5] nouvel essai : les invites reprennent depuis le début, et la
+	# démo du fantôme rejoue (plus lentement) après « Encore ! »
+	_prompt_i = 0
+	_miss_t = 0.0
+	_replay_pending = not record_mode
 
 
 func _start_point(w: Dictionary) -> Vector2:
@@ -501,6 +634,8 @@ func _update_skip() -> void:
 func _on_skip() -> void:
 	if _final_started or _player == null or _player._respawning:
 		return
+	_abort_demo()   # [TUTO 2.5] démo en cours : on l'arrête tout de suite
+	_replay_pending = false
 	var target: Vector2
 	if _index < 0 and _done_before:
 		# tuto déjà connu : directement juste avant la course finale
@@ -541,6 +676,10 @@ func _start_final() -> void:
 	bubble.set_top(0.0 if Settings.is_chill() else 92.0)   # sous le chrono (sauf en Chill : pas de chrono)
 	bubble.say("COURSE FINALE", text)
 	bubble.set_skip_visible(false)
+	# [TUTO 2.5] « GO ! » en grand (après « 3, 2, 1… »), le temps de l'or dessous ;
+	# le repère des ateliers laisse la place au chrono
+	stage.hide_tracker()
+	stage.big("GO !", ("Or " + gold) if gold != "" else "", 1.1, TutoStage.GREEN)
 	# la bulle laisse la place au chrono au bout de quelques secondes
 	_final_hide_at = 4.0
 
@@ -554,7 +693,7 @@ func _start_final() -> void:
 #  passe à l'invite suivante. Une invite dont le bouton est DÉJÀ tenu (le
 #  joueur fait déjà le geste) est sautée sans figer.
 # =============================================================================
-func _update_prompts() -> void:
+func _update_prompts(delta := 0.0) -> void:
 	if _final_started or _index < 0 or _completed or not _prompts_on:
 		return
 	if _player._respawning or get_tree().paused:
@@ -563,6 +702,25 @@ func _update_prompts() -> void:
 	if _prompt_i >= list.size():
 		return
 	var p: Dictionary = list[_prompt_i]
+	# [TUTO 2.5] invite en cours au GRAND RALENTI : le jeu continue, le moment
+	# peut passer (tremplin derrière, déjà au sol…). Après MISS_GRACE s (temps
+	# du jeu) hors du moment, l'invite s'efface ; elle reviendra au prochain
+	# bon moment (tremplin suivant, ou nouvel essai).
+	if prompt.is_active():
+		if _prompt_ready(String(p.when), workshops[_index]):
+			_miss_t = 0.0
+		else:
+			_miss_t += delta
+			if _miss_t >= MISS_GRACE:
+				_miss_t = 0.0
+				print("[TUTO] invite ratée (moment passé) : ", p.action, " (", p.when, ")")
+				prompt.miss()
+		return
+	# [TUTO 2.5] geste impossible avec les commandes actuelles (ex. tourner en
+	# mode enfant tactile : pas de joystick) : on n'attend pas au ralenti
+	if not GestureArt.doable(String(p.action)):
+		_prompt_i += 1
+		return
 	# [TUTO 1.56b] geste déjà fait en avance : on ne le redemande pas
 	if _already_done(p):
 		print("[TUTO] invite sautée (déjà fait) : ", p.action, " (", p.when, ")")
@@ -571,7 +729,7 @@ func _update_prompts() -> void:
 	if not _prompt_ready(String(p.when), workshops[_index]):
 		return
 	var mode: String = p.get("mode", "press")
-	if mode == "press" and Input.is_action_pressed(p.action):
+	if mode == "press" and Input.is_action_pressed(p.action) and String(p.when) != "on_feet":
 		_prompt_i += 1   # il le fait déjà : pas besoin de figer
 		return
 	if mode == "release" and not Input.is_action_pressed(p.action):
@@ -584,7 +742,32 @@ func _update_prompts() -> void:
 		var tt = _target(workshops[_index], String(p.when).substr(10))
 		if tt != null:
 			prompt.face_dir = 1 if tt.x > _player.global_position.x else -1
-	prompt.show_prompt(p.action, p.text, mode, p.get("freeze", true))
+	# [TUTO 2.5] le geste dessiné : garder ? étape ①②③ ? endroit à toucher (grappin) ?
+	_miss_t = 0.0
+	var extra := {"hold": p.get("hold", false), "step": p.get("step", 0), "target": _gesture_target(p),
+		"sustain": String(p.when) in SUSTAIN_MOMENTS,
+		"deep": String(p.when).begins_with("aim")}   # viser une prise : ralenti profond
+	if String(p.when) in SHORT_MOMENTS:
+		extra["scale"] = SHORT_SLOW_SCALE              # moment court : ralenti plus fort
+	prompt.show_prompt(p.action, p.text, mode, p.get("freeze", true), extra)
+
+
+## [TUTO 2.5] Point du monde à TOUCHER pour une invite du grappin (tactile) :
+## la prise visée (aim:…), ou le plafond en avant, en haut (atelier grappin).
+func _gesture_target(p: Dictionary):
+	if String(p.action) != "hook" or String(p.get("mode", "press")) == "release":
+		return null
+	var when := String(p.when)
+	if when.begins_with("aim:"):
+		return _target(workshops[_index], when.substr(4))
+	if when.begins_with("aim_swing:"):
+		return _target(workshops[_index], when.substr(10))
+	# plafond : un rayon à 45° vers l'avant, en haut
+	var from: Vector2 = _player.global_position
+	var to: Vector2 = from + Vector2(900.0 * float(_player.facing), -900.0)
+	var q := PhysicsRayQueryParameters2D.create(from, to, 2, [_player.get_rid()])
+	var hit: Dictionary = _player.get_world_2d().direct_space_state.intersect_ray(q)
+	return hit.position if not hit.is_empty() else null
 
 
 # [TUTO 1.55] Falaises : la caméra garde dans le cadre la prise du mur à
@@ -655,16 +838,27 @@ func _already_done(p: Dictionary) -> bool:
 		"jump":
 			# déjà en l'air après un saut (ou lancé par le tremplin)
 			if when == "lip":
-				return not ground and _air_t > 0.1                   # parti du tremplin
+				# parti du tremplin ([TUTO 2.5] … vraiment : juste après le bord d'un
+				# tremplin, pas un petit rebond sur une bosse après un atterrissage)
+				if ground or _air_t <= 0.1:
+					return false
+				for lip in generator.ramp_lips(workshops[_index].x0, workshops[_index].x1):
+					if _player.global_position.x > lip and _player.global_position.x - lip < 900.0:
+						return true
+				return false
 			return _jumped or st == _player._states.jumping         # atelier saut : déjà sauté
 		"trix":
 			return st == _player._states.trixing
 		"rotate_trigo":
+			if when == "on_feet":
+				return _player.landing.manual_time > 0.0   # [TUTO 2.5] MANUAL déjà commencé
 			if when == "land_crash":
 				return absf(_player.rotation) > deg_to_rad(90.0)   # déjà presque sur le dos
-			return not ground and tilt < -deg_to_rad(25.0)          # bec déjà relevé
+			# [TUTO 2.5] … ET tenu : un saut de tremplin relève un peu le bec tout
+			# seul (vu au bot : invite sautée, puis Pinpouin se redressait)
+			return not ground and tilt < -deg_to_rad(25.0) and Input.is_action_pressed("rotate_trigo")   # bec déjà relevé
 		"rotate_horaire":
-			return not ground and tilt > deg_to_rad(25.0)           # bec déjà en avant
+			return not ground and tilt > deg_to_rad(25.0) and Input.is_action_pressed("rotate_horaire")   # bec déjà en avant
 		"hook":
 			if String(p.get("mode", "press")) != "press":
 				return false
@@ -697,8 +891,11 @@ func _on_prompt_done() -> void:
 		title = "ATELIER %d / %d · %s" % [_index + 1, workshops.size(), w.title]
 	elif _index < 0:
 		after = "Garde {move_right} enfoncé : on y va !"   # invite « avance » de l'accueil
+		stage.burst("C'est parti !", _player)   # [TUTO 2.5] accueil réussi
+		after = ""
 	if after != "" and not _completed:
 		bubble.say(title, after)
+		prompt.linger(after)   # [TUTO 2.5] le petit mot reste un instant près de Pinpouin
 	_prompt_i += 1
 
 
@@ -743,6 +940,14 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 	match when:
 		"start":
 			return true
+		"in_trick":
+			# [TUTO 2.5] COMBO : pendant la figure (la vrille peut se faire en même temps)
+			return trixing and not ground and _air_t > 0.2
+		"on_feet":
+			# [TUTO 2.5] MANUAL : debout sur les pattes après une TAIL, posé depuis
+			# un petit moment, pas encore en équilibre arrière
+			return ground and _ground_t > 0.25 and _player.landing.ride_pose == "feet" \
+					and _player.landing.manual_time <= 0.0
 		"ground":
 			return ground and pos.x > w.x0 + 400.0
 		"ground_descent":
@@ -751,8 +956,10 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 			# au sol, juste avant le bord d'un tremplin de l'atelier
 			if not ground:
 				return false
+			# [TUTO 2.5] 160 -> LIP_WINDOW (200) px : au ralenti, on voit le bord
+			# arriver, et on a le temps d'appuyer avant qu'il soit passé
 			for lip in generator.ramp_lips(w.x0, w.x1):
-				if pos.x < lip and lip - pos.x < 160.0:
+				if pos.x < lip and lip - pos.x < LIP_WINDOW:
 					return true
 			return false
 		"takeoff":
@@ -762,7 +969,7 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 			# (~370°/s en tenant la rotation : 0,45 s ≈ 165°)
 			if ground or vel.y <= 0.0 or _air_t < 0.3:
 				return false
-			return _time_to_ground() < 0.45
+			return _time_to_ground() < 0.6   # [TUTO 2.5] 0,45 -> 0,6 s : au ralenti, on réagit un peu après l'apparition
 		"after_trick":
 			# [BEAK RIDE 1.99] atelier COMBO : la figure est finie, encore en
 			# l'air avec assez de temps pour un tour (vrille) avant le sol
@@ -843,3 +1050,194 @@ func _time_to_ground() -> float:
 		p = np
 		v = nv
 	return 9.0
+
+
+# =============================================================================
+#  [TUTO 2.5] Démo du fantôme : « Regarde ! » -> « À toi ! »
+# -----------------------------------------------------------------------------
+#  En entrant dans un atelier (et après un échec, plus lentement), le vrai
+#  Pinpouin est TENU à l'entrée (process_mode DISABLED, à moitié transparent),
+#  un fantôme (TutoGhost) rejoue l'enregistrement de l'atelier, la caméra le
+#  suit et les boutons s'allument quand il appuie (TutoStage.light, avec le
+#  verbe de l'invite correspondante près de lui). Toucher l'écran (ou une
+#  touche, un bouton de manette) passe la démo. À la fin : « À toi ! », la
+#  caméra revient au joueur, et on lui rend la main.
+#  Sans enregistrement pour cet atelier (fichier absent, outil d'enregistrement
+#  en cours) : « À toi ! » directement.
+# =============================================================================
+func _load_demos() -> void:
+	if record_mode or not FileAccess.file_exists(DEMOS_PATH):
+		return
+	var txt := FileAccess.get_file_as_string(DEMOS_PATH)
+	var data = JSON.parse_string(txt)
+	if data is Dictionary:
+		_demos = data
+		print("[TUTO] démos chargées : ", _demos.size())
+
+
+## Tient le joueur (démo) ou lui rend la main.
+func _hold_player(on: bool) -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	if on and _held_mode < 0:
+		_held_mode = _player.process_mode
+		_player.process_mode = Node.PROCESS_MODE_DISABLED
+		_player.modulate.a = 0.35   # on voit qu'il attend (le fantôme est la vedette)
+	elif not on and _held_mode >= 0:
+		_player.process_mode = _held_mode
+		_held_mode = -1
+		_player.modulate.a = 1.0
+
+
+## Lance la démo : `slow` = rejouée après un échec ; `delay` = « Encore ! » seul d'abord.
+func _begin_demo(slow: bool, delay: float) -> void:
+	if _index < 0 or _final_started:
+		return
+	prompt.cancel()
+	_demo_slow = slow
+	_demo_phase = "wait"
+	_hold_player(true)
+	if delay > 0.0:
+		get_tree().create_timer(delay, false).timeout.connect(_launch_ghost)
+	else:
+		_launch_ghost()
+
+
+func _launch_ghost() -> void:
+	if _demo_phase != "wait":
+		return
+	var w: Dictionary = workshops[_index]
+	var d = _demos.get(w.key, null)
+	if d == null or _player == null:
+		_go_phase()   # pas de démo enregistrée : « À toi ! » directement
+		return
+	var cam: Camera2D = _player.camera
+	var dur: float = float(d.s[d.s.size() - 1][0]) if d.has("s") and not d.s.is_empty() else 0.0
+	# après un échec : plus lent (mais pas interminable pour les longs ateliers)
+	var spd := 1.0
+	if _demo_slow:
+		spd = 0.55 if dur < 7.0 else 0.8
+	_ghost = TutoGhost.new()
+	generator.add_child(_ghost)
+	_ghost.pressed.connect(_on_ghost_pressed)
+	_ghost.finished.connect(_go_phase)
+	_ghost.play(d, _player.animated_sprite.sprite_frames, _player.animated_sprite.offset,
+		cam.get_screen_center_position(), cam.zoom * DEMO_ZOOM, spd)
+	_demo_k = 0
+	_demo_phase = "watch"
+	stage.set_demo(true)
+	stage.big("Regarde !", "", 1.1)
+
+
+## Le fantôme appuie : on allume le bouton et on montre le verbe de l'invite
+## correspondante (la prochaine invite de l'atelier avec la même action).
+func _on_ghost_pressed(action: String) -> void:
+	if _demo_phase != "watch" or _ghost == null:
+		return
+	var list: Array = workshops[_index].get("prompts", [])
+	for k in range(_demo_k, list.size()):
+		var p: Dictionary = list[k]
+		if String(p.action) != action or String(p.get("mode", "press")) == "release":
+			continue
+		_demo_k = k + 1
+		var node: Node2D = _ghost.sprite_node()
+		var g := {"mode": "press", "hold": p.get("hold", false), "step": p.get("step", 0),
+			"anchor": node.get_global_transform_with_canvas().origin, "facing": 1, "ui": Settings.hud_scale()}
+		var tgt = _gesture_target_demo(p)
+		if tgt != null:
+			g["target"] = node.get_viewport().get_canvas_transform() * tgt
+		stage.light(action, g)
+		stage.say_near(TutorialSign.resolve_text(String(p.text)), node)
+		return
+	# relâcher le grappin (balancier, falaises) : montré au relâchement, voir _process
+
+
+## Comme _gesture_target, mais pendant la démo (pas de rayon depuis le joueur tenu).
+func _gesture_target_demo(p: Dictionary):
+	if String(p.action) != "hook":
+		return null
+	var when := String(p.when)
+	if when.begins_with("aim:"):
+		return _target(workshops[_index], when.substr(4))
+	if when.begins_with("aim_swing:"):
+		return _target(workshops[_index], when.substr(10))
+	return null
+
+
+## Fin de la démo (ou passée) : « À toi ! », la caméra revient au joueur.
+func _go_phase() -> void:
+	if _demo_phase == "" or _demo_phase == "go":
+		return
+	_demo_phase = "go"
+	stage.set_demo(false)
+	var w: Dictionary = workshops[_index]
+	stage.big(String(w.get("intro", "À toi !")), "", GO_TIME + 0.3)
+	if _ghost != null and is_instance_valid(_ghost) and _player != null:
+		_ghost.return_camera(_player.camera.get_screen_center_position(), GO_TIME * 0.6)
+	get_tree().create_timer(GO_TIME, false).timeout.connect(_end_demo)
+
+
+func _end_demo() -> void:
+	if _demo_phase != "go":
+		return
+	_demo_phase = ""
+	_free_ghost()
+	_hold_player(false)
+	_miss_t = 0.0
+
+
+## Arrêt immédiat (atelier passé, course finale…).
+func _abort_demo() -> void:
+	if _demo_phase == "":
+		return
+	_demo_phase = ""
+	stage.set_demo(false)
+	_free_ghost()
+	_hold_player(false)
+
+
+func _free_ghost() -> void:
+	if _ghost != null and is_instance_valid(_ghost):
+		if _player != null and is_instance_valid(_player):
+			_player.camera.make_current()   # la caméra du joueur reprend
+		_ghost.queue_free()
+	_ghost = null
+
+
+## Toucher l'écran (ou une touche / un bouton) pendant la démo : on passe.
+func _input(event: InputEvent) -> void:
+	if _demo_phase != "watch" or _ghost == null:
+		return
+	var pressed := false
+	if event is InputEventScreenTouch or event is InputEventMouseButton:
+		pressed = event.pressed
+	elif event is InputEventKey or event is InputEventJoypadButton:
+		pressed = event.pressed and not event.is_echo() \
+				and not event.is_action("ui_cancel")   # (Échap / Start : le menu pause)
+	if pressed:
+		print("[TUTO] démo passée")
+		_ghost.skip()
+
+
+## [TUTO 2.5] Libellés encaissés qui sont des « rides » (équilibre au sol), pas des figures.
+func _is_ride(item: String) -> bool:
+	return item.begins_with("Manual") or item.begins_with("Nose manual") or item.begins_with("Beak ride")
+
+
+## [TUTO 2.5] « 3 », « 2 », « 1 » en approchant de la ligne de la course finale
+## (sans arrêter Pinpouin : le chrono part en passant la ligne, « GO ! »).
+func _update_countdown(px: float) -> void:
+	if _final_started or _index != workshops.size() - 1 or not _completed:
+		return
+	var d := final_x - px
+	for k in COUNTDOWN.size():
+		if d < COUNTDOWN[k] and _count_step < k:
+			_count_step = k
+			stage.big(str(3 - k), "", 0.65, TutoStage.GOLD if k < 2 else TutoStage.ORANGE)
+			Sfx.play("maitre_clin", -6.0)
+
+
+## [TUTO 2.5] Arrivée de la course finale : diplôme !
+func _on_race_finished(_time: float, _is_record: bool, _previous_best: float) -> void:
+	if _final_started and stage != null:
+		stage.big("Ninja diplômé !", "", 2.4, TutoStage.GREEN)
