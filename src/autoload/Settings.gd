@@ -264,6 +264,8 @@ func _load_options() -> void:
 		ground_style = clampi(int(cfg.get_value("options", "ground_style", 1)), 0, 1)   # [GLACE 1.77]
 		keep_my_bg = bool(cfg.get_value("options", "keep_my_bg", false))   # [RÈGLES 1.90]
 	apply_music_volume()
+	# [TOUCHES 2.6] touches changées dans Options → Touches (KeyBindings.gd)
+	KeyBindings.apply_saved()
 	# [OPTIONS 1.72] plein écran retrouvé au lancement (pas dans le navigateur :
 	# il n'y est permis qu'après un clic du joueur)
 	if not is_web:

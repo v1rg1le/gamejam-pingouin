@@ -37,7 +37,8 @@ extends Control
 # =============================================================================
 
 ## [OPTIONS 1.72] Onglets, dans l'ordre : [clé, titre affiché]
-const TABS := [["jeu", "JEU"], ["affichage", "AFFICHAGE"], ["son", "SON"], ["fantomes", "FANTÔMES"], ["dev", "DÉVELOPPEUR"]]
+# [TOUCHES 2.6] onglet « Touches » (changer les touches du clavier et de la manette)
+const TABS := [["jeu", "JEU"], ["touches", "TOUCHES"], ["affichage", "AFFICHAGE"], ["son", "SON"], ["fantomes", "FANTÔMES"], ["dev", "DÉVELOPPEUR"]]
 ## [OPTIONS 1.72] Dernier onglet ouvert (gardé tant que le jeu tourne)
 static var _last_tab := "jeu"
 var _pages := {}          # clé -> VBoxContainer de la page
@@ -192,6 +193,211 @@ func _on_paste() -> void:
 		return
 	status_label.text = RaceManager.import_ghost_text(text)
 	_fill_ghost_list()
+
+
+# =============================================================================
+#  [TOUCHES 2.6] Onglet « Touches » : changer les touches
+# -----------------------------------------------------------------------------
+#  Demande de l'équipe (09/12) : « mettre la possibilité de remap les
+#  touches ». Une ligne par action (Avancer, Reculer, Saut, PUMP, Figure,
+#  Tourner ↺ / ↻, Grappin, Tirer) avec 2 cases CLAVIER / SOURIS et 2 cases
+#  MANETTE. On touche une case, elle devient jaune (« Appuie… ») et la
+#  touche (ou le bouton, la gâchette) suivante prend sa place :
+#   - Échap annule, Suppr / Retour arrière vide la case ;
+#   - une touche déjà prise par une autre action : les deux ÉCHANGENT
+#     (message en bas de l'écran) ;
+#   - touches système refusées : Échap, Tab, F2, F3, F11, Start, Back ;
+#   - au bout de 6 s sans rien, on annule.
+#  « Tout remettre comme avant » rend les touches d'origine.
+#  Le travail sur l'InputMap et l'enregistrement : KeyBindings.gd.
+# =============================================================================
+const LISTEN_DELAY := 0.25   # s : on ignore l'appui qui vient d'ouvrir la case
+const LISTEN_TIMEOUT := 6.0  # s : sans rien, on annule
+var _key_buttons := []       # [{button, action, pad, index}]
+var _listen := {}            # case en attente d'une touche ({} : aucune)
+var _listen_ms := 0
+
+
+func _build_keys_page(page: VBoxContainer) -> void:
+	page.add_child(_hint("Touche une case puis appuie sur la nouvelle touche. Échap : annuler · Suppr : vider la case."))
+	# en-tête des colonnes
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	head.add_child(_keys_cell_label("", 230))
+	head.add_child(_keys_cell_label("CLAVIER / SOURIS", 2 * 150 + 10))
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(14, 0)
+	head.add_child(gap)
+	head.add_child(_keys_cell_label("MANETTE", 2 * 130 + 10))
+	page.add_child(head)
+	for a in KeyBindings.ACTIONS:
+		var row := HBoxContainer.new()
+		row.name = "Keys_" + str(a[0])
+		row.add_theme_constant_override("separation", 10)
+		# nom + petite explication
+		var names := VBoxContainer.new()
+		names.custom_minimum_size = Vector2(230, 0)
+		names.add_theme_constant_override("separation", 0)
+		var n := Label.new()
+		n.text = a[1]
+		n.add_theme_font_override("font", Menu21.FONT_BOLD)
+		n.add_theme_font_size_override("font_size", 19)
+		names.add_child(n)
+		if a[2] != "":
+			var h := Label.new()
+			h.text = a[2]
+			h.add_theme_font_size_override("font_size", 14)
+			h.add_theme_color_override("font_color", Color(1, 1, 1, 0.65))
+			names.add_child(h)
+		row.add_child(names)
+		for pad in [false, true]:
+			if pad:
+				var g := Control.new()
+				g.custom_minimum_size = Vector2(14, 0)
+				row.add_child(g)
+			for i in KeyBindings.SLOTS:
+				var b := Button.new()
+				b.custom_minimum_size = Vector2(130 if pad else 150, 46)
+				b.add_theme_font_size_override("font_size", 17)
+				b.clip_text = true
+				b.pressed.connect(_start_listen.bind(b, String(a[0]), pad, i))
+				row.add_child(b)
+				_key_buttons.append({"button": b, "action": String(a[0]), "pad": pad, "index": i})
+		page.add_child(row)
+	page.add_child(_hint("Fixes : Échap / Start (pause et retour), Tab / Back (passer un atelier du tuto), F2, F3, F11. Manette : viser au stick droit, avancer aussi au stick gauche."))
+	var reset := Button.new()
+	reset.name = "KeysReset"
+	reset.text = "Tout remettre comme avant"
+	reset.custom_minimum_size = Vector2(0, 50)
+	reset.add_theme_font_size_override("font_size", 18)
+	reset.pressed.connect(func():
+		_stop_listen()
+		KeyBindings.reset_all()
+		_refresh_keys()
+		status_label.text = "Touches d'origine remises.")
+	page.add_child(reset)
+	_refresh_keys()
+
+
+func _keys_cell_label(text: String, width: float) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.custom_minimum_size = Vector2(width, 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", Menu21.FONT_BOLD)
+	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
+	return l
+
+
+## Remet le texte de toutes les cases (un échange peut en changer plusieurs).
+func _refresh_keys() -> void:
+	for k in _key_buttons:
+		var b: Button = k.button
+		var ev = KeyBindings.slots(k.action, k.pad)[k.index]
+		b.text = KeyBindings.short_name(ev)
+		b.tooltip_text = KeyBindings.event_name(ev)
+		b.remove_theme_stylebox_override("normal")
+		b.remove_theme_color_override("font_color")
+		b.modulate = Color(1, 1, 1, 0.55) if ev == null else Color.WHITE
+
+
+func _start_listen(b: Button, action: String, pad: bool, index: int) -> void:
+	_stop_listen()
+	_listen = {"button": b, "action": action, "pad": pad, "index": index}
+	_listen_ms = Time.get_ticks_msec()
+	b.text = "Appuie…" if not pad else "Bouton…"
+	b.modulate = Color.WHITE
+	b.add_theme_stylebox_override("normal", Menu21._flat(Menu21.YEL, 12, 0, Color.TRANSPARENT, 8, 6))
+	b.add_theme_color_override("font_color", Menu21.INK)
+	status_label.text = ("Appuie sur un bouton de la manette" if pad else "Appuie sur une touche (ou un bouton de la souris)") \
+		+ " pour « %s »." % _action_label(action)
+
+
+func _hits_other_button(_pos: Vector2) -> bool:
+	var c := get_viewport().gui_get_hovered_control()
+	if c == null:
+		return false
+	var b: Control = c
+	while b != null and not b is BaseButton:
+		b = b.get_parent() as Control
+	return b != null and (_listen.is_empty() or b != _listen.button)
+
+
+func _stop_listen() -> void:
+	if _listen.is_empty():
+		return
+	_listen = {}
+	_refresh_keys()
+
+
+func _action_label(action: String) -> String:
+	for a in KeyBindings.ACTIONS:
+		if a[0] == action:
+			return a[1]
+	return action
+
+
+func _process(_delta: float) -> void:
+	if not _listen.is_empty() and (Time.get_ticks_msec() - _listen_ms) / 1000.0 > LISTEN_TIMEOUT:
+		_stop_listen()
+		status_label.text = "Rien n'a changé."
+
+
+## La case attend une touche : on prend le prochain appui (avant tout le reste).
+func _input(event: InputEvent) -> void:
+	if _listen.is_empty():
+		return
+	# un clic (ou un toucher) sur un AUTRE bouton de l'écran : on annule
+	# l'attente et on laisse le clic faire son effet (autre case, onglet,
+	# Retour…) ; sinon on ne pourrait plus en sortir qu'au clavier
+	if event is InputEventScreenTouch or (event is InputEventMouseButton and event.pressed \
+			and (event.device == InputEvent.DEVICE_ID_EMULATION or _hits_other_button(event.position))):
+		_stop_listen()
+		status_label.text = ""
+		return
+	var pressed := false
+	if event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton:
+		pressed = event.pressed and not event.is_echo()
+	elif event is InputEventJoypadMotion:
+		pressed = absf(event.axis_value) > 0.6
+	if not pressed:
+		if not event is InputEventMouseMotion:
+			get_viewport().set_input_as_handled()
+		return
+	get_viewport().set_input_as_handled()
+	if (Time.get_ticks_msec() - _listen_ms) / 1000.0 < LISTEN_DELAY:
+		return   # (l'appui qui vient d'ouvrir la case)
+	var action: String = _listen.action
+	var pad: bool = _listen.pad
+	var index: int = _listen.index
+	if event is InputEventKey and event.keycode == KEY_ESCAPE:
+		_stop_listen()
+		status_label.text = "Rien n'a changé."
+		return
+	if event is InputEventKey and (event.keycode == KEY_DELETE or event.keycode == KEY_BACKSPACE):
+		_listen = {}
+		KeyBindings.assign(action, pad, index, null)
+		_refresh_keys()
+		status_label.text = "Case vidée."
+		return
+	# le bon appareil pour cette colonne
+	if pad != KeyBindings.is_pad(event):
+		return
+	if event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN,
+			MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+		return   # (la molette sert au zoom libre)
+	if KeyBindings.is_reserved(event):
+		status_label.text = "« %s » est réservée au jeu (pause, retour, plein écran…). Choisis-en une autre." % KeyBindings.event_name(event)
+		return
+	var ev := KeyBindings.clean(event)
+	_listen = {}
+	var swapped := KeyBindings.assign(action, pad, index, ev)
+	_refresh_keys()
+	if swapped != "":
+		status_label.text = "« %s » est maintenant pour %s (échangée avec %s)." % [KeyBindings.event_name(ev), _action_label(action), swapped]
+	else:
+		status_label.text = "« %s » : %s." % [KeyBindings.event_name(ev), _action_label(action)]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -423,6 +629,7 @@ func _build_tabs() -> void:
 	_pages["dev"].add_child(fps)   # [SORTIE 1.93]
 	_pages["dev"].add_child(trick_title)
 	_pages["dev"].add_child(trick_choice)
+	_build_keys_page(_pages["touches"])   # [TOUCHES 2.6]
 
 	# clavier / manette : depuis une page, « gauche » revient à son onglet
 	for key in _pages:
