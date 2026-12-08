@@ -31,7 +31,7 @@ const CONFIRM_DELAY := 3.0               # secondes pour confirmer une suppressi
 const CONFIRM_TEXT := "Sûr ?"
 
 var _layer: CanvasLayer
-var _list: VBoxContainer
+var _list: Container   # [MENUS 2.1] grille de cartes (avant : VBoxContainer de lignes)
 var _confirm_id := ""                    # niveau en attente de confirmation de suppression
 var _confirm_time := 0.0
 var _confirm_button: Button
@@ -79,6 +79,17 @@ func _build_deferred() -> void:
 
 
 ## (Re)construit tout l'écran
+## [MENUS 2.1] (maquettes 19 et 20 validées) : les lignes de boutons
+## deviennent des CARTES avec la miniature du niveau, comme le reste du menu.
+##  - Mes niveaux : la 1re carte est toujours « + Nouveau niveau » ; toucher
+##    une carte ouvre une petite fenêtre Jouer / Modifier / Partager /
+##    Supprimer (avant : 4 petits boutons sur chaque ligne) ; « Ajouter un
+##    code reçu » en bas à droite ;
+##  - Communauté : les niveaux des joueurs (auteur dessous ; toucher -> Jouer
+##    / Copier pour modifier), puis « Niveaux du jeu à copier pour les
+##    modifier » (toucher = copie ouverte dans le créateur).
+##  Onglets « Mes niveaux / Communauté » en haut à droite (les deux écrans
+##  existent toujours : même script, community vrai / faux).
 func _build() -> void:
 	if _layer != null and is_instance_valid(_layer):
 		_layer.queue_free()
@@ -86,260 +97,218 @@ func _build() -> void:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.theme = preload("res://src/theme_main.tres")
+	root.theme = Menu21.theme()
 	_layer.add_child(root)
 	add_child(_layer)
-
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 16)
-	root.add_child(margin)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	margin.add_child(col)
-
-	# [MENUS 1.61] « Niveaux custom » : deux ONGLETS en haut, « Mes niveaux »
-	# et « Communauté » (choix de l'équipe : un seul bouton dans le menu des
-	# niveaux). L'onglet actif est enfoncé ; l'autre ouvre l'autre écran (les
-	# deux écrans existaient déjà : même script, community = vrai / faux).
+	_root = root
+	Menu21.background(root)
+	var ui := Menu21.screen(root, "Niveaux custom", "Tes niveaux dessinés. Record, médaille et fantôme en mode Score." if not community
+		else "Les meilleurs niveaux dessinés par les joueurs, et ceux du jeu à copier.")
+	(ui.root as MarginContainer).set_anchors_preset(Control.PRESET_FULL_RECT)
+	# onglets en haut à droite : l'onglet ouvert en jaune
 	var tabs := HBoxContainer.new()
-	tabs.alignment = BoxContainer.ALIGNMENT_CENTER
-	tabs.add_theme_constant_override("separation", 6)
-	col.add_child(tabs)
+	tabs.add_theme_constant_override("separation", 10)
+	(ui.header_right as Control).add_child(tabs)
 	var group := ButtonGroup.new()
-	for tab in [["MES NIVEAUX", false, "res://src/screens/MyLevelsScreen.tscn"],
-			["COMMUNAUTÉ", true, "res://src/screens/CommunityLevelsScreen.tscn"]]:
-		var tb := Button.new()
-		tb.text = tab[0]
+	for tab in [["Mes niveaux", false, "res://src/screens/MyLevelsScreen.tscn"],
+			["Communauté", true, "res://src/screens/CommunityLevelsScreen.tscn"]]:
+		var tb := Menu21.button(tab[0], "primary" if tab[1] == community else "", 200, 54, 20)
 		tb.toggle_mode = true
 		tb.button_group = group
 		tb.button_pressed = tab[1] == community
-		tb.custom_minimum_size = Vector2(240, 48)
-		tb.add_theme_font_size_override("font_size", 22)
 		if tab[1] != community:
 			var target: String = tab[2]
 			tb.pressed.connect(func(): get_tree().change_scene_to_file(target))
 		tabs.add_child(tb)
-	var title := Label.new()   # ancien titre, gardé pour l'accessibilité du code : masqué (les onglets le remplacent)
-	title.text = "NIVEAUX DE LA COMMUNAUTÉ" if community else "MES NIVEAUX"
-	title.visible = false
-	col.add_child(title)
-	var sub := Label.new()
-	sub.text = "Les meilleurs niveaux dessinés par les joueurs. Record, médaille et fantôme en mode Score." if community \
-		else "Tes niveaux dessinés. Record, médaille et fantôme en mode Score (comme les autres courses)."
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub.add_theme_font_size_override("font_size", 16)
-	sub.add_theme_color_override("font_color", Color(0.88, 0.93, 1.0))
-	col.add_child(sub)
-
-	# Liste (avec défilement si elle est longue)
-	var panel := PanelContainer.new()
-	var st := StyleBoxFlat.new()   # même style que les panneaux des menus
-	st.bg_color = Color(0.105882, 0.152941, 0.270588, 0.72)
-	st.border_color = Color(1, 1, 1, 0.55)
-	st.set_border_width_all(3)
-	st.set_corner_radius_all(14)
-	st.content_margin_left = 16
-	st.content_margin_right = 16
-	st.content_margin_top = 12
-	st.content_margin_bottom = 12
-	panel.add_theme_stylebox_override("panel", st)
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	col.add_child(panel)
+	# contenu qui défile
 	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	panel.add_child(scroll)
-	_list = VBoxContainer.new()
+	(ui.body as Control).add_child(scroll)
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 14)
+	scroll.add_child(col)
+	_col21 = col
+	_list = GridContainer.new()
+	(_list as GridContainer).columns = 4 if community else 3   # Mes niveaux : 3 grandes cartes par rangée
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", 8)
-	scroll.add_child(_list)
-	_fill_list()
-
-	# Bas : Retour · Nouveau niveau
-	var bottom := HBoxContainer.new()
-	bottom.add_theme_constant_override("separation", 12)
-	col.add_child(bottom)
-	var back := _button("◀  Retour", bottom, 140)
-	back.pressed.connect(_go_back)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bottom.add_child(spacer)
-	var add: Button = back
+	(_list as GridContainer).add_theme_constant_override("h_separation", 20)
+	(_list as GridContainer).add_theme_constant_override("v_separation", 20)
 	if community:
-		var info := Label.new()
-		info.text = "Envoie tes meilleurs niveaux à l'équipe (bouton Partager) : les plus cool arrivent ici !"
-		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(Menu21.section_label("Les meilleurs niveaux des joueurs", 22))
+	col.add_child(_list)
+	_fill_list()
+	Menu21.nav_bar(ui.footer_left, _go_back)
+	if community:
+		var info := Menu21.hint_label("Envoie tes meilleurs niveaux à l'équipe (bouton Partager) : les plus cool arrivent ici !", 16)
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		info.add_theme_font_size_override("font_size", 15)
-		info.add_theme_color_override("font_color", Color(0.88, 0.93, 1.0))
-		bottom.remove_child(spacer)
-		spacer.queue_free()
-		bottom.add_child(info)
+		info.custom_minimum_size.x = 420
+		(ui.footer_right as Control).add_child(info)
 	else:
-		_button("Ajouter un code", bottom, 170).pressed.connect(_open_import)
-		add = _button("+  Nouveau niveau", bottom, 220)
-		add.add_theme_font_size_override("font_size", 21)
-		add.pressed.connect(_on_new)
-	_root = root
-	if Settings.controls != Settings.TOUCH:
-		var first = _list.get_child(0).get_child(0) if _list.get_child_count() > 0 and _list.get_child(0).get_child_count() > 0 else add
+		var imp := Menu21.button("Ajouter un code reçu", "light", 0, 54, 19)
+		imp.pressed.connect(_open_import)
+		(ui.footer_right as Control).add_child(imp)
+	if Settings.controls != Settings.TOUCH and _list.get_child_count() > 0:
+		var first = _list.get_child(0)
 		if first is Button:
-			first.grab_focus()
+			first.grab_focus.call_deferred()
 
 	# Échelle : celle du jeu, réduite si l'écran est petit (téléphone 20:9)
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	UiScaler.apply(_layer, clampf(minf(Settings.hud_scale(), minf(vp.x / 760.0, vp.y / 380.0)), 0.6, 2.0))
-	# [MENUS 1.61] même marge que les autres menus (5 % de chaque côté, voir MenuLayout)
-	var m := int(round(MenuLayout.side_margin(vp.x / maxf(_layer.scale.x, 0.01))))
-	margin.add_theme_constant_override("margin_left", m)
-	margin.add_theme_constant_override("margin_right", m)
+	UiScaler.apply(_layer, clampf(minf(Settings.hud_scale(), minf(vp.x / 900.0, vp.y / 520.0)), 0.6, 2.0))
+
+
+var _col21: VBoxContainer = null   # [MENUS 2.1] colonne qui défile (cartes + sections)
 
 
 func _fill_list() -> void:
 	for c in _list.get_children():
 		c.queue_free()
+	if _col21 != null:
+		for c in _col21.get_children():
+			if c != _list and not (c is Label and _col21.get_child(0) == c and community):
+				c.queue_free()
 	var levels := DrawnLevel.list_official() if community else DrawnLevel.list_levels()
-	if levels.is_empty():
-		var empty := Label.new()
-		empty.text = "Pas encore de niveau ici." if community else "Pas encore de niveau.\nTouche « + Nouveau niveau » et dessine le premier !"
-		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		empty.add_theme_font_size_override("font_size", 19)
-		empty.add_theme_color_override("font_color", Color.WHITE)
-		empty.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_list.add_child(empty)
-		return
+	if not community:
+		_list.add_child(_new_card21())   # « + Nouveau niveau » : toujours la 1re carte
+	elif levels.is_empty():
+		_list.add_child(Menu21.hint_label("Pas encore de niveau ici.", 18, false))
 	for e in levels:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		_list.add_child(row)
 		# [PARTAGE v2 1.91] miniature « silhouette » du niveau (choix de
 		# l'équipe) : sol et blocs en glace sur le ciel, prises, départ, arrivée
 		var data: Dictionary = DrawnLevel.official_data(e.slug) if community else DrawnLevel.level_data(e.id)
-		if not data.is_empty():
-			var th := TextureRect.new()
-			th.texture = DrawnLevel.thumbnail(data)
-			th.custom_minimum_size = Vector2(DrawnLevel.THUMB_SIZE) * Vector2(1.05, 1.05)
-			th.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			th.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			th.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			th.name = "Miniature"
-			row.add_child(th)
-		# JOUER : nom + record ; médaille au bout du bouton
+		var th: Texture2D = DrawnLevel.thumbnail(data) if not data.is_empty() else null
 		var path: String = DrawnLevel.race_path_of(e)
-		var text: String = "▶  " + str(e.name)
+		# petite ligne : auteur / état (validé, à valider, glisse libre, défi)
+		var sub := PackedStringArray()
 		if str(e.get("author", "")) != "":
-			text += "  ·  par " + str(e.author)   # [PARTAGE 1.47] niveau reçu ou de la communauté
+			sub.append("par " + str(e.author))   # [PARTAGE 1.47] niveau reçu ou de la communauté
 		# [PARTAGE v2 1.91] copie d'un niveau d'un autre : auteur d'origine cité
 		var origin: Dictionary = e.get("based_on", {})
 		if not origin.is_empty() and str(origin.get("author", "")) != "":
-			text += "  ·  d'après " + str(origin.author)
+			sub.append("d'après " + str(origin.author))
 		# [RÈGLES 1.90] défi figures : meilleur score en points ; glisse libre : pas de record
 		var kind := str(e.get("type", "course"))
+		var badge := ""
 		if kind == "tricks":
-			text += "  ·  ✦ défi"
+			sub.append("défi figures")
 			var pts: int = RaceManager.get_best_score(path)
 			if pts > 0:
-				text += "  ·  %d pts" % pts
+				badge = "%d pts" % pts
 		elif kind == "free":
-			text += "  ·  glisse libre"
+			sub.append("glisse libre")
 		else:
+			if not community:
+				sub.append("validé" if DrawnLevel.entry_validated(e) else "à valider")
 			var best: float = RaceManager.get_best_time(path)
 			if best >= 0.0:
-				text += "  ·  " + RaceManager.format_time(best)
-		var play := _button(text, row, 0)
-		play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		play.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		play.clip_text = true
-		var badge = preload("res://src/ui/MedalBadge.gd").new()
-		badge.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-		badge.offset_left = -38
-		badge.offset_right = -8
-		badge.offset_top = -15
-		badge.offset_bottom = 15
-		badge.medal = RaceManager.get_best_medal(path)
-		play.add_child(badge)
-		var id: String = e.id
-		if community:
-			var slug: String = e.slug
-			play.pressed.connect(func(): _on_play_official(slug))
-			# [PARTAGE v2 1.91] « Copier pour modifier » : une copie à toi dans
-			# « Mes niveaux », ouverte dans le créateur (l'auteur reste cité)
-			var cp := _button("Copier pour modifier", row, 200)
-			cp.tooltip_text = "Une copie de ce niveau dans « Mes niveaux », à modifier comme tu veux (l'auteur d'origine reste cité)."
-			cp.pressed.connect(func(): _on_copy_official(slug))
-			continue
-		play.pressed.connect(func(): _on_play(id))
-		_button("Modifier", row, 104).pressed.connect(func(): _on_edit(id))
+				badge = RaceManager.format_time(best)
+		var card := Menu21.card(th, str(e.name), "  ·  ".join(sub), 24 if not community else 22)
+		card.custom_minimum_size = Vector2(250, 150) if not community else Vector2(190, 120)
+		card.size_flags_vertical = Control.SIZE_FILL
+		var medal: int = RaceManager.get_best_medal(path)
+		if medal > 0 or badge != "":
+			card.medal = medal if medal > 0 else -1
+			card.badge_text = badge
 		var entry: Dictionary = e
-		_button("Partager", row, 104).pressed.connect(func(): _open_share(entry))
-		var del := _button("Supprimer", row, 116)
-		del.pressed.connect(func(): _on_delete(id, del))
+		card.pressed.connect(func(): _open_actions21(entry))
+		_list.add_child(card)
 	if community:
 		_fill_game_levels()   # [COPIES DU JEU 1.92]
 
 
-## [COPIES DU JEU 1.92] Sous la Communauté : « — Niveaux du jeu — ». Choix de
+## [MENUS 2.1] Carte « + Nouveau niveau » (cadre jaune, gros +).
+func _new_card21() -> Button:
+	var b := Button.new()
+	b.name = "NouveauNiveau"
+	b.text = "+\nNouveau niveau"
+	b.custom_minimum_size = Vector2(250, 150)
+	b.add_theme_font_size_override("font_size", 24)
+	b.add_theme_stylebox_override("normal", Menu21._flat(Color(Menu21.PANEL, 0.8), 18, 5, Menu21.YEL, 10, 10))
+	b.add_theme_stylebox_override("hover", Menu21._flat(Color(Menu21.PANEL, 0.95), 18, 6, Menu21.YEL, 10, 10))
+	b.add_theme_color_override("font_color", Menu21.YEL)
+	b.add_theme_color_override("font_hover_color", Menu21.YEL)
+	b.add_theme_color_override("font_focus_color", Menu21.YEL)
+	b.pressed.connect(_on_new)
+	return b
+
+
+## [MENUS 2.1] Fenêtre d'actions d'une carte : Jouer (jaune) / Modifier /
+## Partager / Supprimer (Mes niveaux), Jouer / Copier pour modifier
+## (Communauté). Mêmes fonctions qu'avant (_on_play, _on_edit…).
+func _open_actions21(entry: Dictionary) -> void:
+	var col := _open_popup(str(entry.name))
+	var id: String = str(entry.get("id", ""))
+	var play := Menu21.button("▶  Jouer", "primary", 0, 62, 24)
+	col.add_child(play)
+	if community:
+		var slug: String = str(entry.slug)
+		play.pressed.connect(func(): _on_play_official(slug))
+		# [PARTAGE v2 1.91] « Copier pour modifier » : une copie à toi dans
+		# « Mes niveaux », ouverte dans le créateur (l'auteur reste cité)
+		var cp := Menu21.button("Copier pour modifier", "light", 0, 54, 20)
+		cp.tooltip_text = "Une copie de ce niveau dans « Mes niveaux », à modifier comme tu veux (l'auteur d'origine reste cité)."
+		cp.pressed.connect(func(): _on_copy_official(slug))
+		col.add_child(cp)
+	else:
+		play.pressed.connect(func(): _on_play(id))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		col.add_child(row)
+		var ed := Menu21.button("Modifier", "light", 0, 54, 20)
+		ed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ed.pressed.connect(func(): _on_edit(id))
+		row.add_child(ed)
+		var sh := Menu21.button("Partager", "", 0, 54, 20)
+		sh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sh.pressed.connect(func(): _open_share(entry))
+		row.add_child(sh)
+		var del := Menu21.button("Supprimer", "danger", 0, 50, 18)
+		del.pressed.connect(func():
+			_on_delete(id, del)
+			if _confirm_id == "":   # supprimé (2e toucher) : on ferme
+				_close_popup())
+		col.add_child(del)
+	col.add_child(_popup_msg)
+	var close := Menu21.button("Fermer", "link", 0, 44, 18)
+	close.pressed.connect(_close_popup)
+	col.add_child(close)
+	if Settings.controls != Settings.TOUCH:
+		play.grab_focus.call_deferred()
+
+
+## [COPIES DU JEU 1.92] Sous la Communauté : « Niveaux du jeu ». Choix de
 ## l'équipe : TOUS les niveaux du jeu se copient, même le Gruyère et L'Œuf.
-## ▶ lance le vrai niveau (record, médaille et fantôme du jeu) ; « Copier
-## pour modifier » met une copie dans « Mes niveaux » et l'ouvre dans le
-## créateur (le niveau du jeu ne change jamais).
+## [MENUS 2.1] une carte par niveau (vignette du niveau) : la toucher met une
+## copie dans « Mes niveaux » et l'ouvre dans le créateur (le niveau du jeu
+## ne change jamais). On les joue depuis le menu Solo.
 func _fill_game_levels() -> void:
 	var games := DrawnLevel.list_game_levels()
 	if games.is_empty():
 		return
-	var sep := Label.new()
-	sep.text = "—  Niveaux du jeu  —"
-	sep.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sep.add_theme_font_size_override("font_size", 19)
-	sep.add_theme_color_override("font_color", Color(0.75, 0.88, 1.0))
+	var sep := Menu21.section_label("Niveaux du jeu à copier pour les modifier", 22)
 	sep.name = "NiveauxDuJeu"
-	_list.add_child(sep)
+	_col21.add_child(sep)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 20)
+	_col21.add_child(grid)
 	for g in games:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		_list.add_child(row)
-		var data := DrawnLevel.game_level_data(g.slug)
-		if not data.is_empty():
-			var th := TextureRect.new()
-			th.texture = DrawnLevel.thumbnail(data)   # (gardée en cache comme les autres)
-			th.custom_minimum_size = Vector2(DrawnLevel.THUMB_SIZE) * Vector2(1.05, 1.05)
-			th.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			th.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			th.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			th.name = "Miniature"
-			row.add_child(th)
-		# record du VRAI niveau (même chemin que dans la sélection des niveaux)
 		var scene: String = g.scene
-		var text: String = "▶  " + str(g.name) + "  ·  niveau du jeu"
-		if g.type == "tricks":
-			text += "  ·  ✦ défi"
-			var pts: int = RaceManager.get_best_score(scene)
-			if pts > 0:
-				text += "  ·  %d pts" % pts
-		else:
-			var best: float = RaceManager.get_best_time(scene)
-			if best >= 0.0:
-				text += "  ·  " + RaceManager.format_time(best)
-		var play := _button(text, row, 0)
-		play.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		play.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		play.clip_text = true
-		var badge = preload("res://src/ui/MedalBadge.gd").new()
-		badge.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
-		badge.offset_left = -38
-		badge.offset_right = -8
-		badge.offset_top = -15
-		badge.offset_bottom = 15
-		badge.medal = RaceManager.get_best_medal(scene)
-		play.add_child(badge)
-		play.pressed.connect(func(): get_tree().change_scene_to_file(scene))
+		var th: Texture2D = Menu21.thumb(scene)
+		if th == null:
+			var data := DrawnLevel.game_level_data(g.slug)
+			th = DrawnLevel.thumbnail(data) if not data.is_empty() else null
+		var card := Menu21.card(th, str(g.name), "Copier pour modifier", 20)
+		card.name = "Copier_" + str(g.slug)
+		card.custom_minimum_size = Vector2(190, 110)
+		card.size_flags_vertical = Control.SIZE_FILL
+		card.tooltip_text = "Une copie de ce niveau du jeu dans « Mes niveaux », à modifier comme tu veux (le niveau du jeu ne change pas)."
 		var slug: String = g.slug
-		var cp := _button("Copier pour modifier", row, 200)
-		cp.name = "Copier_" + slug
-		cp.tooltip_text = "Une copie de ce niveau du jeu dans « Mes niveaux », à modifier comme tu veux (le niveau du jeu ne change pas)."
-		cp.pressed.connect(func(): _on_copy_game(slug))
+		card.pressed.connect(func(): _on_copy_game(slug))
+		grid.add_child(card)
 
 
 ## [COPIES DU JEU 1.92] copie d'un niveau du jeu, ouverte dans le créateur
@@ -410,7 +379,11 @@ func _on_delete(id: String, b: Button) -> void:
 
 
 func _go_back() -> void:
-	get_tree().change_scene_to_file("res://src/screens/LevelSelectionScreen.tscn")
+	# [MENUS 2.1] retour là d'où l'on vient : écran titre ou menu Solo
+	var target: String = Menu21.custom_return
+	if target == "" or not ResourceLoader.exists(target):
+		target = "res://src/screens/LevelSelectionScreen.tscn"
+	get_tree().change_scene_to_file(target)
 
 
 # --- [PARTAGE 1.47] Fenêtres « Partager » et « Ajouter un code » ---------------------
@@ -432,14 +405,8 @@ func _open_popup(title_text: String) -> VBoxContainer:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_popup.add_child(center)
 	var panel := PanelContainer.new()
-	var st := StyleBoxFlat.new()
-	st.bg_color = Color(0.105882, 0.152941, 0.270588, 0.96)
-	st.border_color = Color(1, 1, 1, 0.7)
-	st.set_border_width_all(3)
-	st.set_corner_radius_all(14)
-	for side in ["left", "right", "top", "bottom"]:
-		st.set("content_margin_" + side, 18)
-	panel.add_theme_stylebox_override("panel", st)
+	# [MENUS 2.1] même fenêtre que les autres menus (Menu21.dialog)
+	panel.add_theme_stylebox_override("panel", Menu21._flat(Menu21.PANEL, 26, 3, Color(1, 1, 1, 0.75), 30, 24))
 	center.add_child(panel)
 	var col := VBoxContainer.new()
 	col.custom_minimum_size = Vector2(560, 0)
@@ -447,8 +414,9 @@ func _open_popup(title_text: String) -> VBoxContainer:
 	panel.add_child(col)
 	var t := Label.new()
 	t.text = title_text
-	t.add_theme_font_size_override("font_size", 22)
-	t.add_theme_color_override("font_color", Color(1, 0.95, 0.4))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_override("font", Menu21.FONT_BOLD)
+	t.add_theme_font_size_override("font_size", 28)
 	col.add_child(t)
 	_popup_msg = Label.new()
 	_popup_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -499,19 +467,22 @@ func _open_share(entry: Dictionary) -> void:
 			else "Pour partager ce niveau, finis-le d'abord avec « ✔ Valider » dans l'éditeur : ton temps deviendra l'or du niveau.")
 		_button("Fermer", col, 0).pressed.connect(_close_popup)
 		return
-	var b1 := _button("Copier le code du niveau", col, 0)
+	# [MENUS 2.1] (maquette 23) une seule grosse action « Copier le code » ;
+	# le fantôme devient un interrupteur (avant : 2 boutons presque pareils)
+	var has_ghost := DrawnLevel.has_ghost(entry)
+	var ghost := Menu21.switch_row("Avec mon fantôme", "Tes amis courent contre toi" if has_ghost
+		else "Fais d'abord un temps en mode Score", has_ghost)
+	ghost.disabled = not has_ghost
+	col.add_child(ghost)
+	var b1 := Menu21.big_button("Copier le code", "à coller dans un message", "primary", Vector2(0, 76), 24)
 	b1.pressed.connect(func():
 		save_author.call()
-		_copy_code(DrawnLevel.share_code(entry.id, false), false))
-	var has_ghost := DrawnLevel.has_ghost(entry)
-	var b2 := _button("Copier le code + mon fantôme" if has_ghost else "Code + fantôme : fais d'abord un temps (mode Score)", col, 0)
-	b2.disabled = not has_ghost
-	b2.pressed.connect(func():
-		save_author.call()
-		_copy_code(DrawnLevel.share_code(entry.id, true), true))
+		var with_ghost: bool = ghost.button_pressed and has_ghost
+		_copy_code(DrawnLevel.share_code(entry.id, with_ghost), with_ghost))
+	col.add_child(b1)
 	# fichier .pinpouin : PC (dossier) et navigateur (téléchargement) ; pas sur téléphone
 	if not Settings.is_mobile_device:
-		var b3 := _button("Télécharger le fichier" if Settings.is_web else "Exporter un fichier (.pinpouin)", col, 0)
+		var b3 := Menu21.button("Télécharger le fichier" if Settings.is_web else "Exporter un fichier (.pinpouin)", "light", 0, 54, 19)
 		b3.pressed.connect(func():
 			save_author.call()
 			var path := DrawnLevel.export_file(entry.id, str(entry.name))
@@ -522,8 +493,13 @@ func _open_share(entry: Dictionary) -> void:
 			else:
 				OS.shell_open(ProjectSettings.globalize_path(DrawnLevel.EXPORT_DIR))
 				_popup_msg.text = "Fichier enregistré : " + ProjectSettings.globalize_path(path))
+		col.add_child(b3)
 	col.add_child(_popup_msg)
-	_button("Fermer", col, 0).pressed.connect(_close_popup)
+	var close := Menu21.button("Fermer", "", 0, 50, 18)
+	close.pressed.connect(_close_popup)
+	col.add_child(close)
+	if Settings.controls != Settings.TOUCH:
+		b1.grab_focus.call_deferred()
 
 
 func _copy_code(code: String, with_ghost: bool) -> void:
@@ -536,21 +512,50 @@ func _copy_code(code: String, with_ghost: bool) -> void:
 
 
 ## « Ajouter un code » : coller le code d'un niveau reçu
+## [MENUS 2.1] (maquette 24) : dès que le code est collé, on montre le niveau
+## reconnu (nom, auteur, type) AVANT de l'ajouter ; « Ajouter » est le bouton
+## principal (jaune), « Coller » à côté.
 func _open_import() -> void:
 	var col := _open_popup("Ajouter un niveau reçu")
-	_label(col, "Colle ici le code (il commence par PINPOUIN-NIVEAU) :")
+	_label(col, "Colle le code reçu de ton ami (il commence par PINPOUIN-NIVEAU) :")
 	var box := TextEdit.new()
 	box.custom_minimum_size = Vector2(0, 110)
 	box.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	box.add_theme_font_size_override("font_size", 14)
-	_light_text(box)
 	col.add_child(box)
+	var preview := Label.new()
+	preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	preview.add_theme_font_override("font", Menu21.FONT_BOLD)
+	preview.add_theme_font_size_override("font_size", 18)
+	preview.visible = false
+	col.add_child(preview)
+	var types := {"course": "course", "free": "glisse libre", "tricks": "défi figures"}
+	var show_preview := func():
+		var txt := box.text.strip_edges()
+		if txt == "":
+			preview.visible = false
+			return
+		var res := DrawnLevel.decode_code(txt)
+		preview.visible = true
+		if res.ok:
+			var d: Dictionary = res.data
+			var who := str(d.get("author", ""))
+			var kind := str(d.get("rules", {}).get("type", "course")) if d.get("rules", {}) is Dictionary else "course"
+			preview.text = "✔  « %s »%s  ·  %s" % [str(d.get("name", "Niveau reçu")), (" par " + who) if who != "" else "", types.get(kind, kind)]
+			preview.add_theme_color_override("font_color", Color(0.67, 0.94, 0.7))
+		else:
+			preview.text = "✖  " + str(res.msg)
+			preview.add_theme_color_override("font_color", Color(1, 0.7, 0.5))
+	box.text_changed.connect(show_preview)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 10)
 	col.add_child(row)
-	var paste := _button("Coller", row, 120)
-	paste.pressed.connect(func(): box.text = DisplayServer.clipboard_get())
-	var addb := _button("Ajouter", row, 140)
+	var paste := Menu21.button("Coller", "light", 160, 58, 20)
+	paste.pressed.connect(func():
+		box.text = DisplayServer.clipboard_get()
+		show_preview.call())
+	row.add_child(paste)
+	var addb := Menu21.button("Ajouter", "primary", 140, 58, 22)
 	addb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	addb.pressed.connect(func():
 		var res := DrawnLevel.decode_code(box.text)
@@ -561,8 +566,11 @@ func _open_import() -> void:
 		_popup_msg.add_theme_color_override("font_color", Color(0.75, 1.0, 0.75))
 		_popup_msg.text = DrawnLevel.import_level(res.data)
 		_fill_list())
+	row.add_child(addb)
 	col.add_child(_popup_msg)
-	_button("Fermer", col, 0).pressed.connect(_close_popup)
+	var close := Menu21.button("Fermer", "", 0, 50, 18)
+	close.pressed.connect(_close_popup)
+	col.add_child(close)
 
 
 ## Texte blanc sur fond sombre pour les champs de saisie (le thème du jeu met

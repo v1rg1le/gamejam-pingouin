@@ -134,6 +134,13 @@ func _finish() -> void:
 		await RaceManager.race_completed
 		if NetSession.in_race:
 			return
+		# [MENUS 2.1] le jeu attend le joueur : carte de résultat (Rejouer /
+		# Niveau suivant / Niveaux) au lieu du retour automatique au menu.
+		# Seules les courses de test du créateur (« ✔ Valider », « D'ici »)
+		# repartent toutes seules vers l'éditeur, comme avant.
+		if not _auto_return21():
+			RaceManager.show_end_card21(next_scene_path)
+			return
 		await get_tree().create_timer(4.0, true, false, true).timeout
 		if is_inside_tree():
 			get_tree().change_scene_to_file(next_scene_path)
@@ -148,6 +155,18 @@ func _finish() -> void:
 	# monde au salon quand tous seront arrivés (cf. NetSession).
 	if NetSession.in_race:
 		return
+	# [MENUS 2.1] Score sans half-pipe : même carte de résultat (voir plus haut)
+	if not _auto_return21():
+		RaceManager.show_end_card21(next_scene_path)
+		return
 	var error = get_tree().change_scene_to_file(next_scene_path)
 	if error != 0:
 		print("ERROR: ", error)
+
+
+
+## [MENUS 2.1] Vrai pour les courses de test du créateur (« ✔ Valider »,
+## « Tester d'ici », ou retour prévu vers l'éditeur) : elles reviennent
+## toutes seules à l'éditeur après l'arrivée, comme avant la 2.1.
+func _auto_return21() -> bool:
+	return DrawnLevel.validating or DrawnLevel.testing_from_here() or next_scene_path == DrawnLevel.EDITOR_SCENE

@@ -3728,43 +3728,39 @@ func _show_start_screen(root: Control) -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_start_screen.add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _panel_style())
+	# [MENUS 2.1] (maquette 21) même fenêtre que les menus, et 3 CARTES
+	# illustrées au lieu de 3 boutons-icônes aux longs textes en petit. Les
+	# images sont des vignettes de niveaux du jeu (provisoires, pour Lorem).
+	panel.theme = Menu21.theme()
+	panel.add_theme_stylebox_override("panel", Menu21._flat(Color(Menu21.PANEL, 0.97), 26, 3, Color(1, 1, 1, 0.75), 30, 24))
 	center.add_child(panel)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
+	col.add_theme_constant_override("separation", 16)
 	panel.add_child(col)
 	var title := Label.new()
 	title.text = "Comment veux-tu commencer ton niveau ?"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 24)
-	title.add_theme_color_override("font_color", SELECT_COLOR)
+	title.add_theme_font_override("font", Menu21.FONT_BOLD)
+	title.add_theme_font_size_override("font_size", 28)
 	col.add_child(title)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 18)
 	col.add_child(row)
-	for card in [["dessiner", "Dessiner un sol", "Trace le sol avec le doigt, puis ajoute tremplins, grappins, boosts…", "sol"],
-			["remplir", "Niveau en grotte", "Un grand bloc de glace à creuser : départ et arrivée déjà posés, trace les galeries entre les deux.", "grotte"],
-			["onglet_terrain", "Partir d'un exemple", "Un petit niveau tout prêt (sol, tremplin, trou, boost, arrivée) à modifier comme tu veux.", "exemple"]]:
-		var b := Button.new()
+	for card in [["LevelRandomFlat", "Dessiner un sol", "Trace le sol au doigt, ajoute tremplins et grappins", "Trace le sol avec le doigt, puis ajoute tremplins, grappins, boosts…", "sol"],
+			["LevelGruyereSurprise", "Niveau en grotte", "Un bloc de glace à creuser", "Un grand bloc de glace à creuser : départ et arrivée déjà posés, trace les galeries entre les deux.", "grotte"],
+			["LevelRandomNiceSlope", "Partir d'un exemple", "Un petit niveau prêt à modifier", "Un petit niveau tout prêt (sol, tremplin, trou, boost, arrivée) à modifier comme tu veux.", "exemple"]]:
+		var b := Menu21.card(card[0], card[1], card[2], 24)
 		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(220, 190)
-		b.icon = _tex(ICON_DIR + card[0] + ".png")
-		b.expand_icon = false
-		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		b.text = card[1] + "\n\n" + card[2]
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.add_theme_font_size_override("font_size", 15)
-		var which: String = card[3]
+		b.custom_minimum_size = Vector2(250, 200)
+		if card[4] == "sol":
+			b.tag_text = "Le plus simple"
+		var which: String = card[4]
 		b.pressed.connect(func(): _start_with(which))
-		b.set_meta("tip", [card[1], card[2], ""])
+		b.set_meta("tip", [card[1], card[3], ""])
 		_register_tip(b)
 		row.add_child(b)
-	var later := Button.new()
-	later.text = "Plus tard (page vierge)"
-	later.flat = true
+	var later := Menu21.button("Plus tard (page vierge)", "link", 0, 44, 18)
 	later.focus_mode = Control.FOCUS_NONE
-	later.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
 	later.pressed.connect(func(): _start_with(""))
 	later.set_meta("tip", ["Plus tard", "Fermer et partir d'une page vierge.", ""])
 	_register_tip(later)
@@ -4028,36 +4024,47 @@ func _open_level_window() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_level_window.add_child(center)
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", _panel_style())
+	# [MENUS 2.1] (maquette 22) fenêtre plus grande, au style des menus ;
+	# type de niveau, fond et musique en gros boutons de texte (voir
+	# _build_rules_column / _build_ambiance_column)
+	panel.theme = Menu21.theme()
+	panel.add_theme_stylebox_override("panel", Menu21._flat(Color(Menu21.PANEL, 0.97), 26, 3, Color(1, 1, 1, 0.75), 28, 20))
 	center.add_child(panel)
 	var outer := VBoxContainer.new()
-	outer.add_theme_constant_override("separation", 8)
+	outer.add_theme_constant_override("separation", 10)
 	panel.add_child(outer)
 	var title := Label.new()
 	title.text = "Niveau : règles et ambiance"
-	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", SELECT_COLOR)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_override("font", Menu21.FONT_BOLD)
+	title.add_theme_font_size_override("font_size", 28)
 	outer.add_child(title)
 	# deux colonnes qui défilent si l'écran est petit ; « Fini » toujours visible
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var vis: Vector2 = ui.size if ui.size.y > 0.0 else get_viewport().get_visible_rect().size
-	scroll.custom_minimum_size = Vector2(620, minf(470.0, vis.y - 170.0))
+	scroll.custom_minimum_size = Vector2(minf(860.0, vis.x - 80.0), minf(500.0, vis.y - 160.0))
 	outer.add_child(scroll)
 	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 22)
+	cols.add_theme_constant_override("separation", 30)
+	cols.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(cols)
 	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 6)
+	left.add_theme_constant_override("separation", 8)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(left)
 	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 6)
+	right.add_theme_constant_override("separation", 8)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(right)
 	_build_rules_column(left)
 	_build_ambiance_column(right)
 	var foot := _icon_row(outer)
 	foot.alignment = BoxContainer.ALIGNMENT_END
-	_icon_choice("ok", foot, "Fini", "Fermer la fenêtre (tout est déjà enregistré).", false, "Fini").pressed.connect(_close_level_window)
+	var ok := Menu21.button("OK", "primary", 180, 56, 22)   # [MENUS 2.1] (avant : icône « Fini »)
+	ok.tooltip_text = "Fermer la fenêtre (tout est déjà enregistré)."
+	ok.pressed.connect(_close_level_window)
+	foot.add_child(ok)
 	_update_steps_visibility()
 
 
@@ -4095,19 +4102,22 @@ func _set_level_rule(kind: String, key: String, value, reopen := true) -> void:
 
 func _build_rules_column(col: VBoxContainer) -> void:
 	var t := DrawnLevel.level_type()
-	_legend(col, "Type de niveau", DrawnLevel.LEVEL_TYPE_NAMES[t])
-	var row := _icon_row(col)
+	col.add_child(Menu21.section_label("Type de niveau"))
+	# [MENUS 2.1] trois gros boutons « Course / Glisse libre / Défi figures »,
+	# avec une petite ligne d'explication (avant : icônes + un mot)
+	var row := VBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	col.add_child(row)
+	var type_subs := {"course": "Départ → arrivée, chrono", "free": "Pas d'arrivée", "tricks": "Points en temps limité"}
 	for id in DrawnLevel.LEVEL_TYPES:
-		var b := _icon_choice(TYPE_ICONS[id], row, DrawnLevel.LEVEL_TYPE_NAMES[id], TYPE_TIPS[id], true, TYPE_WORDS[id])
-		b.button_pressed = id == t
+		var b := Menu21.big_button(DrawnLevel.LEVEL_TYPE_NAMES[id], type_subs.get(id, ""), "primary" if id == t else "", Vector2(0, 62), 19)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.tooltip_text = TYPE_TIPS[id]
 		var which: String = id
 		b.pressed.connect(func(): _set_level_rule("rules", "type", which))
-	var info := Label.new()
-	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(b)
+	var info := Menu21.hint_label(TYPE_TIPS[t], 15)
 	info.custom_minimum_size = Vector2(290, 0)
-	info.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0))
-	info.add_theme_font_size_override("font_size", 14)
-	info.text = TYPE_TIPS[t]
 	col.add_child(info)
 	if t == "tricks":
 		_slider_row(col, "Durée du défi", DrawnLevel.TRICKS_TIME_MIN, DrawnLevel.TRICKS_TIME_MAX, 15.0, DrawnLevel.tricks_time(),
@@ -4165,20 +4175,27 @@ func _build_ambiance_column(col: VBoxContainer) -> void:
 	col.add_child(_preview_holder)
 	_preview_holder.add_child(_sky_preview())
 	# thèmes du fond : -1 = au choix du joueur
-	for k in [["glacier", "Bas du glacier", Settings.BG_GLACIER_THEMES], ["far", "Ciel lointain", Settings.BG_SKY_THEMES]]:
+	# [MENUS 2.1] fonds : boutons visibles d'un coup (avant : un curseur à
+	# crans), « Au choix du joueur » en premier
+	for k in [["glacier", "Fond : bas du glacier", Settings.BG_GLACIER_THEMES], ["far", "Fond : ciel lointain", Settings.BG_SKY_THEMES]]:
 		var themes: Array = k[2]
 		var key: String = k[0]
-		_slider_row(col, k[1], -1, themes.size() - 1, 1, float(DrawnLevel.amb(key)),
-			func(v): _set_level_rule("ambiance", key, int(v), false),
-			func(v): return "au choix du joueur" if int(v) < 0 else str(themes[int(v)][0]))
+		col.add_child(Menu21.section_label(k[1], 18))
+		var names := ["Au choix du joueur"]
+		for th in themes:
+			names.append(str(th[0]))
+		col.add_child(Menu21.segmented(names, int(DrawnLevel.amb(key)) + 1, func(i): _set_level_rule("ambiance", key, i - 1)))
 	var mus: String = DrawnLevel.amb("music")
-	_legend(col, "Musique", DrawnLevel.music_name(mus))
-	var r3 := _icon_row(col)
+	col.add_child(Menu21.section_label("Musique", 18))
+	var mus_names := []
+	var mus_ids := []
+	var mus_sel := 0
 	for m in DrawnLevel.MUSICS:
-		var id: String = m[0]
-		var b := _icon_choice(MUSIC_ICONS[id], r3, str(m[1]), MUSIC_TIPS[id], true, str(m[1]).split(" ")[0])
-		b.button_pressed = id == mus
-		b.pressed.connect(func(): _set_level_rule("ambiance", "music", id))
+		if m[0] == mus:
+			mus_sel = mus_names.size()
+		mus_names.append(str(m[1]))
+		mus_ids.append(str(m[0]))
+	col.add_child(Menu21.segmented(mus_names, mus_sel, func(i): _set_level_rule("ambiance", "music", mus_ids[i])))
 	# [DÉCORS AUTO 1.98] igloos, buissons et blocs de glace posés tout seuls
 	# sur les sols en jeu (comme dans les niveaux du jeu), oui / non
 	_check_row(col, "Décors automatiques", DrawnLevel.auto_decor(),

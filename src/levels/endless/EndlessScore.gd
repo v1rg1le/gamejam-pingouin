@@ -169,65 +169,35 @@ func _game_over() -> void:
 
 
 func _show_over_panel(medal: int, record: bool) -> void:
-	_over_panel = PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.1, 0.22, 0.9)
-	style.border_color = MEDAL_COLORS[medal] if medal > 0 else Color(1, 0.94, 0.4)
-	style.set_border_width_all(4)
-	style.set_corner_radius_all(14)
-	style.set_content_margin_all(22)
-	_over_panel.add_theme_stylebox_override("panel", style)
-	var box := VBoxContainer.new()
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 10)
-	_over_panel.add_child(box)
-	var title := _make_label(34, Color(1, 0.94, 0.4))
-	title.text = "PLUS DE VIES !"
-	var text := _make_label(26, Color.WHITE)
-	text.text = "Distance : %s" % format_meters(meters)
+	# [MENUS 2.1] (maquette 30) même carte de fin que les courses : distance en
+	# grand, médaille, prochain objectif ; « Rejouer » (même terrain, contre
+	# le fantôme) est le bouton principal, c'est ce qu'on fait le plus.
+	var note := ""
 	if record:
-		text.text += "\nNOUVEAU RECORD !"
-	elif best > 0:
-		text.text += "\nRecord : %s" % format_meters(best)
-	if medal > 0:
-		text.text += "\nMédaille %s" % MEDAL_NAMES[medal]
+		note = "NOUVEAU RECORD"
 	# [FANTÔME SANS FIN 1.36]
 	var ghost_m: int = RaceManager.endless_ghost_meters()
 	if _new_ghost:
-		text.text += "\nC'est ton nouveau fantôme !"
+		note += ("  ·  " if note != "" else "") + "C'est ton nouveau fantôme !"
 	elif ghost_m > 0 and meters < ghost_m:
-		text.text += "\nFantôme : %s (encore %s)" % [format_meters(ghost_m), format_meters(ghost_m - meters)]
-	for l in [title, text]:
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		box.add_child(l)
-	var buttons := HBoxContainer.new()
-	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.add_theme_constant_override("separation", 16)
-	box.add_child(buttons)
+		note += ("  ·  " if note != "" else "") + "Fantôme : %s (encore %s)" % [format_meters(ghost_m), format_meters(ghost_m - meters)]
+	var lines := []
+	if not record and best > 0:
+		lines.append(["Record", format_meters(best)])
+	if medal < MEDAL_METERS.size():
+		lines.append(["Prochaine médaille (%s)" % MEDAL_NAMES[medal + 1].to_lower(), format_meters(MEDAL_METERS[medal])])
 	# [FANTÔME SANS FIN 1.36] « Rejouer » = même terrain contre le fantôme ;
 	# « Nouveau terrain » = terrain neuf, sans fantôme
-	for b in [["Rejouer", func():
+	var buttons := [["Rejouer (même terrain)", "primary", func():
 				RaceManager.endless_replay_seed = RaceManager.race_seed
 				get_tree().reload_current_scene()],
-			["Nouveau terrain", func():
+			["Nouveau terrain", "light", func():
 				RaceManager.endless_new_terrain = true
 				get_tree().reload_current_scene()],
-			["Menu", func(): get_tree().change_scene_to_file("res://src/screens/LevelSelectionScreen.tscn")]]:
-		var btn := Button.new()
-		btn.theme = load("res://src/theme_main.tres")   # même style que les menus du jeu
-		btn.text = b[0]
-		btn.custom_minimum_size = Vector2(170, 52)
-		btn.add_theme_font_size_override("font_size", 22)
-		btn.add_to_group("touch_block")                  # un toucher ici ne lance pas le grappin
-		var action: Callable = b[1]
-		btn.pressed.connect(func():
-			get_tree().paused = false
-			action.call())
-		buttons.add_child(btn)
-	(_ui_root if _ui_root != null else self).add_child(_over_panel)
-	_over_panel.reset_size()
-	var view: Vector2 = _ui_root.size if _ui_root != null else get_viewport().get_visible_rect().size
-	_over_panel.position = (view - _over_panel.size) * 0.5
+			["Menu", "", func(): get_tree().change_scene_to_file("res://src/screens/LevelSelectionScreen.tscn")]]
+	_over_panel = Menu21.result_card(_ui_root if _ui_root != null else self, {
+		"title": "PLUS DE VIES !", "highlight": "", "medal": medal, "big": format_meters(meters),
+		"note": note, "lines": lines, "buttons": buttons})
 
 
 # --- médailles -----------------------------------------------------------------

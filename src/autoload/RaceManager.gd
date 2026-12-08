@@ -295,6 +295,10 @@ func _prepare_level(path: String) -> void:
 		DrawnLevel.load_once()
 		path = DrawnLevel.race_path()
 	level_path = path
+	# [MENUS 2.1] « Reprendre » de l'écran titre : on note le dernier niveau
+	# DU JEU lancé en solo (pas les niveaux dessinés, pas en réseau)
+	if not NetSession.in_race and Menu21.level_name(path) != "" and Settings.last_level != path:
+		Settings.set_option("last_level", path)
 	_ghost_data = load_best_ghost(path) if ghost_enabled else null
 	# [FANTÔME SANS FIN 1.36] bouton « Nouveau terrain » : pas de fantôme, terrain neuf
 	if path.ends_with("LevelEndless.tscn") and endless_new_terrain:
@@ -656,6 +660,14 @@ func half_pipe_respawn_point():
 	return null
 
 
+## [MENUS 2.1] Carte de résultat (mode Score, solo) : appelée par la ligne
+## d'arrivée (FinishGate) quand le score final est connu, au lieu de revenir
+## toute seule au menu. `back_path` : écran du bouton « Niveaux ».
+func show_end_card21(back_path: String) -> void:
+	if _hud != null and is_instance_valid(_hud):
+		_hud.show_end_card21(back_path)
+
+
 ## Fin du bonus (ou arrivée sans bonus) : score final, sauvegarde, affichage.
 func _complete_race() -> void:
 	bonus_active = false
@@ -769,7 +781,49 @@ func _show_start_help() -> void:
 	var endless_score: bool = level_path.ends_with("LevelEndless.tscn") and not Settings.is_chill()
 	if endless_score and endless_ghost_meters() > 0:
 		text += "\nTon FANTÔME glisse avec toi : il est allé jusqu'à %d m, même terrain !" % endless_ghost_meters()
-	ReadingPause.open(get_tree(), "C'EST PARTI !" if has_finish or endless_score or trick_attack else "GLISSE TRANQUILLE", text)
+	# [MENUS 2.1] (maquettes 25 et 31) la même aide, en carte « dessinée » :
+	# touches dessinées à gauche, règles du score à droite, le reste en notes.
+	# Le texte ci-dessus (`text`) n'est plus affiché mais reste construit : il
+	# sert de mémo des règles (et ReadingPause.open() existe toujours).
+	var title := "C'EST PARTI !" if has_finish or endless_score or trick_attack else "GLISSE TRANQUILLE"
+	var lname := Menu21.level_name(level_path)
+	var card := {"title": title, "sub": (lname + "  ·  " if lname != "" else "") + ("mode Chill" if Settings.is_chill() else "mode Score")}
+	if Settings.kid_mode:
+		# [MODE ENFANT 1.23] 4 étapes courtes : un enfant ne lit pas un long texte
+		var steps := [["Pinpouin avance tout seul", "Appuie sur {move_right} pour aller plus vite"],
+			["Saute avec {jump}", "Le grappin s'accroche tout seul"],
+			["Pas de chute", "Un pont magique apparaît s'il le faut"]]
+		if Settings.kid_autopilot:
+			steps.append(["Tu ne touches plus ?", "Le pilote automatique joue pour toi"])
+		else:
+			steps.append(["PUMP {pump}", "Dans les descentes, pour aller plus vite"])
+		card["title"] = "MODE ENFANT"
+		card["steps"] = steps
+	else:
+		card["rows"] = [["Avancer", "{move_right}"], ["Reculer", "{move_left}"], ["Sauter", "{jump}"],
+			["PUMP (descentes)", "{pump}"], ["Grappin", "{hook}"], ["Tirer", "{pull}"],
+			["Figure", "{trix}"], ["Tourner", "{rotate_trigo} ou {rotate_horaire}"]]
+		var notes := []
+		if trick_attack:
+			var secs2: int = int(TrickAttack.TIME_LIMITS[level_path.get_file().get_basename()])
+			card["right_title"] = "Défi figures"
+			card["right"] = ["%d minutes pour faire" % (secs2 / 60), "le plus de points !", "Figures, vrilles, nose, combos", "Une chute : le saut est perdu"]
+		elif has_finish and not Settings.is_chill():
+			card["right_title"] = "Score"
+			card["right"] = ["1 s gagnée = 100 pts", "Figure = 100 pts", "Elle compte si tu atterris bien !"]
+			if _has_bonus_half_pipe():
+				card["right"].append("Arrivée : %d s de bonus" % int(BONUS_TIME))
+		elif level_path.contains("LevelEndless"):
+			card["right_title"] = "Sans fin"
+			card["right"] = ["Va le plus loin possible !", "Petits trous : saute", "Grands trous : grappin,", "puis lâche pour être projeté"]
+			if not Settings.is_chill() and not level_path.ends_with("LevelEndlessChill.tscn"):
+				card["right"].append("3 vies · médailles 1 / 3 / 5 km")
+		if Settings.is_chill() and has_finish and _has_half_pipe():
+			notes.append("Après l'arrivée, reste dans le half-pipe faire des figures autant que tu veux !")
+		if endless_score and endless_ghost_meters() > 0:
+			notes.append("Ton fantôme glisse avec toi : il est allé jusqu'à %d m, même terrain !" % endless_ghost_meters())
+		card["notes"] = notes
+	ReadingPause.open_card(get_tree(), card)
 
 
 # --- 4. [MULTI] Course en réseau ----------------------------------------------

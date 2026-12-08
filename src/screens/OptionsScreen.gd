@@ -138,6 +138,7 @@ func _ready() -> void:
 		OS.shell_open(ProjectSettings.globalize_path(RaceManager.GHOST_DIR)))
 	back_button.pressed.connect(_go_back)
 	_build_tabs()   # [OPTIONS 1.72] rangement en onglets (voir l'en-tête)
+	_style21()      # [MENUS 2.1] nouveau style (voir la section en bas)
 	if Settings.controls != Settings.TOUCH:
 		_tab_buttons[_last_tab].grab_focus()
 
@@ -193,13 +194,32 @@ func _on_paste() -> void:
 	_fill_ghost_list()
 
 
-func _unhandled_input(_event: InputEvent) -> void:
-	if Input.is_action_just_pressed("ui_cancel"):
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		# [MENUS 2.1] ouvertes depuis la pause, les Options « mangent » Échap :
+		# sinon le menu pause (en dessous) se fermerait en même temps
+		get_viewport().set_input_as_handled()
 		_go_back()
 
 
+## [MENUS 2.1] Vrai quand les Options sont ouvertes PAR-DESSUS le menu pause
+## (bouton « Options » de la pause) : « Retour » ferme alors juste la fenêtre
+## et on retrouve la pause, sans quitter la course.
+var overlay_mode := false
+signal closed
+
+
 func _go_back() -> void:
-	get_tree().change_scene_to_file("res://src/screens/LevelSelectionScreen.tscn")
+	if overlay_mode:
+		closed.emit()
+		queue_free()
+		return
+	# [MENUS 2.1] retour à l'écran qui a ouvert les Options (écran titre, menu
+	# Solo, salon multi…), retenu par Menu21.options_return
+	var target: String = Menu21.options_return
+	if target == "" or not ResourceLoader.exists(target) or target.ends_with("OptionsScreen.tscn"):
+		target = "res://src/screens/MainScreen.tscn"
+	get_tree().change_scene_to_file(target)
 
 
 # [RESPONSIVE 1.14] Réglage « Taille de l'interface » (80 % à 150 %).
@@ -490,3 +510,111 @@ func _hint(text: String) -> Label:
 	l.add_theme_font_size_override("font_size", 15)
 	l.add_theme_color_override("font_color", Color(1, 1, 1, 0.75))
 	return l
+
+
+# =============================================================================
+#  [MENUS 2.1] Nouveau style des Options (maquettes 9 à 13 validées)
+# -----------------------------------------------------------------------------
+#  Les onglets et tous les réglages sont gardés tels quels (mêmes nœuds, mêmes
+#  signaux, mêmes réglages enregistrés). On change seulement leur allure :
+#   - thème commun des menus 2.1 (Menu21.theme) et fond flou d'un niveau ;
+#   - onglets à gauche : gros boutons, l'onglet ouvert en jaune ;
+#   - chaque interrupteur devient une LIGNE : nom en gras + une phrase
+#     d'explication (la 1re ligne de son ancienne bulle d'aide) + grand
+#     interrupteur ; toute la ligne se touche ;
+#   - les listes déroulantes (fonds, touche FIGURE) deviennent des boutons
+#     visibles d'un coup (Menu21.segmentize) ;
+#   - les curseurs de volume affichent leur valeur en % ;
+#   - « Flèches des joueurs » ne sert qu'en multijoueur : ce réglage est
+#     maintenant dans l'écran Multijoueur (salon). Ici il est masqué.
+#  L'onglet Développeur reste visible partout, téléphone compris (décision
+#  de l'équipe : il sert aux tests sur mobile).
+# =============================================================================
+## Explications courtes sous chaque interrupteur (les bulles d'aide d'origine
+## restent : elles s'affichent toujours au survol de la souris).
+const SHORT_HINTS := {
+	"KidMode": "Avance tout seul, coup de pouce dans les creux, jamais de chute",
+	"KidAutopilot": "En mode enfant : prend le relais après 3 s sans toucher",
+	"HelpOnStart": "Rappel des commandes avant de partir",
+	"MasterWink": "Après une figure réussie",
+	"TutorialPause": "Le jeu s'arrête et montre le bon bouton",
+	"GhostEnabled": "Mode Score : ton meilleur temps glisse avec toi",
+	"Fullscreen": "Le jeu occupe tout l'écran",
+	"FreeZoom": "Molette, stick droit ou pincer à deux doigts",
+	"PhysicsPanel": "Pour régler la glisse en direct",
+	"ShowSpeed": "Compteur en haut à droite",
+	"ShowFps": "En haut à gauche ; moins de 30 = ça saccade",
+	"ShowCoefs": "Résistance de l'air (k) et frottement de la glace (μ)",
+	"GroundStyle": "Coupé : rendu d'origine",
+	"BgFollowJumps": "En haut d'un grand saut, on voit le ciel",
+	"KeepMyBg": "Même dans les niveaux du créateur",
+	"PinpouinVoices": "Hop, aïe, youhou…",
+}
+
+
+func _style21() -> void:
+	theme = Menu21.theme()
+	$Background.visible = false
+	Menu21.background(self)
+	var header: Label = $Margin/VBox/Header
+	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	header.add_theme_font_override("font", Menu21.FONT_BOLD)
+	header.add_theme_font_size_override("font_size", 42)
+	header.add_theme_color_override("font_outline_color", Color(0.04, 0.055, 0.11))
+	header.add_theme_constant_override("outline_size", 6)
+	var tabs_row: HBoxContainer = $Margin/VBox.get_node("Tabs")
+	var tab_panel: PanelContainer = tabs_row.get_child(0)
+	var page_panel: PanelContainer = tabs_row.get_child(1)
+	tab_panel.add_theme_stylebox_override("panel", Menu21._flat(Color(Menu21.PANEL_DARK, 0.85), 24, 0, Color.TRANSPARENT, 12, 12))
+	page_panel.add_theme_stylebox_override("panel", Menu21._flat(Color(Menu21.PANEL, 0.94), 24, 2, Color(1, 1, 1, 0.3), 26, 18))
+	tab_panel.custom_minimum_size.x = 240
+	# onglets : texte « Jeu », « Affichage »… ; l'onglet ouvert en jaune
+	for key in _tab_buttons:
+		var b: Button = _tab_buttons[key]
+		b.text = "  " + str(b.text).capitalize()
+		b.custom_minimum_size = Vector2(0, 58)
+		b.add_theme_font_size_override("font_size", 20)
+		b.add_theme_stylebox_override("pressed", Menu21._flat(Menu21.YEL, 26, 0, Color.TRANSPARENT, 22, 10))
+		b.add_theme_stylebox_override("hover_pressed", Menu21._flat(Menu21.YEL.lightened(0.08), 26, 0, Color.TRANSPARENT, 22, 10))
+		b.add_theme_stylebox_override("normal", Menu21._flat(Color(0, 0, 0, 0), 26, 0, Color.TRANSPARENT, 22, 10))
+		b.add_theme_stylebox_override("hover", Menu21._flat(Color(1, 1, 1, 0.1), 26, 0, Color.TRANSPARENT, 22, 10))
+		b.add_theme_color_override("font_pressed_color", Menu21.INK)
+		b.add_theme_color_override("font_hover_pressed_color", Menu21.INK)
+	# « Flèches des joueurs (multi) » : déplacé dans le salon multijoueur
+	for n in ["ArrowsTitle", "ArrowsChoice"]:
+		var node: Node = _pages["affichage"].get_node_or_null(n)
+		if node != null:
+			node.visible = false
+	# réglages de chaque page
+	for key in _pages:
+		var page: VBoxContainer = _pages[key]
+		page.add_theme_constant_override("separation", 10)
+		var first_label := true
+		for c in page.get_children():
+			if c is CheckButton:
+				Menu21.restyle_switch(c, SHORT_HINTS.get(str(c.name), ""))
+			elif c is OptionButton and c.visible:
+				Menu21.segmentize(c)
+			elif c is Label and first_label:
+				# titre de la page (copie de « AIDE ET SON ») : l'onglet jaune
+				# dit déjà où l'on est, on le masque (gardé dans la page)
+				first_label = false
+				c.visible = false
+			elif c is Label and str(c.name).ends_with("Title"):
+				c.add_theme_font_override("font", Menu21.FONT_BOLD)
+				c.add_theme_font_size_override("font_size", 19)
+				c.add_theme_color_override("font_color", Color.WHITE)
+	# l'aide détaillée du zoom libre : remplacée par l'explication courte
+	for c in _pages["affichage"].get_children():
+		if c is Label and str(c.text).begins_with("Souris :"):
+			c.visible = false
+	# volumes : la valeur en % à droite du titre
+	for sl in [music_slider, _pages["son"].get_node_or_null("SfxSlider")]:
+		if sl != null:
+			Menu21.slider_value_label(sl, func(v): return "%d %%" % int(round(v * 100.0)))
+	# bas de l'écran : Retour au style des autres menus
+	back_button.custom_minimum_size = Vector2(150, 54)
+	back_button.add_theme_font_size_override("font_size", 21)
+	status_label.add_theme_color_override("font_color", Color(0.75, 1.0, 0.75))
+	if overlay_mode:
+		$Margin/VBox/Bottom/VersionLabel.visible = false

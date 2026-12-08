@@ -105,15 +105,19 @@ func _ready() -> void:
 		multi_button.visible = false
 	ghost_folder_button.pressed.connect(func():
 		OS.shell_open(ProjectSettings.globalize_path(RaceManager.GHOST_DIR)))
-	_add_quit_button()   # [QUITTER 1.73]
-	# Focus initial seulement si on joue au clavier / à la manette (en tactile,
-	# le cadre jaune de focus serait inutile).
-	if Settings.controls != Settings.TOUCH:
-		first_button.grab_focus()
+	# [MENUS 2.1] « Quitter le jeu » est maintenant sur l'écran titre, avec une
+	# vraie fenêtre de confirmation (Menu21.confirm_quit) : plus ici.
+	# _add_quit_button()   # [QUITTER 1.73] (fonction gardée plus bas, plus appelée)
+	# [MENUS 2.1] Nouveau menu en cartes (voir la section [MENUS 2.1] en bas).
+	# L'ancien panneau (trois colonnes de boutons texte) reste dans la scène,
+	# MASQUÉ : ses nœuds et toutes les variables ci-dessus restent valables.
+	$Margin.visible = false
+	$Background.visible = false
+	_build_menu21()
 	# Si le joueur passe au clavier/manette en cours de route, on lui donne un focus
 	Settings.controls_changed.connect(func(scheme):
 		if scheme != Settings.TOUCH and get_viewport().gui_get_focus_owner() == null:
-			first_button.grab_focus())
+			_focus_first())
 
 
 func _unhandled_input(_event: InputEvent) -> void:
@@ -122,6 +126,11 @@ func _unhandled_input(_event: InputEvent) -> void:
 
 
 func _go_back() -> void:
+	# [MENUS 2.1] depuis une grille (Niveaux, Glisse libre), « Retour » revient
+	# au hub Solo ; depuis le hub, à l'écran titre
+	if _page != "hub":
+		_show_page("hub")
+		return
 	var error = get_tree().change_scene_to_file("res://src/screens/MainScreen.tscn")
 	if error != 0:
 		print("ERROR: ", error)
@@ -333,3 +342,202 @@ func _on_quit_pressed(b: Button) -> void:
 				b.remove_theme_color_override("font_focus_color"))
 		return
 	get_tree().quit()
+
+
+# =============================================================================
+#  [MENUS 2.1] Nouveau menu Solo en CARTES (maquettes 2 à 6 validées)
+# -----------------------------------------------------------------------------
+#  Retour de l'équipe (revue UX + tableau blanc) : 16 petits boutons texte sur
+#  un écran, c'était trop dense, surtout sur téléphone. Le même écran a
+#  maintenant trois « pages » (on reste dans la même scène : pas de
+#  chargement, et FinishGate / le menu pause ramènent toujours ici) :
+#    "hub"     SOLO · Que veux-tu faire ?  4 grandes cartes illustrées :
+#              Tutoriel (badge « Commence ici ! » tant qu'il n'est pas fini),
+#              Niveaux, Glisse libre & Sans fin (« Défis figures » en Score),
+#              Niveaux custom ;
+#    "niveaux" grille 4 × 2 des courses : image, nom en bas, difficulté en
+#              haut à gauche, médaille + record en haut à droite (Score) ;
+#    "libre"   704 / 917 / Half-pipe + une grande carte « Sans fin ».
+#  La bascule CHILL / SCORE est en haut à droite de chaque page (même
+#  réglage qu'avant : Settings.game_mode). Retour / Échap : grille -> hub ->
+#  écran titre. La page ouverte est gardée (variable statique) : après une
+#  course, on revient sur la grille, la carte du niveau joué sélectionnée.
+# =============================================================================
+var _page := "hub"                 # page ouverte (copie de Menu21.solo_page, gardée entre deux courses)
+var _ui21: Dictionary = {}         # squelette de l'écran (Menu21.screen)
+var _cards21: Array = []           # cartes de la page affichée
+
+
+func _build_menu21() -> void:
+	Menu21.background(self)
+	_ui21 = Menu21.screen(self, "Solo")
+	(_ui21.header_right as Control).add_child(Menu21.mode_toggle(func(_m):
+		_refresh_mode()          # anciens boutons (masqués), gardés à jour
+		_show_page(_page)))      # records / médailles / textes des cartes
+	Menu21.nav_bar(_ui21.footer_left, _go_back)
+	# page d'arrivée : celle d'avant (après une course), sinon le hub
+	_page = Menu21.solo_page
+	if _page not in ["hub", "niveaux", "libre"]:
+		_page = "hub"
+	_show_page(_page)
+
+
+## Affiche une page ("hub", "niveaux" ou "libre").
+func _show_page(page: String) -> void:
+	_page = page
+	Menu21.solo_page = page   # retrouvée en revenant d'une course
+	var body: VBoxContainer = _ui21.body
+	for c in body.get_children():
+		c.queue_free()
+	for c in (_ui21.footer_right as Control).get_children():
+		c.queue_free()
+	_cards21.clear()
+	var score_mode: bool = Settings.game_mode == Settings.MODE_SCORE
+	match page:
+		"hub":
+			Menu21.set_header(_ui21, "Solo", "Que veux-tu faire ?")
+			_build_hub(body, score_mode)
+		"niveaux":
+			Menu21.set_header(_ui21, "Niveaux", "Courses avec une arrivée")
+			_build_races(body, score_mode)
+		"libre":
+			if score_mode:
+				Menu21.set_header(_ui21, "Défis figures", "Le plus de points dans le temps imparti")
+			else:
+				Menu21.set_header(_ui21, "Glisse libre", "Pas d'arrivée : glisse et figures sans fin")
+			_build_free(body, score_mode)
+	_focus_first.call_deferred()
+
+
+## Focus clavier / manette : la carte du dernier niveau joué, sinon la 1re.
+func _focus_first() -> void:
+	if Settings.controls == Settings.TOUCH or _cards21.is_empty():
+		return
+	for c in _cards21:
+		if is_instance_valid(c) and c.has_meta("level") and c.get_meta("level") == Settings.last_level:
+			c.grab_focus()
+			return
+	if is_instance_valid(_cards21[0]):
+		_cards21[0].grab_focus()
+
+
+## Grille de cartes (n colonnes) qui prend toute la place du contenu.
+func _grid(body: Control, columns: int) -> GridContainer:
+	var g := GridContainer.new()
+	g.columns = columns
+	g.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	g.add_theme_constant_override("h_separation", 26)
+	g.add_theme_constant_override("v_separation", 24)
+	body.add_child(g)
+	return g
+
+
+## Lance un niveau (et le note comme « dernier niveau » pour « Reprendre »).
+func _launch(path: String) -> void:
+	var err := get_tree().change_scene_to_file(path)
+	if err != 0:
+		print("ERROR: ", err)
+
+
+# --- page « hub » ---------------------------------------------------------------
+func _build_hub(body: Control, score_mode: bool) -> void:
+	var g := _grid(body, 2)
+	# Tutoriel : badge « Commence ici ! » tant qu'il n'a jamais été fini
+	var cfg := ConfigFile.new()
+	cfg.load(RaceManager.CONFIG_PATH)
+	var tuto_done: bool = bool(cfg.get_value(TutorialCoach.DONE_SECTION, "done", false))
+	var tuto := Menu21.card("LevelBateau", "Tutoriel", "12 ateliers avec le maître, puis une course", 34)
+	if not tuto_done:
+		tuto.tag_text = "Commence ici !"
+	elif score_mode:
+		_set_race_badge(tuto, Menu21.TUTORIAL)
+	tuto.set_meta("level", Menu21.TUTORIAL)
+	tuto.pressed.connect(_launch.bind(Menu21.TUTORIAL))
+	var races := Menu21.card("LevelGruyere", "Niveaux",
+		"%d courses : chrono, médailles, fantôme" % Menu21.RACES.size() if score_mode else "%d courses avec une arrivée" % Menu21.RACES.size(), 34)
+	races.pressed.connect(_show_page.bind("niveaux"))
+	var free := Menu21.card("LevelChill704", "Défis figures & Sans fin" if score_mode else "Glisse libre & Sans fin",
+		"704, 917, Half-pipe  ·  ∞ Sans fin", 34)
+	free.pressed.connect(_show_page.bind("libre"))
+	var custom := Menu21.card("LevelGruyereSurprise", "Niveaux custom", "Mes niveaux  ·  Communauté", 34)
+	custom.pressed.connect(func():
+		Menu21.custom_return = "res://src/screens/LevelSelectionScreen.tscn"
+		get_tree().change_scene_to_file("res://src/screens/MyLevelsScreen.tscn"))
+	for c in [tuto, races, free, custom]:
+		c.custom_minimum_size = Vector2(300, 170)
+		g.add_child(c)
+		_cards21.append(c)
+	# en Score : combien de courses en or (petit objectif en bas à droite)
+	if score_mode:
+		var gold := 0
+		for r in Menu21.RACES:
+			if RaceManager.get_best_medal(r[0]) >= 3:
+				gold += 1
+		var l := Menu21.hint_label("Score : %d / %d niveaux en or" % [gold, Menu21.RACES.size()], 19, false)
+		(_ui21.footer_right as Control).add_child(l)
+
+
+# --- page « niveaux » -----------------------------------------------------------
+func _build_races(body: Control, score_mode: bool) -> void:
+	var g := _grid(body, 4)
+	for r in Menu21.RACES:
+		var c := Menu21.card(r[0], r[1], "", 24)
+		c.difficulty = r[2]
+		c.custom_minimum_size = Vector2(200, 120)
+		if score_mode:
+			_set_race_badge(c, r[0])
+		c.set_meta("level", r[0])
+		c.pressed.connect(_launch.bind(r[0]))
+		g.add_child(c)
+		_cards21.append(c)
+	# légende de la difficulté, en bas à droite
+	var legend := HBoxContainer.new()
+	legend.add_theme_constant_override("separation", 16)
+	for d in [[1, "facile"], [2, "moyen"], [3, "difficile"]]:
+		legend.add_child(Menu21.difficulty_dots(d[0]))
+		legend.add_child(Menu21.hint_label(d[1], 16, false))
+	(_ui21.footer_right as Control).add_child(legend)
+
+
+## Pastille du haut à droite d'une course en Score : médaille + record
+## (temps), ou un simple rond gris quand il n'y a pas encore de record (un
+## long texte cachait les points de difficulté sur les petites cartes).
+func _set_race_badge(c: LevelCard, path: String) -> void:
+	var best: float = RaceManager.get_best_time(path)
+	c.medal = RaceManager.get_best_medal(path)
+	c.badge_text = RaceManager.format_time(best) if best >= 0.0 else ""
+
+
+# --- page « libre » -------------------------------------------------------------
+func _build_free(body: Control, score_mode: bool) -> void:
+	var g := _grid(body, 3)
+	g.size_flags_stretch_ratio = 1.6
+	for r in Menu21.FREE_RIDES:
+		var sub: String = r[2]
+		var c := Menu21.card(r[0], r[1], "", 28)
+		if score_mode and TrickAttack.has_challenge(r[0]):
+			var mins: int = int(TrickAttack.TIME_LIMITS[r[0].get_file().get_basename()]) / 60
+			sub = "%s  ·  %d min" % [r[2], mins]
+			var bs: int = RaceManager.get_best_score(r[0])
+			c.medal = RaceManager.get_best_medal(r[0])
+			c.badge_text = ("%d pts" % bs) if bs >= 0 else ""
+		c.sub_text = sub
+		c.custom_minimum_size = Vector2(220, 130)
+		c.set_meta("level", r[0])
+		c.pressed.connect(_launch.bind(r[0]))
+		g.add_child(c)
+		_cards21.append(c)
+	# la grande carte « Sans fin » (il est infini : il mérite la place)
+	var endless := Menu21.card("LevelEndless_large", "∞  Sans fin  ∞",
+		"Va le plus loin possible : 3 vies, médailles à 1 / 3 / 5 km" if score_mode else "Un terrain qui ne finit jamais, sans vies", 32)
+	endless.custom_minimum_size = Vector2(300, 110)
+	endless.size_flags_stretch_ratio = 1.0
+	if score_mode:
+		var es = preload("res://src/levels/endless/EndlessScore.gd")
+		var bm: int = es.get_best_meters()
+		endless.medal = RaceManager.get_best_medal(Menu21.ENDLESS)
+		endless.badge_text = ("record " + es.format_meters(bm)) if bm > 0 else "pas encore de record"
+	endless.set_meta("level", Menu21.ENDLESS)
+	endless.pressed.connect(_launch.bind(Menu21.ENDLESS))
+	body.add_child(endless)
+	_cards21.append(endless)

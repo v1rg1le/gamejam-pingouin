@@ -46,6 +46,7 @@ func _ready() -> void:
 	if get_parent() is CanvasLayer:
 		UiScaler.apply.call_deferred(get_parent())
 	_add_tuto_skip_button()   # [TUTO 1.58]
+	_style21()                # [MENUS 2.1] nouveau menu pause (voir en bas)
 	if not NetSession.in_race:
 		return
 	var box := pause_overlay.get_node("VBoxContainer")
@@ -116,6 +117,9 @@ func set_paused(value: bool) -> void:
 	paused = value
 	if value:
 		_refresh_tuto_skip_button()   # [TUTO 1.58]
+		_refresh21()                  # [MENUS 2.1] sous-titre + carte recentrée
+	elif _options21 != null and is_instance_valid(_options21):
+		_options21.queue_free()       # [MENUS 2.1] Options ouvertes : fermées avec la pause
 	_reset_confirm_buttons()   # [TEST ENFANT 1.22] on repart toujours de zéro
 	scene_tree.paused = value and not NetSession.in_race   # [MULTI] pas de vraie pause en réseau
 	pause_overlay.visible = value
@@ -197,3 +201,131 @@ func _process(delta: float) -> void:
 	_confirm_time -= delta
 	if _confirm_time <= 0.0:
 		_reset_confirm_buttons()
+
+
+# =============================================================================
+#  [MENUS 2.1] Nouveau menu pause (maquette 26 validée)
+# -----------------------------------------------------------------------------
+#  Avant : 4 boutons fins, et « Quitter le jeu » fermait tout (on perdait la
+#  partie par erreur). Maintenant :
+#    PAUSE
+#    <niveau> · <mode> · <temps>
+#    [ Reprendre ]          (jaune, le plus gros, focus d'office)
+#    [ Recommencer ]
+#    [ Choisir un niveau ]  (revient sur la grille, carte du niveau sélectionnée)
+#    [ Options ]            (s'ouvrent PAR-DESSUS la pause : son, zoom…)
+#    [ Menu principal ]     (écran titre)
+#  « Quitter le jeu » n'est plus dans la pause (le jeu se quitte depuis
+#  l'écran titre, avec une vraie confirmation) : le nœud est gardé, masqué.
+#  Les boutons qui font perdre la partie gardent la double confirmation du
+#  [TEST ENFANT 1.22] (« Sûr ? Touche encore »). Les boutons et leurs scripts
+#  sont ceux d'avant : on change seulement leur style, et on en ajoute deux.
+#  Un panneau arrondi (« Carte21 ») est dessiné derrière la colonne de
+#  boutons ; il suit sa taille.
+# =============================================================================
+var _card21: Panel = null
+var _sub21: Label = null
+var _options21: Control = null
+
+
+func _style21() -> void:
+	theme = Menu21.theme()
+	pause_overlay.color = Color(0.03, 0.05, 0.1, 0.62)
+	var box: VBoxContainer = pause_overlay.get_node("VBoxContainer")
+	box.add_theme_constant_override("separation", 12)
+	box.custom_minimum_size = Vector2(380, 0)
+	# panneau arrondi derrière la colonne
+	_card21 = Panel.new()
+	_card21.name = "Carte21"
+	_card21.mouse_filter = Control.MOUSE_FILTER_STOP
+	_card21.add_theme_stylebox_override("panel", Menu21._flat(Color(Menu21.PANEL, 0.97), 28, 3, Color(1, 1, 1, 0.75), 0, 0))
+	pause_overlay.add_child(_card21)
+	pause_overlay.move_child(_card21, 0)
+	box.resized.connect(_place21)
+	pause_overlay.resized.connect(_place21)
+	# titre + sous-titre (niveau · mode · temps)
+	var title: Label = box.get_node("PauseTitle")
+	title.add_theme_font_override("font", Menu21.FONT_BOLD)
+	title.add_theme_font_size_override("font_size", 44)
+	title.custom_minimum_size.y = 56
+	_sub21 = Menu21.hint_label("", 17, false)
+	_sub21.name = "SousTitre21"
+	_sub21.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_sub21)
+	box.move_child(_sub21, title.get_index() + 1)
+	# boutons d'origine : plus gros, « Reprendre » en jaune
+	for n in ["ResumeButton", "RestartButton", "ChangeSceneButton", "QuitButton"]:
+		var b: Button = box.get_node_or_null(n)
+		if b == null:
+			continue
+		b.custom_minimum_size = Vector2(380, 58)
+		b.add_theme_font_size_override("font_size", 22)
+		b.size_flags_vertical = Control.SIZE_FILL
+	(box.get_node("ResumeButton") as Button).theme_type_variation = "PrimaryButton"
+	(box.get_node("ResumeButton") as Button).custom_minimum_size.y = 66
+	(box.get_node("ResumeButton") as Button).add_theme_font_size_override("font_size", 26)
+	(box.get_node("RestartButton") as Button).theme_type_variation = "LightButton"
+	(box.get_node("QuitButton") as Button).visible = false   # plus de « Quitter le jeu » dans la pause
+	if _tuto_skip_button != null:
+		_tuto_skip_button.custom_minimum_size = Vector2(380, 54)
+	# « Options » : par-dessus la pause, sans quitter la course
+	var opts := Menu21.button("Options", "", 380, 58, 22)
+	opts.name = "OptionsButton21"
+	opts.pressed.connect(_open_options21)
+	box.add_child(opts)
+	box.move_child(opts, box.get_node("ChangeSceneButton").get_index() + 1)
+	# « Menu principal » : écran titre (double confirmation, comme les autres)
+	var home := Menu21.button("Menu principal", "", 380, 58, 22)
+	home.name = "HomeButton21"
+	home.set_meta("original_text", home.text)
+	home.button_up.connect(_on_guarded_button_up.bind(home, func():
+		get_tree().paused = false
+		get_tree().change_scene_to_file("res://src/screens/MainScreen.tscn")))
+	_confirm_buttons.append(home)
+	box.add_child(home)
+	box.move_child(home, opts.get_index() + 1)
+	if NetSession.in_race:
+		home.visible = false   # en réseau : on part par « Quitter la course » (retour au salon)
+
+
+## Sous-titre « niveau · mode · temps » et carte recentrée, à chaque ouverture.
+func _refresh21() -> void:
+	if _sub21 == null:
+		return
+	var parts := PackedStringArray()
+	var lp: String = RaceManager.level_path
+	var lname := Menu21.level_name(lp)
+	if lname == "" and lp != "":
+		lname = DrawnLevel.current_name   # niveau dessiné (créateur)
+	if lname != "":
+		parts.append(lname)
+	parts.append("Chill" if Settings.is_chill() else "Score")
+	if RaceManager.racing and not Settings.is_chill():
+		parts.append(RaceManager.format_time(RaceManager.race_time))
+	_sub21.text = "  ·  ".join(parts)
+	_place21.call_deferred()
+
+
+## Le panneau suit la colonne de boutons (marge de 34 / 26 px), le tout centré.
+func _place21() -> void:
+	if _card21 == null:
+		return
+	var box: VBoxContainer = pause_overlay.get_node("VBoxContainer")
+	box.reset_size()
+	var view: Vector2 = pause_overlay.size
+	box.position = ((view - box.size) * 0.5).floor()
+	_card21.position = box.position - Vector2(34, 26)
+	_card21.size = box.size + Vector2(68, 52)
+
+
+func _open_options21() -> void:
+	if _options21 != null and is_instance_valid(_options21):
+		return
+	_options21 = load("res://src/screens/OptionsScreen.tscn").instantiate()
+	_options21.overlay_mode = true
+	_options21.process_mode = Node.PROCESS_MODE_ALWAYS
+	pause_overlay.add_child(_options21)
+	_options21.closed.connect(func():
+		var resume = pause_overlay.get_node_or_null("VBoxContainer/OptionsButton21")
+		if resume != null and Settings.controls != Settings.TOUCH:
+			resume.grab_focus())

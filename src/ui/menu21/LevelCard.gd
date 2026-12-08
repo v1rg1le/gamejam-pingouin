@@ -1,0 +1,307 @@
+class_name LevelCard
+extends Button
+# =============================================================================
+#  LevelCard.gd — [MENUS 2.1] une « carte » de niveau : image + nom en bas
+# -----------------------------------------------------------------------------
+#  Demande de l'équipe (revue du menu, maquettes 2.1) : « que dans la
+#  sélection de niveau ce soit des images de niveaux avec le nom en bas de
+#  l'image bien placé ». Une carte, c'est :
+#    - l'image du niveau qui remplit toute la carte (coins arrondis, dégradé
+#      sombre en bas : shader carte.gdshader) ;
+#    - le NOM en gros, en bas à gauche, en blanc cerclé de bleu nuit ;
+#    - une petite ligne sous le nom (`sub`, facultative) ;
+#    - en haut à gauche : la difficulté (1 à 3 points orange) OU une
+#      étiquette jaune (`tag`, ex. « Commence ici ! ») ;
+#    - en haut à droite : une médaille + un texte (record, score…) ;
+#    - un cadre blanc fin, qui devient JAUNE et épais quand la carte a le
+#      focus (clavier / manette) : on voit toujours où l'on est.
+#  C'est un vrai Button : clic, toucher, Entrée / A de la manette, signal
+#  `pressed`, navigation au clavier… tout marche comme les anciens boutons.
+#  Tout est construit par le code : aucun nouveau nœud à placer à la main.
+# =============================================================================
+
+const SHADER := preload("res://src/ui/menu21/carte.gdshader")
+
+## Image du niveau (une vignette de sprites/ui/vignettes/, une miniature de
+## niveau dessiné…). null = fond bleu nuit uni.
+var thumb: Texture2D = null: set = set_thumb
+## Nom du niveau, écrit en bas de la carte
+var title_text: String = "": set = set_title_text
+## Petite ligne sous le nom ("" = rien)
+var sub_text: String = "": set = set_sub_text
+## Difficulté : 0 = pas affichée, 1 à 3 points orange
+var difficulty: int = 0: set = set_difficulty
+## Étiquette jaune en haut à gauche ("" = rien). Remplace la difficulté.
+var tag_text: String = "": set = set_tag_text
+## Médaille en haut à droite : -1 = pas de pastille, 0 = rond gris (pas
+## encore de médaille), 1 bronze, 2 argent, 3 or
+var medal: int = -1: set = set_medal
+## Texte à côté de la médaille (record, score…)
+var badge_text: String = "": set = set_badge_text
+## Carte grisée (choix indisponible)
+var dimmed: bool = false: set = set_dimmed
+## Taille du nom (pixels) : grandes cartes du hub = 34, grille = 24…
+var title_size: int = 26: set = set_title_size
+## Rayon des coins arrondis
+var corner_radius: float = 18.0
+
+var _image: TextureRect
+var _title: Label
+var _sub: Label
+var _top_left: HBoxContainer
+var _top_right: HBoxContainer
+var _frame: Control        # cadre dessiné par-dessus tout (blanc / jaune)
+var _built := false
+
+
+func _init() -> void:
+	# un Button sans fond ni texte : c'est la carte qui dessine tout
+	text = ""
+	flat = false
+	focus_mode = Control.FOCUS_ALL
+	clip_contents = false
+	custom_minimum_size = Vector2(180, 110)
+	for st in ["normal", "hover", "pressed", "disabled", "focus", "hover_pressed"]:
+		add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_build()
+
+
+func _build() -> void:
+	if _built:
+		return
+	_built = true
+	# 1. l'image (shader : cover + coins arrondis + dégradé)
+	_image = TextureRect.new()
+	_image.name = "Miniature"   # (nom cherché par les tests de « Mes niveaux »)
+	_image.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_image.stretch_mode = TextureRect.STRETCH_SCALE
+	_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mat := ShaderMaterial.new()
+	mat.shader = SHADER
+	_image.material = mat
+	add_child(_image)
+	# fond uni quand il n'y a pas d'image (le shader travaille sur une petite
+	# texture bleu nuit créée ici)
+	_image.texture = _plain_texture()
+	# 2. nom + petite ligne, en bas à gauche
+	var bottom := VBoxContainer.new()
+	bottom.name = "Bas"
+	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bottom.offset_left = 14
+	bottom.offset_right = -14
+	bottom.offset_bottom = -10
+	bottom.add_theme_constant_override("separation", 0)
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bottom)
+	_title = Label.new()
+	_title.name = "Nom"
+	_title.add_theme_font_override("font", Menu21.FONT_BOLD)
+	_title.add_theme_color_override("font_color", Color.WHITE)
+	_title.add_theme_color_override("font_outline_color", Color(0.04, 0.055, 0.11))
+	_title.add_theme_constant_override("outline_size", 6)
+	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_title.clip_text = true
+	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(_title)
+	_sub = Label.new()
+	_sub.name = "Ligne"
+	_sub.add_theme_color_override("font_color", Menu21.MUTE)
+	_sub.add_theme_color_override("font_outline_color", Color(0.04, 0.055, 0.11))
+	_sub.add_theme_constant_override("outline_size", 4)
+	_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_sub.clip_text = true
+	_sub.visible = false
+	_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(_sub)
+	# 3. pastilles du haut
+	_top_left = HBoxContainer.new()
+	_top_left.name = "HautGauche"
+	_top_left.position = Vector2(10, 10)
+	_top_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_top_left)
+	_top_right = HBoxContainer.new()
+	_top_right.name = "HautDroite"
+	_top_right.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_top_right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_top_right.offset_right = -10
+	_top_right.offset_top = 10
+	_top_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_top_right)
+	# 4. cadre (dessiné en dernier : par-dessus l'image)
+	_frame = Control.new()
+	_frame.name = "Cadre"
+	_frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.draw.connect(_draw_frame)
+	add_child(_frame)
+	resized.connect(_on_resized)
+	focus_entered.connect(_frame.queue_redraw)
+	focus_exited.connect(_frame.queue_redraw)
+	mouse_entered.connect(_frame.queue_redraw)
+	mouse_exited.connect(_frame.queue_redraw)
+	button_down.connect(_frame.queue_redraw)
+	button_up.connect(_frame.queue_redraw)
+	set_title_size(title_size)
+
+
+static var _plain: Texture2D = null
+
+## Petite texture unie (bleu nuit) pour les cartes sans image.
+static func _plain_texture() -> Texture2D:
+	if _plain == null:
+		var img := Image.create(16, 9, false, Image.FORMAT_RGBA8)
+		img.fill(Color(0.17, 0.23, 0.35))
+		_plain = ImageTexture.create_from_image(img)
+	return _plain
+
+
+func _on_resized() -> void:
+	var m: ShaderMaterial = _image.material
+	m.set_shader_parameter("size", size)
+	m.set_shader_parameter("radius", corner_radius)
+	_fit_title()
+	_frame.queue_redraw()
+
+
+## Le nom doit tenir en entier sur la carte : s'il est trop long pour la
+## largeur (petite carte, téléphone), sa taille baisse jusqu'à 65 % ; au-delà
+## seulement, il est coupé avec « … ».
+func _fit_title() -> void:
+	if _title == null or size.x <= 0.0:
+		return
+	var avail := size.x - 28.0
+	var fs := title_size
+	var min_fs := int(title_size * 0.65)
+	while fs > min_fs and Menu21.FONT_BOLD.get_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 12.0 > avail:
+		fs -= 1
+	_title.add_theme_font_size_override("font_size", fs)
+
+
+## Cadre : blanc fin au repos, blanc épais au survol, JAUNE quand la carte a
+## le focus (clavier / manette) ou qu'on appuie dessus.
+func _draw_frame() -> void:
+	var sb := StyleBoxFlat.new()
+	sb.draw_center = false
+	sb.set_corner_radius_all(int(corner_radius))
+	sb.anti_aliasing = true
+	var w := 2
+	var c := Color(1, 1, 1, 0.85)
+	if has_focus() or button_pressed or is_pressed():
+		w = 5
+		c = Menu21.YEL
+	elif is_hovered() and not disabled:
+		w = 4
+		c = Color(1, 1, 1, 1)
+	sb.set_border_width_all(w)
+	sb.border_color = c
+	_frame.draw_style_box(sb, Rect2(Vector2.ZERO, size))
+	# petit halo jaune autour de la carte qui a le focus
+	if has_focus():
+		var glow := StyleBoxFlat.new()
+		glow.draw_center = false
+		glow.set_corner_radius_all(int(corner_radius) + 6)
+		glow.set_border_width_all(3)
+		glow.border_color = Color(Menu21.YEL, 0.35)
+		glow.anti_aliasing = true
+		_frame.draw_style_box(glow, Rect2(Vector2(-5, -5), size + Vector2(10, 10)))
+
+
+# --- accesseurs : chaque changement met la carte à jour tout de suite ---------
+func set_thumb(t: Texture2D) -> void:
+	thumb = t
+	_image.texture = t if t != null else _plain_texture()
+	# petites images (miniatures « silhouette » des niveaux dessinés, 120 px) :
+	# pixels nets plutôt que flous une fois agrandies
+	_image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if t != null and t.get_width() < 300 else CanvasItem.TEXTURE_FILTER_LINEAR
+	var m: ShaderMaterial = _image.material
+	m.set_shader_parameter("tex_size", _image.texture.get_size())
+
+
+func set_title_text(t: String) -> void:
+	title_text = t
+	_title.text = t
+	_fit_title()
+	tooltip_text = ""   # (pas de bulle : le nom est écrit en gros)
+
+
+func set_sub_text(t: String) -> void:
+	sub_text = t
+	_sub.text = t
+	_sub.visible = t != ""
+
+
+func set_title_size(s: int) -> void:
+	title_size = s
+	if _title == null:
+		return
+	_title.add_theme_font_size_override("font_size", s)
+	_sub.add_theme_font_size_override("font_size", maxi(13, int(s * 0.6)))
+	_fit_title()
+
+
+func set_dimmed(on: bool) -> void:
+	dimmed = on
+	(_image.material as ShaderMaterial).set_shader_parameter("dim", 1.0 if on else 0.0)
+	modulate = Color(1, 1, 1, 0.75) if on else Color.WHITE
+
+
+func set_difficulty(d: int) -> void:
+	difficulty = clampi(d, 0, 3)
+	_rebuild_top_left()
+
+
+func set_tag_text(t: String) -> void:
+	tag_text = t
+	_rebuild_top_left()
+
+
+func set_medal(m: int) -> void:
+	medal = m
+	_rebuild_top_right()
+
+
+func set_badge_text(t: String) -> void:
+	badge_text = t
+	_rebuild_top_right()
+
+
+## En haut à gauche : étiquette jaune, sinon les points de difficulté.
+func _rebuild_top_left() -> void:
+	for c in _top_left.get_children():
+		c.queue_free()
+	if tag_text != "":
+		var p := Menu21.pill(Menu21.YEL)
+		var l := Label.new()
+		l.text = tag_text
+		l.add_theme_font_override("font", Menu21.FONT_BOLD)
+		l.add_theme_font_size_override("font_size", 15)
+		l.add_theme_color_override("font_color", Menu21.INK)
+		p.add_child(l)
+		_top_left.add_child(p)
+	elif difficulty > 0:
+		_top_left.add_child(Menu21.difficulty_dots(difficulty))
+
+
+## En haut à droite : pastille médaille + texte.
+func _rebuild_top_right() -> void:
+	for c in _top_right.get_children():
+		c.queue_free()
+	if medal < 0 and badge_text == "":
+		return
+	var p := Menu21.pill(Color(0.063, 0.086, 0.157, 0.92))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(row)
+	if medal >= 0:
+		row.add_child(Menu21.medal_disc(medal, 20))
+	if badge_text != "":
+		var l := Label.new()
+		l.text = badge_text
+		l.add_theme_font_size_override("font_size", 15)
+		l.add_theme_color_override("font_color", Color.WHITE)
+		row.add_child(l)
+	_top_right.add_child(p)

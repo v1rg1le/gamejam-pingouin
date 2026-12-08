@@ -233,50 +233,22 @@ func _finish() -> void:
 
 
 func _show_over_panel(pts: int, medal: int, record: bool) -> void:
-	var panel := PanelContainer.new()
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.06, 0.1, 0.22, 0.9)
-	style.border_color = MEDAL_COLORS[medal] if medal > 0 else Color(1, 0.94, 0.4)
-	style.set_border_width_all(4)
-	style.set_corner_radius_all(14)
-	style.set_content_margin_all(22)
-	panel.add_theme_stylebox_override("panel", style)
-	var box := VBoxContainer.new()
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 10)
-	panel.add_child(box)
-	var title := _make_label(34, Color(1, 0.94, 0.4))
-	title.text = "TEMPS ÉCOULÉ !"
-	var text := _make_label(26, Color.WHITE)
-	text.text = "Figures : %d pts" % pts
-	if record and pts > 0:
-		text.text += "\nNOUVEAU RECORD !"
-	elif best >= 0:
-		text.text += "\nRecord : %d pts" % best
-	if medal > 0:
-		text.text += "\nMédaille %s" % MEDAL_NAMES[medal]
-	elif not medal_points(level_key).is_empty():
-		text.text += "\nBronze à %d pts" % medal_points(level_key)[0]
-	for l in [title, text]:
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		box.add_child(l)
-	var buttons := HBoxContainer.new()
-	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.add_theme_constant_override("separation", 16)
-	box.add_child(buttons)
-	for b in [["Rejouer", func(): get_tree().reload_current_scene()],
-			["Menu", func(): get_tree().change_scene_to_file(DrawnLevel.return_scene if _is_drawn(level_key) else "res://src/screens/LevelSelectionScreen.tscn")]]:
-		var btn := Button.new()
-		btn.theme = load("res://src/theme_main.tres")   # même style que les menus
-		btn.text = b[0]
-		btn.custom_minimum_size = Vector2(170, 52)
-		btn.add_theme_font_size_override("font_size", 22)
-		btn.add_to_group("touch_block")                  # un toucher ici ne lance pas le grappin
-		var action: Callable = b[1]
-		btn.pressed.connect(func():
-			get_tree().paused = false
-			action.call())
-		buttons.add_child(btn)
-	_ui_root.add_child(panel)
-	panel.reset_size()
-	panel.position = (_ui_root.size - panel.size) * 0.5
+	# [MENUS 2.1] même carte de fin que les courses (Menu21.result_card) :
+	# médaille en grand, points en gros, record / prochaine médaille, boutons
+	# Rejouer (jaune) / Niveau suivant / Menu. Mêmes actions qu'avant.
+	var lines := []
+	if not (record and pts > 0) and best >= 0:
+		lines.append(["Record", "%d pts" % best])
+	if medal <= 0 and not medal_points(level_key).is_empty():
+		lines.append(["Bronze à", "%d pts" % medal_points(level_key)[0]])
+	elif medal > 0 and medal < 3 and medal_points(level_key).size() >= medal + 1:
+		lines.append([MEDAL_NAMES[medal + 1].capitalize() + " à", "%d pts" % medal_points(level_key)[medal]])
+	var back: String = DrawnLevel.return_scene if _is_drawn(level_key) else "res://src/screens/LevelSelectionScreen.tscn"
+	var buttons := [["Rejouer", "primary", func(): get_tree().reload_current_scene()]]
+	var next := Menu21.next_level(RaceManager.level_path)
+	if next != "" and not _is_drawn(level_key):
+		buttons.append(["Niveau suivant", "light", func(): get_tree().change_scene_to_file(next)])
+	buttons.append(["Menu", "", func(): get_tree().change_scene_to_file(back)])
+	Menu21.result_card(_ui_root, {
+		"title": "TEMPS ÉCOULÉ !", "highlight": "NOUVEAU RECORD !" if record and pts > 0 else "",
+		"medal": medal, "big": "%d pts" % pts, "lines": lines, "buttons": buttons})

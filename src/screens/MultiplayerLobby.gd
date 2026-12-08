@@ -163,9 +163,10 @@ func _ready() -> void:
 	# a quitté pendant la course) : on l'affiche une fois
 	status_label.text = NetSession.pending_message
 	NetSession.pending_message = ""
+	_build21()   # [MENUS 2.1] nouveau salon (voir la section en bas) — avant _refresh()
 	_refresh()
 	_refresh_hosts()
-	if Settings.controls != Settings.TOUCH:
+	if Settings.controls != Settings.TOUCH and _page21 == "":
 		(start_button if NetSession.is_host() else host_button).grab_focus()
 
 
@@ -179,8 +180,20 @@ func _unhandled_input(_event: InputEvent) -> void:
 
 
 func _go_back() -> void:
+	# [MENUS 2.1] « Retour » remonte d'un cran : Rejoindre -> accueil ;
+	# classement -> salon ; salon -> on quitte la partie (accueil) ; accueil
+	# -> écran titre (avant : la liste des niveaux)
+	match _page21:
+		"rejoindre", "classement":
+			_show21("salon" if NetSession.is_active() else "accueil")
+			return
+		"salon":
+			NetSession.leave()
+			status_label.text = "Tu as quitté la partie."
+			_show21("accueil")
+			return
 	NetSession.leave()
-	get_tree().change_scene_to_file("res://src/screens/LevelSelectionScreen.tscn")
+	get_tree().change_scene_to_file("res://src/screens/MainScreen.tscn")
 
 
 func _on_host_pressed() -> void:
@@ -266,6 +279,7 @@ func _refresh() -> void:
 		mode_option.visible = NetSession.is_host()   # [MODES 1.25]
 	start_button.visible = NetSession.is_host()
 	start_button.disabled = NetSession.players.size() < 1
+	_refresh21()   # [MENUS 2.1]
 
 
 func _refresh_hosts() -> void:
@@ -281,6 +295,7 @@ func _refresh_hosts() -> void:
 		hosts_list.add_child(b)
 		n += 1
 	search_label.text = "Recherche des parties sur le Wi-Fi…" if n == 0 else "Parties trouvées :"
+	_fill_hosts21()   # [MENUS 2.1]
 
 
 # --- [MENUS 1.61] Tableau « Dernière course » -----------------------------------
@@ -379,3 +394,522 @@ func _cell(text: String, color: Color, align: HorizontalAlignment, bold: bool) -
 	l.add_theme_font_override("font", f)
 	_results_grid.add_child(l)
 	return l
+
+
+# =============================================================================
+#  [MENUS 2.1] Nouveau multijoueur (maquettes 14 à 18 validées)
+# -----------------------------------------------------------------------------
+#  Choix de l'équipe : « Créer / Rejoindre, puis le salon ». L'ancien écran
+#  (deux panneaux texte, liste déroulante des courses) reste dans la scène,
+#  MASQUÉ : toute la logique réseau passe toujours par ses nœuds et ses
+#  fonctions (_on_host_pressed, _join, _on_start_pressed, level_option,
+#  mode_option…). Les nouvelles pages ne font qu'appeler ces fonctions.
+#    "accueil"    ton nom (en haut à droite) + 2 grandes cartes :
+#                 Créer une partie / Rejoindre ;
+#    "rejoindre"  à gauche les parties du même Wi-Fi (elles apparaissent
+#                 toutes seules, avec le niveau en cours) ; à droite le code
+#                 d'un ami (Internet) en grosses lettres + Coller / Rejoindre ;
+#    "salon"      à gauche les joueurs (couleur, hôte, toi), l'invitation
+#                 (code Internet) et les flèches des joueurs ; à droite,
+#                 pour l'HÔTE : les mêmes cartes de niveaux que le Solo (en
+#                 petit) + Chill / Score en haut + gros « Lancer la course » ;
+#                 pour un INVITÉ : le niveau choisi par l'hôte en grand ;
+#    "classement" après une course en Score : podium (ta ligne surlignée),
+#                 Retour au salon / Quitter la partie.
+#  Code Internet : il reste le code de 8 signes d'avant (ex. K7QM-2XPA) : il
+#  contient l'adresse de la box de l'hôte, un code plus court demanderait un
+#  serveur. Il est simplement affiché en grosses cases.
+# =============================================================================
+var _ui21: Dictionary = {}
+var _page21 := ""                    # page affichée ("" = pas encore construite)
+var _hosts_box21: VBoxContainer = null
+var _players_box21: VBoxContainer = null
+var _invite_box21: VBoxContainer = null
+var _choice_cards21: Array = []      # cartes des niveaux (hôte), même ordre que _choices
+var _guest_card21: LevelCard = null
+var _code_edit21: LineEdit = null
+var _status21: Label = null
+static var _results_seen21 := []     # classement déjà montré (pour ne pas le remontrer)
+## Couleurs des joueurs dans la liste (même ordre que leur arrivée)
+const PLAYER_COLORS21 := [Color(1, 0.85, 0.29), Color(0.47, 0.78, 1), Color(1, 0.55, 0.47), Color(0.6, 0.9, 0.55),
+	Color(0.85, 0.6, 1), Color(1, 0.7, 0.3), Color(0.5, 0.95, 0.9), Color(0.95, 0.95, 0.95)]
+
+
+func _build21() -> void:
+	$Margin.visible = false
+	$Background.visible = false
+	Menu21.background(self)
+	_ui21 = Menu21.screen(self, "Multijoueur", "Jusqu'à 8 joueurs  ·  même Wi-Fi ou Internet")
+	Menu21.nav_bar(_ui21.footer_left, _go_back)
+	# message d'état (connexion, erreurs…) : en bas, à droite des boutons
+	_status21 = Menu21.hint_label("", 17, true)
+	_status21.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status21.add_theme_color_override("font_color", Color(0.75, 1.0, 0.75))
+	(_ui21.footer_left as Control).add_child(_status21)
+	(_ui21.footer_left as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var page := "salon" if NetSession.is_active() else "accueil"
+	# de retour d'une course en Score : le classement d'abord
+	if NetSession.is_active() and not NetSession.last_results.is_empty() and NetSession.last_results != _results_seen21:
+		page = "classement"
+	_show21(page)
+
+
+func _sync_status21() -> void:
+	if _status21 != null:
+		_status21.text = status_label.text
+
+
+## Le message d'état est écrit à beaucoup d'endroits (status_label.text = …) :
+## on le recopie dans la nouvelle barre du bas dès qu'il change.
+func _process(_delta: float) -> void:
+	if _status21 != null and _status21.text != status_label.text:
+		_status21.text = status_label.text
+
+
+## Affiche une page du multijoueur.
+func _show21(page: String) -> void:
+	_page21 = page
+	var body: VBoxContainer = _ui21.body
+	for c in body.get_children():
+		c.queue_free()
+	for c in (_ui21.header_right as Control).get_children():
+		c.queue_free()
+	for c in (_ui21.footer_right as Control).get_children():
+		c.queue_free()
+	_hosts_box21 = null
+	_players_box21 = null
+	_invite_box21 = null
+	_choice_cards21.clear()
+	_guest_card21 = null
+	_code_edit21 = null
+	match page:
+		"accueil": _page_home21(body)
+		"rejoindre": _page_join21(body)
+		"salon": _page_lobby21(body)
+		"classement": _page_results21(body)
+	_refresh21()
+
+
+## Mise à jour des parties qui bougent (joueurs, code Internet…), sans
+## reconstruire la page (on ne perd pas le doigt ou le focus).
+func _refresh21() -> void:
+	if _page21 == "":
+		return
+	_sync_status21()
+	var in_session := NetSession.is_active()
+	# on a rejoint / créé une partie depuis l'accueil ou « Rejoindre » : salon
+	if in_session and _page21 in ["accueil", "rejoindre"] and NetSession.players.has(NetSession.my_id()):
+		_show21.call_deferred("salon")
+		return
+	# la partie s'est terminée (hôte parti…) : retour à l'accueil
+	if not in_session and _page21 in ["salon", "classement"]:
+		_show21.call_deferred("accueil")
+		return
+	if _players_box21 != null:
+		_fill_players21()
+	if _invite_box21 != null:
+		_fill_invite21()
+	if _guest_card21 != null:
+		_fill_guest21()
+
+
+# --- accueil ----------------------------------------------------------------------
+func _page_home21(body: Control) -> void:
+	Menu21.set_header(_ui21, "Multijoueur", "Jusqu'à 8 joueurs  ·  même Wi-Fi ou Internet")
+	# ton nom, en haut à droite (le même champ qu'avant, juste déplacé)
+	var name_row := HBoxContainer.new()
+	name_row.add_theme_constant_override("separation", 10)
+	var nl := Menu21.hint_label("Ton nom :", 19, false)
+	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	name_row.add_child(nl)
+	var ne := LineEdit.new()
+	ne.text = NetSession.player_name
+	ne.custom_minimum_size = Vector2(260, 50)
+	ne.max_length = 20
+	ne.text_changed.connect(func(t):
+		name_edit.text = t
+		NetSession.set_player_name(t))
+	name_row.add_child(ne)
+	(_ui21.header_right as Control).add_child(name_row)
+	var g := GridContainer.new()
+	g.columns = 2
+	g.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	g.add_theme_constant_override("h_separation", 30)
+	body.add_child(g)
+	var create := Menu21.card("LevelHalfPipe", "Créer une partie", "Tu choisis le niveau, tes amis te rejoignent", 36)
+	create.pressed.connect(_on_host_pressed)
+	var join := Menu21.card("LevelChill917", "Rejoindre", "Partie sur le même Wi-Fi, ou code d'un ami", 36)
+	join.pressed.connect(_show21.bind("rejoindre"))
+	for c in [create, join]:
+		c.custom_minimum_size = Vector2(300, 220)
+		g.add_child(c)
+	if Settings.controls != Settings.TOUCH:
+		create.grab_focus.call_deferred()
+
+
+# --- rejoindre --------------------------------------------------------------------
+func _page_join21(body: Control) -> void:
+	Menu21.set_header(_ui21, "Rejoindre", "")
+	var row := HBoxContainer.new()
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 26)
+	body.add_child(row)
+	# à gauche : les parties du même Wi-Fi
+	var left := PanelContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.5
+	row.add_child(left)
+	var lc := VBoxContainer.new()
+	lc.add_theme_constant_override("separation", 12)
+	left.add_child(lc)
+	lc.add_child(Menu21.section_label("Parties autour de toi (même Wi-Fi)", 22))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	lc.add_child(scroll)
+	_hosts_box21 = VBoxContainer.new()
+	_hosts_box21.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hosts_box21.add_theme_constant_override("separation", 10)
+	scroll.add_child(_hosts_box21)
+	_fill_hosts21()
+	# à droite : le code d'un ami
+	var right := PanelContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(right)
+	var rc := VBoxContainer.new()
+	rc.add_theme_constant_override("separation", 12)
+	right.add_child(rc)
+	rc.add_child(Menu21.section_label("Avec un code (Internet)", 22))
+	rc.add_child(Menu21.hint_label("Ton ami lit son code dans son salon (ex. K7QM-2XPA). Une adresse comme 192.168.1.12 marche aussi.", 16))
+	_code_edit21 = LineEdit.new()
+	_code_edit21.placeholder_text = "XXXX-XXXX"
+	_code_edit21.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_code_edit21.custom_minimum_size = Vector2(0, 76)
+	_code_edit21.add_theme_font_override("font", Menu21.FONT_BOLD)
+	_code_edit21.add_theme_font_size_override("font_size", 40)
+	_code_edit21.text = ip_edit.text
+	_code_edit21.text_changed.connect(func(t): ip_edit.text = t)
+	_code_edit21.text_submitted.connect(_join)
+	rc.add_child(_code_edit21)
+	var go := Menu21.button("Rejoindre", "primary", 0, 64, 24)
+	go.pressed.connect(func(): _join(_code_edit21.text))
+	rc.add_child(go)
+	var paste := Menu21.button("Coller", "", 0, 54, 20)
+	paste.pressed.connect(func():
+		_code_edit21.text = DisplayServer.clipboard_get().strip_edges()
+		ip_edit.text = _code_edit21.text)
+	rc.add_child(paste)
+
+
+## Les parties trouvées sur le Wi-Fi : une ligne par partie, bouton « Entrer ».
+func _fill_hosts21() -> void:
+	if _hosts_box21 == null or not is_instance_valid(_hosts_box21):
+		return
+	for c in _hosts_box21.get_children():
+		c.queue_free()
+	var first := true
+	for ip in NetSession.found_hosts:
+		var h: Dictionary = NetSession.found_hosts[ip]
+		var line := PanelContainer.new()
+		line.add_theme_stylebox_override("panel", Menu21._flat(Color(0.2, 0.27, 0.41), 24, 3 if first else 2,
+			Menu21.YEL if first else Color(1, 1, 1, 0.4), 22, 12))
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 12)
+		line.add_child(r)
+		var t := VBoxContainer.new()
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.add_theme_constant_override("separation", 0)
+		r.add_child(t)
+		var nm := Label.new()
+		nm.text = "Partie de %s" % h.name
+		nm.add_theme_font_override("font", Menu21.FONT_BOLD)
+		nm.add_theme_font_size_override("font_size", 24)
+		t.add_child(nm)
+		t.add_child(Menu21.hint_label("%d / 8 joueur%s" % [h.players, "s" if h.players > 1 else ""], 16, false))
+		var enter := Menu21.button("Entrer", "primary" if first else "light", 140, 52, 20)
+		enter.pressed.connect(_join.bind(ip))
+		r.add_child(enter)
+		_hosts_box21.add_child(line)
+		first = false
+	var wait := Menu21.hint_label("On cherche…  (les parties apparaissent toutes seules)" if NetSession.found_hosts.is_empty()
+		else "Une partie qui n'apparaît pas ? Demande son code à l'hôte (à droite).", 16)
+	_hosts_box21.add_child(wait)
+
+
+# --- salon ------------------------------------------------------------------------
+func _page_lobby21(body: Control) -> void:
+	var host: bool = NetSession.is_host()
+	Menu21.set_header(_ui21, "Salon", "Ta partie" if host else "L'hôte choisit la course et la lance")
+	var row := HBoxContainer.new()
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 24)
+	body.add_child(row)
+	# --- à gauche : joueurs + invitation + flèches
+	var left := PanelContainer.new()
+	left.custom_minimum_size = Vector2(330, 0)
+	row.add_child(left)
+	var lc := VBoxContainer.new()
+	lc.add_theme_constant_override("separation", 10)
+	left.add_child(lc)
+	_players_box21 = VBoxContainer.new()
+	_players_box21.add_theme_constant_override("separation", 6)
+	lc.add_child(_players_box21)
+	_invite_box21 = VBoxContainer.new()
+	_invite_box21.add_theme_constant_override("separation", 8)
+	lc.add_child(_invite_box21)
+	# [MENUS 2.1] « Flèches des joueurs » : venu des Options (ne sert qu'ici)
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lc.add_child(sp)
+	lc.add_child(Menu21.hint_label("Flèches vers les autres joueurs :", 15, false))
+	lc.add_child(Menu21.segmented(["Toutes", "Voisins", "Aucune"], Settings.player_arrows,
+		func(i): Settings.set_option("player_arrows", [Settings.ARROWS_ALL, Settings.ARROWS_NEIGHBOURS, Settings.ARROWS_NONE][i])))
+	# --- à droite
+	if host:
+		# mode de jeu pour tout le monde (même bascule que le Solo)
+		var cur: int = NetSession.last_mode if NetSession.last_mode >= 0 else Settings.game_mode
+		(_ui21.header_right as Control).add_child(Menu21.mode_toggle(func(m):
+			mode_option.selected = m
+			NetSession.last_mode = m
+			_announce21(), cur, false))
+		mode_option.selected = cur
+		NetSession.last_mode = cur
+		var scroll := ScrollContainer.new()
+		scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		row.add_child(scroll)
+		var g := GridContainer.new()
+		g.columns = 4
+		g.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_theme_constant_override("h_separation", 16)
+		g.add_theme_constant_override("v_separation", 16)
+		scroll.add_child(g)
+		for i in _choices.size():
+			var c: Dictionary = _choices[i]
+			if str(c.kind) == "sep":
+				_choice_cards21.append(null)
+				continue
+			var label: String = level_option.get_item_text(i)
+			var card: LevelCard
+			if str(c.kind) == "race":
+				card = Menu21.card(c.ref, label, "", 20)
+			else:
+				# niveau dessiné : sa miniature « silhouette »
+				var th: Texture2D = null
+				var data: Dictionary = DrawnLevel.level_data(str(c.ref)) if str(c.kind) == "mine" else DrawnLevel.official_data(str(c.ref))
+				if not data.is_empty():
+					th = DrawnLevel.thumbnail(data)
+				card = Menu21.card(th, str(c.name), "Mes niveaux" if str(c.kind) == "mine" else "Communauté", 20)
+			card.custom_minimum_size = Vector2(170, 104)
+			card.size_flags_vertical = Control.SIZE_FILL
+			card.toggle_mode = true
+			var index := i
+			card.pressed.connect(func():
+				level_option.select(index)
+				NetSession.last_level_index = index
+				_mark_choice21()
+				_announce21())
+			g.add_child(card)
+			_choice_cards21.append(card)
+		_mark_choice21()
+		_announce21()
+		var start := Menu21.button("▶  Lancer la course", "primary", 300, 66, 24)
+		start.pressed.connect(_on_start_pressed)
+		(_ui21.footer_right as Control).add_child(start)
+		if Settings.controls != Settings.TOUCH:
+			start.grab_focus.call_deferred()
+	else:
+		var holder := VBoxContainer.new()
+		holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		holder.add_theme_constant_override("separation", 12)
+		row.add_child(holder)
+		_guest_card21 = Menu21.card(null, "L'hôte choisit…", "", 40)
+		_guest_card21.focus_mode = Control.FOCUS_NONE
+		_guest_card21.custom_minimum_size = Vector2(300, 200)
+		holder.add_child(_guest_card21)
+		var wait := Menu21.section_label("L'hôte va lancer la course…", 24)
+		wait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		holder.add_child(wait)
+		_fill_guest21()
+	var leave := Menu21.button("Quitter la partie", "", 0, 54, 19)
+	leave.pressed.connect(func():
+		NetSession.leave()
+		status_label.text = "Tu as quitté la partie."
+		_show21("accueil"))
+	(_ui21.footer_right as Control).add_child(leave)
+	(_ui21.footer_right as Control).move_child(leave, 0)
+
+
+## Hôte : la carte choisie est cochée (cadre jaune), les autres non.
+func _mark_choice21() -> void:
+	for i in _choice_cards21.size():
+		var c = _choice_cards21[i]
+		if c != null and is_instance_valid(c):
+			c.set_pressed_no_signal(i == level_option.selected)
+			c.queue_redraw()
+			(c.get_node("Cadre") as Control).queue_redraw()
+
+
+## Hôte : annonce aux invités la course et le mode choisis.
+func _announce21() -> void:
+	if not NetSession.is_host():
+		return
+	var i := level_option.selected
+	if i < 0 or i >= _choices.size():
+		return
+	var c: Dictionary = _choices[i]
+	var scene := str(c.ref) if str(c.kind) == "race" else ""
+	NetSession.set_lobby_choice(level_option.get_item_text(i), scene, mode_option.selected)
+
+
+## Invité : la course annoncée par l'hôte, en grand.
+func _fill_guest21() -> void:
+	if _guest_card21 == null or not is_instance_valid(_guest_card21):
+		return
+	var ch: Dictionary = NetSession.lobby_choice()
+	if ch.is_empty():
+		_guest_card21.title_text = "L'hôte choisit…"
+		_guest_card21.sub_text = ""
+		return
+	_guest_card21.thumb = Menu21.thumb(str(ch.scene)) if str(ch.scene) != "" else null
+	_guest_card21.title_text = str(ch.name)
+	var mode_txt := "mode Score" if int(ch.get("mode", 0)) == Settings.MODE_SCORE else "mode Chill"
+	_guest_card21.sub_text = "Choisi par l'hôte  ·  " + mode_txt
+	if str(ch.scene) != "" and int(ch.get("mode", 0)) == Settings.MODE_SCORE:
+		var best: float = RaceManager.get_best_time(str(ch.scene))
+		_guest_card21.medal = RaceManager.get_best_medal(str(ch.scene))
+		_guest_card21.badge_text = ("ton record " + RaceManager.format_time(best)) if best >= 0.0 else ""
+	else:
+		_guest_card21.medal = -1
+		_guest_card21.badge_text = ""
+
+
+## Liste des joueurs : pastille de couleur, nom, (hôte) / (toi).
+func _fill_players21() -> void:
+	if _players_box21 == null or not is_instance_valid(_players_box21):
+		return
+	for c in _players_box21.get_children():
+		c.queue_free()
+	_players_box21.add_child(Menu21.section_label("Joueurs (%d / 8)" % NetSession.players.size(), 22))
+	_players_box21.add_child(Menu21.hint_label("★ = l'hôte", 14, false))
+	var n := 0
+	for id in NetSession.players:
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 12)
+		var dot := Control.new()
+		dot.custom_minimum_size = Vector2(26, 26)
+		var col: Color = PLAYER_COLORS21[n % PLAYER_COLORS21.size()]
+		dot.draw.connect(func():
+			dot.draw_circle(Vector2(13, 13), 12, Color.WHITE)
+			dot.draw_circle(Vector2(13, 13), 10, col))
+		r.add_child(dot)
+		var l := Label.new()
+		# ★ = l'hôte (comme avant), « (toi) » = soi
+		l.text = ("★ " if id == 1 else "") + str(NetSession.players[id].name) + ("  (toi)" if id == NetSession.my_id() else "")
+		l.add_theme_font_override("font", Menu21.FONT_BOLD)
+		l.add_theme_font_size_override("font_size", 19)
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		l.clip_text = true
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.add_child(l)
+		_players_box21.add_child(r)
+		n += 1
+
+
+## Invitation (hôte) : visible sur le Wi-Fi + code Internet à copier.
+func _fill_invite21() -> void:
+	if _invite_box21 == null or not is_instance_valid(_invite_box21):
+		return
+	for c in _invite_box21.get_children():
+		c.queue_free()
+	if not NetSession.is_host():
+		return
+	_invite_box21.add_child(Menu21.hint_label("Sur le même Wi-Fi, tes amis voient ta partie dans « Rejoindre ».", 15))
+	if NetSession.internet_code != "":
+		var code := Label.new()
+		code.text = NetSession.internet_code
+		code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		code.add_theme_font_override("font", Menu21.FONT_BOLD)
+		code.add_theme_font_size_override("font_size", 34)
+		code.add_theme_color_override("font_color", Menu21.YEL)
+		_invite_box21.add_child(code)
+		var cp := Menu21.button("Copier le code", "light", 0, 50, 18)
+		cp.pressed.connect(copy_button.pressed.emit)
+		_invite_box21.add_child(cp)
+	else:
+		var open := Menu21.button("Ouverture…" if NetSession.internet_busy else "Ouvrir sur Internet", "", 0, 50, 18)
+		open.disabled = NetSession.internet_busy
+		open.tooltip_text = "Donne un code à envoyer aux amis qui ne sont pas sur ton Wi-Fi."
+		open.pressed.connect(internet_button.pressed.emit)
+		_invite_box21.add_child(open)
+
+
+# --- classement -------------------------------------------------------------------
+func _page_results21(body: Control) -> void:
+	_results_seen21 = NetSession.last_results.duplicate(true)
+	Menu21.set_header(_ui21, "Classement", "Dernière course  ·  mode Score")
+	var center := CenterContainer.new()
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(center)
+	var panel := PanelContainer.new()
+	center.add_child(panel)
+	var col := VBoxContainer.new()
+	col.custom_minimum_size = Vector2(760, 0)
+	col.add_theme_constant_override("separation", 10)
+	panel.add_child(col)
+	var me := ""
+	if NetSession.players.has(NetSession.my_id()):
+		me = str(NetSession.players[NetSession.my_id()].name)
+	var rank := 1
+	for entry in NetSession.last_results:
+		var mine: bool = str(entry[0]) == me
+		var arrived: bool = entry[1] >= 0.0
+		var line := PanelContainer.new()
+		line.add_theme_stylebox_override("panel", Menu21._flat(Color(0.25, 0.32, 0.47) if mine else Color(0.2, 0.27, 0.41), 22,
+			3 if mine else 1, Menu21.YEL if mine else Color(1, 1, 1, 0.35), 20, 10))
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 16)
+		line.add_child(r)
+		var medal := Menu21.medal_disc(clampi(4 - rank, 1, 3) if arrived and rank <= 3 else 0, 40)
+		r.add_child(medal)
+		var rk := Label.new()
+		rk.text = "%d." % rank if arrived else "–"
+		rk.custom_minimum_size.x = 40
+		rk.add_theme_font_override("font", Menu21.FONT_BOLD)
+		rk.add_theme_font_size_override("font_size", 24)
+		r.add_child(rk)
+		var nm := Label.new()
+		nm.text = str(entry[0]) + ("  (toi)" if mine else "")
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm.add_theme_font_override("font", Menu21.FONT_BOLD)
+		nm.add_theme_font_size_override("font_size", 24)
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nm.clip_text = true
+		r.add_child(nm)
+		var pts := Label.new()
+		pts.text = "%d pts" % entry[2] if arrived else ""
+		pts.add_theme_font_override("font", Menu21.FONT_BOLD)
+		pts.add_theme_font_size_override("font_size", 22)
+		r.add_child(pts)
+		var tm := Menu21.hint_label(RaceManager.format_time(entry[1]) if arrived else "pas arrivé", 20, false)
+		tm.custom_minimum_size.x = 120
+		tm.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		r.add_child(tm)
+		col.add_child(line)
+		if arrived:
+			rank += 1
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
+	buttons.add_theme_constant_override("separation", 18)
+	col.add_child(buttons)
+	var back := Menu21.button("Retour au salon", "primary", 280, 62, 22)
+	back.pressed.connect(_show21.bind("salon"))
+	buttons.add_child(back)
+	var quit := Menu21.button("Quitter la partie", "", 240, 62, 20)
+	quit.pressed.connect(func():
+		NetSession.leave()
+		status_label.text = "Tu as quitté la partie."
+		_show21("accueil"))
+	buttons.add_child(quit)
+	if Settings.controls != Settings.TOUCH:
+		back.grab_focus.call_deferred()

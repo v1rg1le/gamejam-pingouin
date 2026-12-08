@@ -431,6 +431,28 @@ func _rpc_players(p: Dictionary) -> void:
 	emit_signal("players_changed")
 
 
+## [MENUS 2.1] Salon : l'hôte annonce aux invités la course qu'il a choisie
+## (nom affiché, scène du jeu pour la vignette, "" pour un niveau dessiné, et
+## le mode). Rangé dans SA ligne de la liste des joueurs (champ « choice »),
+## qui est déjà envoyée à tous : pas de nouveau message réseau. Les invités
+## voient ainsi le niveau en grand dans leur salon (maquette 17).
+func set_lobby_choice(label: String, scene: String, mode: int) -> void:
+	if not is_host() or not players.has(my_id()):
+		return
+	var c := {"name": label, "scene": scene, "mode": mode}
+	if players[my_id()].get("choice", {}) == c:
+		return
+	players[my_id()]["choice"] = c
+	_rpc_players.rpc(players)
+
+
+## [MENUS 2.1] Course annoncée par l'hôte ({} si rien d'annoncé).
+func lobby_choice() -> Dictionary:
+	if players.has(1):
+		return players[1].get("choice", {})
+	return {}
+
+
 # --- Course ----------------------------------------------------------------------
 ## Hôte : lance une course sur un niveau pour tous les joueurs.
 func start_race(level_path: String, mode: int = 0) -> void:

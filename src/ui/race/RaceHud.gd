@@ -255,14 +255,36 @@ func show_master_wink() -> void:
 
 
 # --- [BONUS 1.20] Bandeau « BONUS HALF-PIPE » après l'arrivée ------------------
+# [MENUS 2.1] (maquette 28) : avant, deux lignes de texte jaune posées sur le
+# décor, difficiles à lire sur la neige. Maintenant un bandeau sur fond sombre :
+# « ARRIVÉE 1:00.4 · NOUVEAU RECORD ! » puis une BARRE jaune qui se vide
+# pendant les 30 s de bonus, avec « BONUS : 28 s — tes figures comptent encore ».
 var _bonus_label: Label = null
+var _bonus_panel: PanelContainer = null   # [MENUS 2.1] fond sombre du bandeau
+var _bonus_bar: Control = null            # [MENUS 2.1] barre de temps du bonus
+var _bonus_ratio := 1.0                   # [MENUS 2.1] part du bonus qui reste (0 à 1)
 
 func show_bonus(time: float, is_record: bool, previous_best: float, seconds: float) -> void:
 	if _bonus_label == null:
-		_bonus_label = _make_label(30, Color(1, 0.94, 0.4))
+		_bonus_panel = PanelContainer.new()
+		_bonus_panel.name = "BandeauBonus21"
+		_bonus_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bonus_panel.add_theme_stylebox_override("panel", Menu21._flat(Color(0.086, 0.118, 0.204, 0.82), 22, 0, Color.TRANSPARENT, 26, 10))
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 6)
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bonus_panel.add_child(box)
+		_bonus_label = _make_label(28, Color(1, 0.94, 0.4))
 		_bonus_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		(_ui_root if _ui_root != null else self).add_child(_bonus_label)
-	var head := "ARRIVÉE !  " + RaceManager.format_time(time)
+		_bonus_label.add_theme_font_override("font", Menu21.FONT_BOLD)
+		box.add_child(_bonus_label)
+		_bonus_bar = Control.new()
+		_bonus_bar.custom_minimum_size = Vector2(560, 26)
+		_bonus_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_bonus_bar.draw.connect(_draw_bonus_bar.bind(_bonus_bar))
+		box.add_child(_bonus_bar)
+		(_ui_root if _ui_root != null else self).add_child(_bonus_panel)
+	var head := "ARRIVÉE  " + RaceManager.format_time(time)
 	if is_record:
 		head += "  ·  NOUVEAU RECORD !"
 	set_meta("bonus_head", head)
@@ -274,16 +296,40 @@ func show_bonus(time: float, is_record: bool, previous_best: float, seconds: flo
 func set_bonus_left(seconds: float) -> void:
 	if _bonus_label == null:
 		return
-	_bonus_label.text = "%s\nBONUS HALF-PIPE : %d s  —  tes figures comptent encore !" % [get_meta("bonus_head", ""), int(ceil(maxf(seconds, 0.0)))]
+	_bonus_label.text = str(get_meta("bonus_head", ""))
+	_bonus_ratio = clampf(seconds / RaceManager.BONUS_TIME, 0.0, 1.0)
+	_bonus_bar.set_meta("secs", int(ceil(maxf(seconds, 0.0))))
+	_bonus_bar.queue_redraw()
 	var view: Vector2 = _ui_root.size if _ui_root != null else get_viewport().get_visible_rect().size
-	_bonus_label.reset_size()
-	_bonus_label.position = Vector2((view.x - _bonus_label.size.x) * 0.5, 70.0)
+	_bonus_panel.reset_size()
+	# centré en haut, mais jamais sur le chrono et le record (en haut à gauche)
+	_bonus_panel.position = Vector2(maxf((view.x - _bonus_panel.size.x) * 0.5, 330.0), 24.0)
+
+
+## [MENUS 2.1] Barre du bonus : piste sombre, partie jaune qui se vide, texte
+## « BONUS : 28 s — tes figures comptent encore » par-dessus.
+func _draw_bonus_bar(bar: Control) -> void:
+	if not is_instance_valid(bar):
+		return
+	var r := Rect2(Vector2.ZERO, bar.size)
+	var track := Menu21._flat(Color(0.17, 0.23, 0.35), 13, 0, Color.TRANSPARENT, 0, 0)
+	bar.draw_style_box(track, r)
+	if _bonus_ratio > 0.0:
+		var fill := Menu21._flat(Menu21.YEL, 13, 0, Color.TRANSPARENT, 0, 0)
+		bar.draw_style_box(fill, Rect2(r.position, Vector2(maxf(26.0, r.size.x * _bonus_ratio), r.size.y)))
+	var txt := "BONUS : %d s  —  tes figures comptent encore" % int(bar.get_meta("secs", 0))
+	var f: Font = Menu21.FONT_BOLD
+	var w: float = f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	bar.draw_string_outline(f, Vector2((r.size.x - w) * 0.5, 19), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0.05, 0.07, 0.14))
+	bar.draw_string(f, Vector2((r.size.x - w) * 0.5, 19), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 
 
 func show_bonus_end() -> void:
-	if _bonus_label != null:
-		_bonus_label.queue_free()
-		_bonus_label = null
+	if _bonus_panel != null:
+		_bonus_panel.queue_free()
+	_bonus_panel = null
+	_bonus_label = null
+	_bonus_bar = null
 
 
 ## [TUTO 1.41] Ateliers du tuto : pas de chrono, de record ni de total des
@@ -445,11 +491,13 @@ func show_chill_finish(free_ride: bool) -> void:
 		# Manu : il ne répondait pas) ; pour partir, on passe par le menu pause
 		# (Échap, bouton pause tactile ou manette), qui marche partout.
 		(_ui_root if _ui_root != null else self).add_child(_chill_panel)
-	var text := "BRAVO !"
+	var text := "BRAVO !  Arrivé"
 	if free_ride:
 		text += "\nReste faire des figures autant que tu veux"
+		# [MENUS 2.1] « (pour partir : menu pause) » remplacé par deux vrais
+		# boutons, sous le bandeau (voir _chill_buttons21)
 		if not NetSession.in_race:
-			text += "\n(pour partir : menu pause)"   # [CHILL 1.38] remplace le bouton « Menu »
+			_chill_buttons21()
 	if NetSession.in_race:
 		var arrived := 0
 		for entry in NetSession.ranking():
@@ -461,3 +509,99 @@ func show_chill_finish(free_ride: bool) -> void:
 	var view: Vector2 = _ui_root.size if _ui_root != null else get_viewport().get_visible_rect().size
 	_chill_panel.position = Vector2((view.x - _chill_panel.size.x) * 0.5, 60.0)
 	_show_then_fade(_chill_panel, _chill_label.text)   # [BANDEAUX DISCRETS 1.55] « BRAVO ! » lisible 3 s puis presque transparent
+
+
+# =============================================================================
+#  [MENUS 2.1] Fins de course : boutons et carte de résultat
+# -----------------------------------------------------------------------------
+#  Avant : en Chill, il fallait savoir ouvrir le menu pause pour partir ; en
+#  Score, le résultat restait 4 s dans le bandeau puis le jeu revenait TOUT
+#  SEUL à la liste des niveaux (pas le temps de lire, pas de « Rejouer »).
+#  Maintenant (maquettes 27 et 29) :
+#   - Chill (half-pipe) : on peut toujours glisser autant qu'on veut ; deux
+#     boutons discrets « Niveau suivant » et « Menu » sous le bandeau BRAVO ;
+#   - Score : à la fin du bonus, le jeu ATTEND le joueur et montre une carte :
+#     médaille en grand, temps, or, ancien record, score ; Rejouer / Niveau
+#     suivant / Niveaux. (FinishGate n'appelle plus le changement de scène.)
+# =============================================================================
+var _chill_row21: HBoxContainer = null
+
+
+func _chill_buttons21() -> void:
+	if _chill_row21 != null and is_instance_valid(_chill_row21):
+		return
+	_chill_row21 = HBoxContainer.new()
+	_chill_row21.name = "BoutonsChill21"
+	_chill_row21.theme = Menu21.theme()
+	_chill_row21.add_theme_constant_override("separation", 12)
+	var next := Menu21.next_level(RaceManager.level_path)
+	var buttons := []
+	if next != "":
+		buttons.append(["Niveau suivant", "light", func(): get_tree().change_scene_to_file(next)])
+	buttons.append(["Menu", "", func(): get_tree().change_scene_to_file(_back_scene21())])
+	for bd in buttons:
+		var b := Menu21.button(bd[0], bd[1], 170, 48, 18)
+		b.add_to_group("touch_block")   # un toucher ici ne lance pas le grappin
+		var action: Callable = bd[2]
+		b.pressed.connect(func():
+			get_tree().paused = false
+			action.call())
+		_chill_row21.add_child(b)
+	(_ui_root if _ui_root != null else self).add_child(_chill_row21)
+	_chill_row21.reset_size()
+	_place_chill_buttons21.call_deferred()
+
+
+func _place_chill_buttons21() -> void:
+	if _chill_row21 == null or not is_instance_valid(_chill_row21) or _chill_panel == null:
+		return
+	var view: Vector2 = _ui_root.size if _ui_root != null else get_viewport().get_visible_rect().size
+	_chill_row21.reset_size()
+	_chill_row21.position = Vector2((view.x - _chill_row21.size.x) * 0.5, _chill_panel.position.y + _chill_panel.size.y + 10.0)
+
+
+## Écran où l'on revient (« Menu », « Niveaux ») : celui de la ligne
+## d'arrivée (niveaux dessinés : « Mes niveaux » / Communauté), sinon le
+## menu des niveaux.
+func _back_scene21() -> String:
+	var gate = get_tree().get_first_node_in_group("finish_gate")
+	if gate != null and "next_scene_path" in gate and str(gate.next_scene_path) != "":
+		return str(gate.next_scene_path)
+	return "res://src/screens/LevelSelectionScreen.tscn"
+
+
+## Carte de résultat en Score (appelée par RaceManager.show_end_card21, quand
+## le score final est connu). `back_path` : écran de la ligne d'arrivée.
+func show_end_card21(back_path: String) -> void:
+	_result_panel.visible = false   # l'ancien bandeau laisse la place à la carte
+	show_bonus_end()
+	var sc: Dictionary = RaceManager.last_score
+	var rec: Dictionary = RaceManager._finish_record
+	var t: float = RaceManager.race_time
+	var lname := Menu21.level_name(RaceManager.level_path)
+	if lname == "":
+		lname = DrawnLevel.current_name if DrawnLevel.current_name != "" else "Arrivée"
+	var lines := []
+	if float(sc.get("gold_time", 0.0)) > 0.0:
+		lines.append(["Or", RaceManager.format_time(float(sc.gold_time))])
+	var prev: float = float(rec.get("previous_best", -1.0))
+	if prev >= 0.0:
+		lines.append(["Ancien record" if rec.get("is_record", false) else "Record", RaceManager.format_time(prev)])
+	if sc.has("score"):
+		lines.append(["Score", "%d pts" % int(sc.score)])
+		lines.append(["   vitesse + figures", "%d + %d" % [int(sc.get("speed", 0)), int(sc.get("tricks", 0))]])
+	var highlight := ""
+	if rec.get("is_record", false):
+		highlight = "NOUVEAU RECORD !"
+	elif sc.get("new_medal", false):
+		highlight = "NOUVELLE MÉDAILLE !"
+	elif sc.get("is_best_score", false) and int(sc.get("best_score", -1)) >= 0:
+		highlight = "MEILLEUR SCORE !"
+	var buttons := [["Rejouer", "primary", func(): get_tree().reload_current_scene()]]
+	var next := Menu21.next_level(RaceManager.level_path)
+	if next != "":
+		buttons.append(["Niveau suivant", "light", func(): get_tree().change_scene_to_file(next)])
+	buttons.append(["Niveaux", "", func(): get_tree().change_scene_to_file(back_path)])
+	Menu21.result_card(_ui_root if _ui_root != null else self, {
+		"title": lname, "highlight": highlight, "medal": int(sc.get("medal", 0)),
+		"big": RaceManager.format_time(t), "lines": lines, "buttons": buttons})
