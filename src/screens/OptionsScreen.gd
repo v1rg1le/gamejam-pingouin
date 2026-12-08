@@ -532,7 +532,7 @@ func _hint(text: String) -> Label:
 # =============================================================================
 ## Explications courtes sous chaque interrupteur (les bulles d'aide d'origine
 ## restent : elles s'affichent toujours au survol de la souris).
-const SHORT_HINTS := {
+var SHORT_HINTS := {   # [TACTILE 2.2] (var : complété par code)
 	"KidMode": "Avance tout seul, coup de pouce dans les creux, jamais de chute",
 	"KidAutopilot": "En mode enfant : prend le relais après 3 s sans toucher",
 	"HelpOnStart": "Rappel des commandes avant de partir",
@@ -585,6 +585,12 @@ func _style21() -> void:
 		var node: Node = _pages["affichage"].get_node_or_null(n)
 		if node != null:
 			node.visible = false
+	# [TACTILE 2.2] choix du schéma des commandes tactiles (onglet Jeu)
+	var classic := _new_switch("TouchClassic", "Commandes tactiles classiques", Settings.touch_classic,
+		func(v): Settings.set_option("touch_classic", v),
+		"Les 9 boutons d'avant (◀ ▶ ↺ ↻, SAUT, PUMP, GRAPPIN, FIGURE). Coupé : joystick + 2 boutons qui changent selon le moment.")
+	_pages["jeu"].add_child(classic)
+	SHORT_HINTS["TouchClassic"] = "Coupé : joystick + 2 boutons qui changent selon le moment"
 	# réglages de chaque page
 	for key in _pages:
 		var page: VBoxContainer = _pages[key]

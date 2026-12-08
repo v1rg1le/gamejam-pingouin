@@ -77,6 +77,11 @@ const TOUCH_BUTTON := {"move_right": "right", "move_left": "left", "jump": "jump
 const TOUCH_KEY := {"hook": "GRAPPIN", "pull": "GLISSE-LE LOIN"}
 const TOUCH_HEAD := {"pull": "GARDE LE DOIGT SUR GRAPPIN ET"}
 const TOUCH_EXTRA := {"hook": "(ou touche directement l'endroit visé)"}
+# [TACTILE 2.2] nouveau schéma : pas de bouton GRAPPIN (toucher l'écran),
+# TIRER est le bouton du haut, la vrille se fait en tournant le joystick
+const TOUCH_KEY_V3 := {"hook": "L'ENDROIT VISÉ", "pull": "TIRER", "rotate_trigo": "↺", "rotate_horaire": "↻"}
+const TOUCH_HEAD_V3 := {"pull": "GARDE LE DOIGT ET TOUCHE", "rotate_trigo": "TOURNE LE JOYSTICK", "rotate_horaire": "TOURNE LE JOYSTICK",
+	"move_right": "POUSSE", "move_left": "POUSSE"}
 
 var bubble: MasterBubble = null  # [TUTO 1.55b] bulle où afficher l'invite
 var action := ""                # action de l'InputMap attendue
@@ -261,11 +266,11 @@ func _refresh() -> void:
 		"repress":
 			_head.text = "RELÂCHE PUIS RÉAPPUIE SUR" if not touch else "LÈVE LE DOIGT PUIS TOUCHE À NOUVEAU"
 		_:
-			_head.text = "APPUIE SUR" if not touch else TOUCH_HEAD.get(action, "TOUCHE")
+			_head.text = "APPUIE SUR" if not touch else (TOUCH_HEAD.get(action, "TOUCHE") if Settings.touch_classic else TOUCH_HEAD_V3.get(action, "TOUCHE"))
 	_key.text = TutorialSign.resolve_text("{%s}" % action)
 	_sub.text = TutorialSign.resolve_text(_text)
 	if touch:
-		_key.text = TOUCH_KEY.get(action, _key.text)
+		_key.text = TOUCH_KEY.get(action, _key.text) if Settings.touch_classic else TOUCH_KEY_V3.get(action, _key.text)
 		if mode == "press" and TOUCH_EXTRA.has(action):
 			_sub.text += "\n" + TOUCH_EXTRA[action]
 	_sub.visible = _sub.text != ""
@@ -373,7 +378,10 @@ func _draw_ring() -> void:
 	var tc = get_node_or_null("/root/TouchControls")
 	if tc == null or not TOUCH_BUTTON.has(action):
 		return
-	var b: Dictionary = tc._get_button(TOUCH_BUTTON[action])
+	var bid: String = TOUCH_BUTTON[action]
+	if action == "pull" and not Settings.touch_classic:
+		bid = "jump"   # [TACTILE 2.2] TIRER = le bouton du haut (même bouton que SAUT)
+	var b: Dictionary = tc._get_button(bid)
 	if b.is_empty():
 		return
 	var t := (Time.get_ticks_msec() - _started_ms) / 1000.0

@@ -108,6 +108,7 @@ func _ready() -> void:
 	_canvas.draw.connect(_draw_buttons)
 	add_child(_canvas)
 	Settings.controls_changed.connect(func(_s): _release_all())
+	_classic_buttons = _buttons.duplicate(true)   # [TACTILE 2.2] schéma classique gardé
 	visible = false
 
 
@@ -126,6 +127,10 @@ func _process(delta: float) -> void:
 			_release_all()  # on ne laisse jamais une action "coincée"
 	if not visible:
 		return
+	_update_scheme()        # [TACTILE 2.2] classique / nouveau / enfant
+	if _scheme != "classic":
+		_ctx = _context()   # [TACTILE 2.2] ce que fait Pinpouin en ce moment
+		_update_spin(delta)
 
 	# [BOUTONS v2] l'état accroché peut changer sans que le doigt bouge
 	if _hook_finger != -1:
@@ -169,6 +174,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and not event.pressed and _fingers.has(event.index) and not _should_show():
 		_finger_up(event.index)
 		return
+	if event is InputEventScreenTouch and not event.pressed and event.index == _joy_finger and not _should_show():
+		_joy_up()   # [TACTILE 2.2] même précaution pour le joystick
+		return
 	if not _should_show():
 		return
 	# [ZOOM LIBRE 1.72] doigts d'un pincement en cours
@@ -186,8 +194,13 @@ func _input(event: InputEvent) -> void:
 			# Pinpouin. Maintenant, tout le pavé de gauche appartient aux
 			# boutons : un toucher dedans prend le bouton le plus proche et ne
 			# lance jamais le grappin.
-			if b == null:
+			if b == null and _scheme == "classic":
 				b = _left_pad_button(pos)
+			# [TACTILE 2.2] tiers gauche de l'écran : le joystick apparaît sous le pouce
+			if b == null and _scheme == "v3" and _joy_finger == -1 and _in_joy_zone(pos) and not _blocked_by_ui(pos):
+				_joy_down(event.index, pos)
+				get_viewport().set_input_as_handled()
+				return
 			if b != null:
 				_finger_down(event.index, b, pos)
 				get_viewport().set_input_as_handled()
@@ -195,9 +208,15 @@ func _input(event: InputEvent) -> void:
 				# [GRAPPIN TACTILE 1.11] toucher hors des boutons : grappin vers là
 				_free_hook_down(event.index, pos)
 				get_viewport().set_input_as_handled()
+		elif event.index == _joy_finger:
+			_joy_up()   # [TACTILE 2.2]
+			get_viewport().set_input_as_handled()
 		elif _fingers.has(event.index):
 			_finger_up(event.index)
 			get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag and event.index == _joy_finger:
+		_joy_move(_to_reference(event.position))   # [TACTILE 2.2]
+		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag and _fingers.has(event.index):
 		var pos := _to_reference(event.position)
 		var held = _get_button(_fingers[event.index])
@@ -241,8 +260,16 @@ func _finger_down(index: int, b: Dictionary, pos: Vector2) -> void:
 		_hook_time = 0.0
 		_hook_fired = false
 		_aim_vec = Vector2.ZERO
+	elif b.id == "act":
+		# [TACTILE 2.2] bouton du haut : SAUT, FIGURE ou TIRER selon le moment ;
+		# on retient l'action appuyée pour relâcher la même (même si l'état change)
+		var act := _act_action()
+		_act_by_finger[index] = act
+		if act != "":
+			Input.action_press(act)
 	else:
-		Input.action_press(b.action)
+		for a in b.get("actions", [b.action]):   # [TACTILE 2.2] ▶ du mode enfant = avancer + PUMP
+			Input.action_press(a)
 
 
 # [GRAPPIN TACTILE 1.11] Doigt posé dans la zone de jeu : on calcule la
@@ -278,7 +305,8 @@ func _pinch_input(event: InputEvent) -> bool:
 			if _pinch.size() >= 2:
 				return false
 			# 2e doigt dans la zone de jeu juste après un « grappin libre »
-			var in_play := _button_at(pos) == null and _left_pad_button(pos) == null and not PhysicsTuner.covers(pos) and not _blocked_by_ui(pos)
+			var in_play := _button_at(pos) == null and _left_pad_button(pos) == null and not PhysicsTuner.covers(pos) and not _blocked_by_ui(pos) \
+				and not (_scheme == "v3" and _in_joy_zone(pos))   # [TACTILE 2.2]
 			if in_play and _free_hook and _hook_finger != -1 and _fingers.get(_hook_finger, "") == "hook_free" \
 					and Time.get_ticks_msec() - _free_hook_ms <= int(PINCH_WINDOW * 1000.0):
 				var first := _hook_finger
@@ -333,8 +361,15 @@ func _finger_up(index: int) -> void:
 		_update_pull(0.0)  # [BOUTONS v2] on arrête de tirer
 		# relâché à la frame suivante, pour que "just_pressed" ait été vu
 		_release_hook_deferred()
+	elif id == "act":
+		# [TACTILE 2.2] on relâche l'action appuyée par CE doigt
+		var act: String = _act_by_finger.get(index, "")
+		_act_by_finger.erase(index)
+		if act != "" and not act in _act_by_finger.values():
+			Input.action_release(act)
 	elif id != "pause" and _pressed_count[id] == 0:
-		Input.action_release(b.action)
+		for a in b.get("actions", [b.action]):
+			Input.action_release(a)
 
 
 func _release_hook_deferred() -> void:
@@ -377,8 +412,17 @@ func _fire_hook(aim: Vector2) -> void:
 
 func _release_all() -> void:
 	for b in _buttons:
-		if b.id != "pause" and InputMap.has_action(b.action):
-			Input.action_release(b.action)
+		for a in b.get("actions", [b.action]):
+			if b.id != "pause" and InputMap.has_action(a):
+				Input.action_release(a)
+	# [TACTILE 2.2] actions du bouton contextuel et du joystick
+	for a in ["jump", "trix", "pull", "move_left", "move_right", "rotate_trigo", "rotate_horaire"]:
+		Input.action_release(a)
+	_act_by_finger.clear()
+	_joy_finger = -1
+	_joy_vec = Vector2.ZERO
+	_spin_dir = 0
+	_joy_accum = 0.0
 	if _pulling:
 		Input.action_release("pull")
 		_pulling = false
@@ -405,6 +449,8 @@ func _to_reference(screen_pos: Vector2) -> Vector2:
 # (téléphone 20:9...), les boutons de droite restent collés au bord droit et
 # ceux du bas au bord bas.
 func _pos(b: Dictionary) -> Vector2:
+	if not b.has("pos"):
+		return Vector2(-1000, -1000)   # [TACTILE 2.2] bouton absent de ce schéma (hors de l'écran)
 	var vis: Vector2 = get_viewport().get_visible_rect().size
 	var p: Vector2 = b.pos
 	if p.x > 512.0:
@@ -438,6 +484,8 @@ const LEFT_PAD_MARGIN = 70.0
 const LEFT_PAD_IDS = ["left", "right", "rot_l", "rot_r"]
 
 func _left_pad_button(pos: Vector2):
+	if _scheme != "classic":
+		return null   # [TACTILE 2.2] pas de pavé ◀ ▶ ↺ ↻ dans les nouveaux schémas
 	var rect := Rect2()
 	var first := true
 	for b in _buttons:
@@ -463,6 +511,14 @@ func _left_pad_button(pos: Vector2):
 
 
 func _get_button(id: String) -> Dictionary:
+	# [TACTILE 2.2] le tuto et le mode enfant demandent les anciens noms de
+	# boutons (« jump », « right », « rot_l »…) : dans le nouveau schéma, ils
+	# désignent le bouton contextuel ou le joystick
+	if _scheme != "classic":
+		var alias: String = ALIASES_V3.get(id, id) if _scheme == "v3" else ALIASES_KID.get(id, id)
+		if alias == "joy":
+			return {"id": "joy", "pos": JOY_HOME, "r": JOY_R, "action": "", "label": "", "icon": "", "slide": false}
+		id = alias
 	for b in _buttons:
 		if b.id == id:
 			return b
@@ -471,7 +527,9 @@ func _get_button(id: String) -> Dictionary:
 
 # --- Dessin -------------------------------------------------------------------
 func _draw_buttons() -> void:
-	for b in _buttons:
+	if _scheme != "classic":
+		_draw_v3()   # [TACTILE 2.2] (le reste : anneau de pause, repères du grappin, en commun)
+	for b in (_buttons if _scheme == "classic" else []):
 		var pressed: bool = _pressed_count.get(b.id, 0) > 0
 		var a := 0.85 if pressed else BUTTON_ALPHA
 		var fill := Color(0.08, 0.13, 0.28, a * 0.7)
@@ -550,3 +608,294 @@ func _blocked_by_ui(pos: Vector2) -> bool:
 			if Rect2(xf.origin, c.size * xf.get_scale()).has_point(pos):
 				return true
 	return false
+
+
+# =============================================================================
+#  [TACTILE 2.2] NOUVELLES COMMANDES : joystick + 2 boutons qui suivent l'état
+# -----------------------------------------------------------------------------
+#  Demande de l'équipe : « n'afficher que les boutons des actions que l'on
+#  peut faire au moment où on peut les faire », « un joystick pour le
+#  mouvement plutôt que des flèches », « faire des vrilles en l'air en
+#  tournant le joystick ». Maquettes validées (commandes-tactiles-maquettes),
+#  choix de l'équipe :
+#   - JOYSTICK à gauche, qui apparaît là où le pouce se pose (tiers gauche de
+#     l'écran) : pencher à gauche / à droite = reculer / avancer ;
+#   - en l'air, le FAIRE TOURNER EN ROND = vrille dans ce sens (la vrille part
+#     après SPIN_START de tour et dure tant que le pouce continue de tourner) ;
+#     debout en équilibre (TAIL / BEAK, manual, Beak ride) : le même geste
+#     penche Pinpouin ;
+#   - à droite, 2 boutons seulement : PUMP, toujours dans le coin, et
+#     au-dessus UN bouton qui change selon le moment (choix « B ») :
+#       SAUT   au sol, contre un mur et juste après avoir quitté un bord ;
+#       FIGURE en l'air (jaune) ;
+#       TIRER  accroché au grappin (orange) ;
+#   - grappin : toucher l'écran, comme avant (pas de bouton GRAPPIN) ;
+#   - chute, roulade, étourdi : boutons presque effacés (rien ne marche),
+#     ils reviennent au même endroit ;
+#   - mode enfant : un gros ▶ « plus vite » (avancer + PUMP) et un gros SAUT ;
+#   - l'ancien schéma (9 boutons) reste au choix : Options → Jeu →
+#     « Commandes tactiles classiques » (Settings.touch_classic).
+#  Tout le reste du jeu ne change pas : les boutons « appuient » toujours sur
+#  les actions de l'InputMap (jump, trix, pull, rotate_*, move_*, pump).
+# =============================================================================
+
+## Nouveau schéma : bouton contextuel + PUMP + pause (repère 1024 × 720)
+const V3_BUTTONS := [
+	{"id": "act",   "pos": Vector2(925, 455), "r": 64, "action": "jump", "label": "SAUT", "icon": "", "slide": false},
+	{"id": "pump",  "pos": Vector2(925, 618), "r": 76, "action": "pump", "label": "PUMP", "icon": "", "slide": false},
+	{"id": "pause", "pos": Vector2(980, 44),  "r": 30, "action": "ui_cancel", "label": "II", "icon": "", "slide": false},
+]
+## Mode enfant : gros ▶ « plus vite » (avancer + PUMP) et gros SAUT
+const KID_BUTTONS := [
+	{"id": "right", "pos": Vector2(140, 590), "r": 84, "action": "pump", "actions": ["move_right", "pump"], "label": "", "icon": "right", "slide": false},
+	{"id": "act",   "pos": Vector2(895, 580), "r": 100, "action": "jump", "label": "SAUT", "icon": "", "slide": false},
+	{"id": "pause", "pos": Vector2(980, 44),  "r": 30, "action": "ui_cancel", "label": "II", "icon": "", "slide": false},
+]
+## Anciens noms de boutons (tuto, mode enfant) -> nouveaux
+const ALIASES_V3 := {"jump": "act", "trix": "act", "hook": "", "left": "joy", "right": "joy", "rot_l": "joy", "rot_r": "joy"}
+## (tuto : « tirer » = le bouton du haut dans le nouveau schéma, voir ActionPrompt)
+const ALIASES_KID := {"jump": "act", "pump": "right", "trix": "act", "hook": ""}
+
+const JOY_HOME := Vector2(175, 575)   # place du joystick au repos (dessin discret)
+const JOY_R := 95.0                   # rayon du joystick (repère 1024 × 720)
+const JOY_DEAD := 24.0                # zone morte pour avancer / reculer
+const SPIN_START := 1.1               # rad (≈ 63°, un petit quart de tour) avant de lancer la vrille
+const SPIN_KEEP := 0.18               # s : la vrille continue tant que le pouce tourne (sinon elle s'arrête)
+
+var _classic_buttons := []            # copie de la liste d'origine (schéma classique)
+var _scheme := "classic"              # "classic", "v3" ou "kid"
+var _ctx := "ground"                  # ground, balance, air, air_jump, hook, down
+var _act_by_finger := {}              # doigt -> action appuyée par le bouton contextuel
+var _joy_finger := -1
+var _joy_origin := Vector2.ZERO
+var _joy_vec := Vector2.ZERO
+var _joy_prev_ang := NAN
+var _joy_accum := 0.0                 # rotation cumulée du pouce (rad, signe = sens)
+var _spin_dir := 0                    # vrille en cours : 1 = sens horaire, -1 = trigo, 0 = aucune
+var _spin_idle := 0.0                 # temps depuis le dernier mouvement de rotation du pouce
+
+
+## Choisit la liste de boutons : classique (option), enfant ou nouveau.
+func _update_scheme() -> void:
+	var want := "classic"
+	if not Settings.touch_classic:
+		want = "kid" if Settings.kid_mode else "v3"
+	if want == _scheme:
+		return
+	_release_all()
+	_scheme = want
+	match want:
+		"classic": _buttons = _classic_buttons.duplicate(true)
+		"kid": _buttons = KID_BUTTONS.duplicate(true)
+		_: _buttons = V3_BUTTONS.duplicate(true)
+
+
+## Ce que fait Pinpouin en ce moment (pour le bouton contextuel et le dessin).
+func _context() -> String:
+	var player = get_tree().get_first_node_in_group("player")
+	if player == null or player._states == null or player._states.current == null:
+		return "ground"
+	var st = player._states.current
+	var sup := str(st.get("super_state_name"))
+	if sup in ["CRASH", "STAGGERED"]:
+		return "down"
+	if player.chain.hooked:
+		return "hook"
+	if sup == "ON_GROUND":
+		var balancing: bool = player.landing != null and player.landing.ride_pose == "feet"
+		return "balance" if balancing else "ground"
+	# en l'air : SAUT encore possible juste après un bord (saut « coyote »)
+	# ou tout contre un mur (saut qui repousse du mur)
+	var coyote: bool = player.coyote_timer != null and not player.coyote_timer.is_stopped() and player._velocity.y > 0.0
+	var wall: bool = player.is_almost_on_ground and player.wall_jump_normal() != Vector2.ZERO
+	if (coyote or wall) and str(st.sub_state_name) != "TRIXING":
+		return "air_jump"
+	return "air"
+
+
+## Action du bouton contextuel selon le moment.
+func _act_action() -> String:
+	if _scheme == "kid":
+		return "jump"
+	match _ctx:
+		"air": return "trix"
+		"hook": return "pull"
+		"down": return ""
+	return "jump"
+
+
+func _act_label() -> String:
+	if _scheme == "kid":
+		return "SAUT"
+	match _ctx:
+		"air": return "FIGURE"
+		"hook": return "TIRER"
+	return "SAUT"
+
+
+# --- joystick -------------------------------------------------------------------
+func _in_joy_zone(pos: Vector2) -> bool:
+	var vis: Vector2 = get_viewport().get_visible_rect().size
+	return pos.x < vis.x * 0.38 and pos.y > vis.y * 0.22
+
+
+func _joy_down(index: int, pos: Vector2) -> void:
+	_joy_finger = index
+	_joy_origin = pos
+	_joy_vec = Vector2.ZERO
+	_joy_prev_ang = NAN
+	_joy_accum = 0.0
+
+
+func _joy_up() -> void:
+	_joy_finger = -1
+	_joy_vec = Vector2.ZERO
+	_joy_prev_ang = NAN
+	_joy_accum = 0.0
+	_set_spin(0)
+	_set_move(0)
+
+
+func _joy_move(pos: Vector2) -> void:
+	var v := pos - _joy_origin
+	# le joystick « suit » le pouce s'il sort du cercle (on ne perd jamais le contrôle)
+	if v.length() > JOY_R * 1.6:
+		_joy_origin = pos - v.normalized() * JOY_R * 1.6
+		v = pos - _joy_origin
+	_joy_vec = v.limit_length(JOY_R)
+	# 1. rotation du pouce autour du centre (vrille / pencher)
+	if v.length() > JOY_R * 0.45:
+		var a := v.angle()
+		if not is_nan(_joy_prev_ang):
+			var da := wrapf(a - _joy_prev_ang, -PI, PI)
+			if absf(da) > 0.02:
+				if signf(da) != signf(_joy_accum):
+					_joy_accum = 0.0   # changement de sens : on repart de zéro
+				_joy_accum += da
+				var dir := 1 if da > 0.0 else -1
+				if _spin_dir == dir or absf(_joy_accum) >= SPIN_START:
+					_spin_idle = 0.0
+					if _ctx in ["air", "air_jump", "balance"]:
+						_set_spin(dir)
+		_joy_prev_ang = a
+	else:
+		_joy_prev_ang = NAN
+		_joy_accum = 0.0
+	# 2. avancer / reculer (pas pendant une vrille : le pouce passe à gauche
+	#    et à droite en tournant, ça ferait des à-coups)
+	if _spin_dir != 0:
+		_set_move(0)
+	elif _joy_vec.x > JOY_DEAD:
+		_set_move(1)
+	elif _joy_vec.x < -JOY_DEAD:
+		_set_move(-1)
+	else:
+		_set_move(0)
+
+
+## La vrille s'arrête quand le pouce ne tourne plus depuis SPIN_KEEP s, ou
+## quand Pinpouin n'est plus en l'air / en équilibre.
+func _update_spin(delta: float) -> void:
+	if _spin_dir == 0:
+		return
+	_spin_idle += delta
+	if _spin_idle > SPIN_KEEP or not _ctx in ["air", "air_jump", "balance"]:
+		_set_spin(0)
+		_joy_accum = 0.0
+
+
+## Sens horaire à l'écran (angle qui augmente, l'axe y descend) = rotate_horaire.
+func _set_spin(dir: int) -> void:
+	if dir == _spin_dir:
+		return
+	Input.action_release("rotate_horaire")
+	Input.action_release("rotate_trigo")
+	_spin_dir = dir
+	if dir > 0:
+		Input.action_press("rotate_horaire")
+	elif dir < 0:
+		Input.action_press("rotate_trigo")
+
+
+var _move_dir := 0
+func _set_move(dir: int) -> void:
+	if dir == _move_dir:
+		return
+	Input.action_release("move_right")
+	Input.action_release("move_left")
+	_move_dir = dir
+	if dir > 0:
+		Input.action_press("move_right")
+	elif dir < 0:
+		Input.action_press("move_left")
+
+
+# --- dessin du nouveau schéma -----------------------------------------------------
+func _draw_v3() -> void:
+	var down := _ctx == "down" and _scheme == "v3"
+	var ghost := 0.12   # boutons presque effacés pendant une chute
+	# joystick
+	if _scheme == "v3":
+		var spin_ctx := _ctx in ["air", "air_jump", "balance"]
+		var c: Vector2 = _joy_origin if _joy_finger != -1 else _pos({"pos": JOY_HOME})
+		var a: float = (0.85 if _joy_finger != -1 else 0.35) * (ghost / 0.35 if down else 1.0)
+		_canvas.draw_circle(c, JOY_R, Color(0.08, 0.13, 0.28, a * 0.5))
+		_canvas.draw_arc(c, JOY_R, 0, TAU, 48, Color(1, 1, 1, a), 3.0, true)
+		_canvas.draw_circle(c + _joy_vec, 40.0, Color(1, 1, 1, a * 0.6))
+		_canvas.draw_arc(c + _joy_vec, 40.0, 0, TAU, 32, Color(1, 1, 1, a), 3.0, true)
+		if not down:
+			for dx in [-1, 1]:
+				_draw_triangle(c + Vector2(dx * JOY_R * 0.68, 0), dx, 13.0, Color(1, 1, 1, a))
+		# en l'air / en équilibre : flèches courbes = « tourne pour la vrille »
+		if spin_ctx and not down:
+			var col := Color(1, 0.85, 0.3, 0.9 if _spin_dir != 0 else 0.55) if _ctx != "balance" else Color(0.55, 0.86, 1, 0.75)
+			var rr := JOY_R + 18.0
+			_canvas.draw_arc(c, rr, -PI * 0.92, -PI * 0.58, 16, col, 5.0, true)
+			_canvas.draw_arc(c, rr, -PI * 0.42, -PI * 0.08, 16, col, 5.0, true)
+			_draw_arrow_head(c, rr, -PI * 0.58, 1, col)
+			_draw_arrow_head(c, rr, -PI * 0.42, -1, col)
+			if _spin_dir != 0:
+				var t := "VRILLE !" if _ctx != "balance" else "PENCHE"
+				var tw := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+				_canvas.draw_string(_font, c + Vector2(-tw * 0.5, -rr - 14), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col)
+	# boutons
+	for b in _buttons:
+		var pressed: bool = _pressed_count.get(b.id, 0) > 0
+		var a := 0.85 if pressed else BUTTON_ALPHA
+		if down and b.id != "pause":
+			a = ghost
+		var c: Vector2 = _pos(b)
+		var label: String = b.label
+		var fill := Color(0.08, 0.13, 0.28, a * 0.7)
+		var line := Color(1, 1, 1, a)
+		var sub := ""
+		if b.id == "act":
+			label = _act_label()
+			if label == "FIGURE" and not down:
+				fill = Color(1, 0.82, 0.25, 0.55 if not pressed else 0.85)
+			elif label == "TIRER" and not down:
+				fill = Color(1, 0.55, 0.15, 0.55 if not pressed else 0.85)
+		elif b.id == "pump" and _scheme == "v3":
+			sub = {"air": "descendre", "air_jump": "descendre", "hook": "élan"}.get(_ctx, "")
+		elif b.id == "right" and _scheme == "kid":
+			sub = "plus vite"
+		_canvas.draw_circle(c, b.r, fill)
+		_canvas.draw_arc(c, b.r, 0, TAU, 48, line, 3.0, true)
+		if b.icon == "right":
+			_draw_triangle(c + Vector2(0, -10 if sub != "" else 0), 1, b.r * 0.38, line)
+		else:
+			var size := 30 if b.id == "pause" else (26 if b.r >= 80 else (22 if b.r >= 60 else 17))
+			if label == "FIGURE":
+				size = 20
+			var w := _font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+			_canvas.draw_string(_font, c + Vector2(-w * 0.5, size * 0.35 - (8 if sub != "" else 0)), label, HORIZONTAL_ALIGNMENT_LEFT, -1, size, line)
+		if sub != "":
+			var sw := _font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+			_canvas.draw_string(_font, c + Vector2(-sw * 0.5, b.r * 0.5), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, line)
+
+
+func _draw_arrow_head(c: Vector2, r: float, ang: float, dir: int, col: Color) -> void:
+	var p := c + Vector2(cos(ang), sin(ang)) * r
+	var tangent := Vector2(-sin(ang), cos(ang)) * dir
+	var n := Vector2(cos(ang), sin(ang))
+	_canvas.draw_colored_polygon(PackedVector2Array([p + tangent * 14, p + n * 9 - tangent * 4, p - n * 9 - tangent * 4]), col)

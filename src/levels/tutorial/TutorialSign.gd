@@ -47,6 +47,10 @@ const JOY_AXIS_NAMES = {4: "LT", 5: "RT"}
 # Noms des boutons tactiles (cf. TouchControls.gd)
 const TOUCH_NAMES = {"move_right": "▶", "move_left": "◀", "jump": "SAUT", "pump": "PUMP",
 	"hook": "le doigt sur l'endroit visé", "pull": "le doigt et glisse-le loin", "trix": "FIGURE", "rotate_trigo": "↺", "rotate_horaire": "↻"}
+# [TACTILE 2.2] noms dans le nouveau schéma (joystick + bouton qui change)
+const TOUCH_NAMES_V3 = {"move_right": "le joystick vers la droite", "move_left": "le joystick vers la gauche",
+	"jump": "SAUT", "pump": "PUMP", "hook": "le doigt sur l'endroit visé", "pull": "TIRER",
+	"trix": "FIGURE", "rotate_trigo": "le joystick : tourne-le ↺", "rotate_horaire": "le joystick : tourne-le ↻"}
 # [GRAPPIN TACTILE 1.11] en tactile, on vise maintenant en touchant l'écran
 # (avant : "GRAPPIN" / "GRAPPIN en glissant le doigt loin")
 
@@ -154,6 +158,8 @@ static func resolve_text(text: String) -> String:
 # Texte de la (ou des) touche(s) associée(s) à une action, selon le mode actif.
 static func _binding_text(action: String) -> String:
 	if Settings.controls == Settings.TOUCH:
+		if not Settings.touch_classic:   # [TACTILE 2.2]
+			return TOUCH_NAMES_V3.get(action, TOUCH_NAMES.get(action, action))
 		return TOUCH_NAMES.get(action, action)
 	if not InputMap.has_action(action):
 		return action
