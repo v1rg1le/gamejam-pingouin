@@ -699,6 +699,9 @@ func _context() -> String:
 	var sup := str(st.get("super_state_name"))
 	if sup in ["CRASH", "STAGGERED"]:
 		return "down"
+	# [CATAPULTE 2.4] dans une luge : le bouton est SAUT (sortir plus tôt)
+	if player.get("sled_ride") != null:
+		return "sled"
 	if player.chain.hooked:
 		return "hook"
 	if sup == "ON_GROUND":

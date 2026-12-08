@@ -920,6 +920,10 @@ func _handles() -> Dictionary:
 	var hh := _item_half()
 	if it.get("type", "") == "camera":
 		return {"rotate": Vector2.INF, "scale": it.pos + hh}
+	if it.get("type", "") == "catapult":
+		# [CATAPULTE 2.4] une seule poignée : la flèche au bout du rail
+		# (angle + longueur d'un seul geste)
+		return {"rotate": Vector2.INF, "scale": Vector2.INF, "arrow": _catapult_tip(it, z)}
 	return {"rotate": it.pos + Vector2(0, -(hh.y + 70.0 / z)).rotated(it.rot),
 		"scale": it.pos + Vector2(hh.x + 45.0 / z, 0).rotated(it.rot)}
 
@@ -974,7 +978,7 @@ func _press_handles(wp: Vector2) -> bool:
 	if not (_sel.get("kind", "") in ["hook", "obj"]):
 		return false
 	var hd := _handles()
-	for k in ["rotate", "scale", "w", "h"]:
+	for k in ["rotate", "scale", "w", "h", "arrow"]:
 		var p: Vector2 = hd.get(k, Vector2.INF)
 		if p != Vector2.INF and wp.distance_to(p) < grab:
 			_begin_drag(k, wp)
@@ -1015,6 +1019,16 @@ func _drag_update(wp: Vector2) -> void:
 			h.pos = _snap_pos(_drag_orig.pos + (wp - _drag_start))
 		"rotate":
 			h.rot = _snap_angle((wp - h.pos).angle() + PI * 0.5)
+		"arrow":
+			# [CATAPULTE 2.4] la flèche suit le doigt : direction et longueur
+			var v: Vector2 = wp - h.pos
+			var ang: float = rad_to_deg(atan2(-v.y, v.x))
+			var ln: float = v.length() - CATAPULT_TIP_GAP / cam.zoom.x
+			if expert and magnet:
+				ang = snappedf(ang, SNAP_ANGLE_DEG)
+				ln = snappedf(ln, SNAP_GRID)
+			h.props.angle = wrapf(ang, -180.0, 180.0)
+			h.props.length = clampf(ln, DrawnLevel.CATAPULT_MIN_LEN, DrawnLevel.CATAPULT_MAX_LEN)
 		"w", "h":
 			# [FORMES 1.83] étirer une forme (largeur / hauteur ou profondeur)
 			var lp: Vector2 = (wp - h.pos).rotated(-float(h.rot))
@@ -2199,7 +2213,8 @@ const PALETTE := [
 	["Objets", [["hook", "Prise de grappin", ""], ["egg", "Œuf à grappiner", ""], ["boost", "Boost", ""],
 		["start", "Départ", ""], ["finish", "Arrivée", ""], ["checkpoint", "Point de passage", ""],
 		["sign", "Panneau flèche", ""], ["camera", "Zone de caméra", ""],
-		["bridge", "Pont magique", ""]]],   # [RÈGLES 1.90] mode enfant
+		["bridge", "Pont magique", ""],   # [RÈGLES 1.90] mode enfant
+		["catapult", "Traîneau-catapulte", ""]]],   # [CATAPULTE 2.4]
 	# [ICÔNES 1.82] plan décalé d'une version (la 1.82 est consacrée à
 	# l'ergonomie) ; [FORMES 1.83] les formes du terrain arrivent en deux fois
 	# (choix de l'équipe) : 10 formes en 1.83, balcon / plateforme-stalactite /
@@ -2238,6 +2253,7 @@ const PALETTE_TIPS := {
 	"sign": "Un panneau pour montrer le chemin (8 directions).",
 	"camera": "Tant que Pinpouin est dans cette zone, la caméra recule pour montrer la suite.",
 	"bridge": "Pont magique (mode enfant) : après 2 chutes au même trou, Pinpouin repart d'ici (le pont suivant).",
+	"catapult": "Une luge qui catapulte Pinpouin : il entre dedans, elle l'accélère jusqu'à la vitesse de fin et le lance. Tire la flèche pour régler l'angle et la longueur.",
 	"draw": "Le sol se trace avec l'outil Dessiner.",
 	"ramp": "Un tremplin : pose-le au bout d'un sol, il s'y colle. Étire-le avec les losanges.",
 	"halfpipe": "Un half-pipe creusé pour les figures : pose-le entre deux sols (il se colle aux bouts).",
@@ -2280,6 +2296,8 @@ func _palette_thumb(id: String) -> Array:
 			single = _tex("res://sprites/actors/boost/Speed_arrow1.png")
 		"sign":
 			single = _tex("res://sprites/levels/egg/panneau_droite.png")
+		"catapult":
+			single = _tex("res://sprites/actors/traineau/luge.png")   # [CATAPULTE 2.4]
 		"start":
 			single = _penguin_tex
 		"finish":
@@ -2455,7 +2473,8 @@ const OBJ_NAMES := {"egg": "Œuf à grappiner", "boost": "Boost", "start": "Dép
 	"balcony": "Balcon de glace", "stal": "Plateforme-stalactite", "cliff": "Falaise",   # [FORMES 2 1.86]
 	"void": "Zone de vide", "pillars": "Motif piliers", "bigegg": "Grand œuf", "endless": "Île + trou",   # [GROS BLOCS 1.89] (renommé en 1.90)
 	"bridge": "Pont magique",   # [RÈGLES 1.90]
-	"piece": "Morceau de glace"}   # [COPIES DU JEU 1.92]
+	"piece": "Morceau de glace",   # [COPIES DU JEU 1.92]
+	"catapult": "Traîneau-catapulte"}   # [CATAPULTE 2.4]
 const EGG_STYLE_NAMES := ["", "glace", "tacheté", "craquelé", "bonnet de neige", "bébé Pinpouin"]
 ## Types qu'on peut tourner (les autres restent droits)
 const ROTATABLE := ["egg", "boost", "arch", "podium", "bush", "igloo", "colisee", "ice1", "ice2", "ice3",
@@ -2504,6 +2523,8 @@ func _object_settings(col: VBoxContainer, title: Label) -> void:
 			_slider_row(col, "Hauteur", 600.0, 6000.0, 100.0, float(o.props.get("h", 1400.0)), func(v): _set_obj("h", v, true), func(v): return "%d px" % int(v))
 			if expert:
 				_slider_row(col, "Dézoom max", 0.1, 1.0, 0.05, float(o.props.get("zoom", 0.25)), func(v): _set_obj("zoom", v, true))
+		"catapult":
+			_catapult_settings(col, o)   # [CATAPULTE 2.4]
 		"checkpoint", "finish", "bridge":
 			if t == "checkpoint":
 				# [COPIES DU JEU 1.92] élan à la reprise (le Gruyère et L'Œuf
@@ -2597,6 +2618,8 @@ func _draw_objects(z: float, font: Font, fs: int) -> void:
 				draw_string(font, r.position + Vector2(12.0 / z, fs * 1.2), "Zone de caméra (dézoom %.2f)" % float(o.props.get("zoom", 0.25)), HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * 0.85), Color(0.85, 0.75, 1.0))
 			"bridge":
 				_draw_bridge(o.pos, 1.0, z)   # [RÈGLES 1.90]
+			"catapult":
+				_draw_catapult(o, z, font, fs, sel)   # [CATAPULTE 2.4]
 			"start", "finish":
 				pass   # dessinés avec le départ et l'arrivée (voir _draw)
 			_:
@@ -2619,8 +2642,144 @@ func _draw_objects(z: float, font: Font, fs: int) -> void:
 				draw_line(o.pos, hd.rotate, SELECT_COLOR, 3.0 / z)
 				draw_circle(hd.rotate, 14.0 / z, SELECT_COLOR)
 				draw_circle(hd.rotate, 8.0 / z, Color(0.1, 0.15, 0.3))
-			if not (o.type in ["start", "finish", "checkpoint"]):
+			if not (o.type in ["start", "finish", "checkpoint", "catapult"]):
 				draw_rect(Rect2(hd.scale - Vector2.ONE * 13.0 / z, Vector2.ONE * 26.0 / z), SELECT_COLOR)
+
+
+# --- [CATAPULTE 2.4] Traîneau-catapulte dans l'éditeur -------------------------------
+# Maquette validée par l'équipe (n° 4, 08/12) : on tire la FLÈCHE au bout du
+# rail pour régler l'angle et la longueur d'un seul geste ; le panneau donne
+# la sorte (rail fixe / luge libre), la direction, la longueur, la vitesse de
+# fin, et une carte « Calculé pour toi » : accélération (constante), temps
+# depuis l'arrêt, sommet du vol (sans l'air). La trajectoire du vol est
+# dessinée en pointillés (même physique que le jeu : gravité + air).
+
+## Écart (px à l'écran) entre le bout du rail et la poignée-flèche
+const CATAPULT_TIP_GAP := 60.0
+const CATAPULT_RAIL_COLOR := Color(0.87, 0.95, 1.0)
+const CATAPULT_TEX := "res://sprites/actors/traineau/luge.png"
+
+
+## Direction du rail d'un traîneau-catapulte (unitaire, repère du monde)
+func _catapult_dir(o: Dictionary) -> Vector2:
+	var cp := DrawnLevel.catapult_props(o)
+	if cp.kind == "free":
+		return Vector2(1.0 if absf(cp.angle) <= 90.0 else -1.0, 0.0)
+	var a: float = deg_to_rad(cp.angle)
+	return Vector2(cos(a), -sin(a))
+
+
+## Position (monde) de la poignée-flèche
+func _catapult_tip(o: Dictionary, z: float) -> Vector2:
+	var cp := DrawnLevel.catapult_props(o)
+	var a: float = deg_to_rad(cp.angle)
+	var d := Vector2(cos(a), -sin(a))
+	return o.pos + d * (cp.length + CATAPULT_TIP_GAP / z)
+
+
+## Vol simulé après la sortie (gravité du jeu + résistance de l'air, comme
+## Player.gd) : points du vol, au plus `tmax` s
+func _catapult_flight(o: Dictionary) -> PackedVector2Array:
+	var cp := DrawnLevel.catapult_props(o)
+	var d := _catapult_dir(o)
+	var p: Vector2 = o.pos + d * cp.length
+	var v: Vector2 = d * float(cp.speed)
+	var g := 800.0
+	var k := g * sin(deg_to_rad(10.0)) / (2000.0 * 2000.0)   # Player.drag_coefficient()
+	var pts := PackedVector2Array([p])
+	var dt := 1.0 / 30.0
+	for i in 150:
+		var spd := v.length()
+		v += (Vector2(0, g) - v * (k * spd)) * dt
+		p += v * dt
+		pts.append(p)
+	return pts
+
+
+func _draw_catapult(o: Dictionary, z: float, font: Font, fs: int, sel: bool) -> void:
+	var cp := DrawnLevel.catapult_props(o)
+	var d := _catapult_dir(o)
+	var end: Vector2 = o.pos + d * float(cp.length)
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	# vol en pointillés (et sommet)
+	var fl := _catapult_flight(o)
+	var top := fl[0]
+	for i in range(0, fl.size(), 2):
+		draw_circle(fl[i], maxf(6.0, 3.0 / z), Color(1, 1, 1, 0.55 if sel else 0.3))
+		if fl[i].y < top.y:
+			top = fl[i]
+	if sel and top.y < fl[0].y - 50.0:
+		draw_string(font, top + Vector2(20.0 / z, -10.0 / z), "sommet ≈ %d px" % int(fl[0].y - top.y),
+			HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * 0.85), Color(1, 0.9, 0.4))
+	# rail (luge sur rail) ou trait de poussée (luge libre)
+	if cp.kind == "rail":
+		draw_line(o.pos, end, Color(0, 0, 0), maxf(20.0, 6.0 / z))
+		draw_line(o.pos, end, CATAPULT_RAIL_COLOR, maxf(12.0, 3.0 / z))
+	else:
+		draw_dashed_line(o.pos, end, Color(1, 0.8, 0.2, 0.8), maxf(8.0, 2.0 / z), 40.0)
+	# la luge, en bas du rail (retournée si le rail part vers la gauche)
+	var tex: Texture2D = _tex(CATAPULT_TEX)
+	var left := d.x < -0.001
+	var n := Vector2(d.y, -d.x)
+	if left or (absf(d.x) <= 0.001 and d.y > 0.0):
+		n = -n
+	var ang := d.angle() + (PI if left else 0.0)
+	draw_set_transform_matrix(Transform2D(ang, o.pos + n * 25.0).scaled_local(Vector2(-1.0 if left else 1.0, 1.0)))
+	draw_texture_rect_region(tex, Rect2(-tex.get_size() * 0.5, tex.get_size()), Rect2(Vector2.ZERO, tex.get_size()))
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+	if bool(cp.start):
+		draw_string(font, o.pos + Vector2(-60, -70), "DÉPART", HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * 0.8), Color(1, 0.9, 0.4))
+	# poignée-flèche (sélectionné)
+	if sel:
+		var tip := _catapult_tip(o, z)
+		var a := (tip - end).angle()
+		draw_line(end, tip, SELECT_COLOR, 5.0 / z)
+		var w := 18.0 / z
+		draw_colored_polygon(PackedVector2Array([tip + Vector2(w * 1.4, 0).rotated(a), tip + Vector2(-w, w).rotated(a), tip + Vector2(-w, -w).rotated(a)]), SELECT_COLOR)
+		draw_circle(o.pos, 12.0 / z, SELECT_COLOR)
+
+
+## Panneau de réglages du traîneau-catapulte
+func _catapult_settings(col: VBoxContainer, o: Dictionary) -> void:
+	var cp := DrawnLevel.catapult_props(o)
+	# sorte : deux icônes (rail fixe / luge libre)
+	var row := _icon_row(col)
+	var b_rail := _icon_choice("catapulte_rail", row, "Sur rail fixe", "La luge accélère sur son rail, lance Pinpouin au bout, puis redescend vide et se réarme.", true, "Rail")
+	var b_free := _icon_choice("catapulte_libre", row, "Luge libre", "La luge part avec Pinpouin en suivant le sol, freine au bout (ou au bord d'un trou) et Pinpouin sort vers l'avant.", true, "Libre")
+	b_rail.button_pressed = cp.kind == "rail"
+	b_free.button_pressed = cp.kind == "free"
+	b_rail.pressed.connect(func(): _set_obj("kind", "rail", true); _rebuild_settings())
+	b_free.pressed.connect(func(): _set_obj("kind", "free", true); _rebuild_settings())
+	_slider_row(col, "Direction", -180.0, 180.0, 15.0 if magnet and expert else 1.0, float(cp.angle),
+		func(v): _set_obj("angle", v, true), func(v): return "%d°" % int(v))
+	_slider_row(col, "Longueur" if cp.kind == "rail" else "Poussée", DrawnLevel.CATAPULT_MIN_LEN, DrawnLevel.CATAPULT_MAX_LEN, 10.0, float(cp.length),
+		func(v): _set_obj("length", v, true), func(v): return "%d px" % int(v))
+	_slider_row(col, "Vitesse de fin", DrawnLevel.CATAPULT_MIN_SPEED, DrawnLevel.CATAPULT_MAX_SPEED, 50.0, float(cp.speed),
+		func(v): _set_obj("speed", v, true), func(v): return "%d px/s" % int(v))
+	if expert:
+		_slider_row(col, "Zone d'entrée", 40.0, 220.0, 10.0, float(cp.catch),
+			func(v): _set_obj("catch", v, true), func(v): return "%d px" % int(v))
+	_icon_toggle("catapulte_depart", _icon_row(col), "Départ du niveau", "Pinpouin commence assis dans cette luge ; elle part au premier appui (ou toute seule après 3 s).",
+		bool(cp.start), func(on): _set_obj("start", on, true))
+	# carte « Calculé pour toi »
+	var acc: float = SledCatapult.accel_for(cp.speed, cp.length)
+	var t0: float = cp.speed / maxf(1.0, acc)
+	var t1: float = 0.0
+	var v_in := 1000.0
+	if v_in < cp.speed:
+		var a1: float = (cp.speed * cp.speed - v_in * v_in) / (2.0 * cp.length)
+		t1 = (cp.speed - v_in) / maxf(1.0, a1)
+	var apex: float = SledCatapult.apex_height(cp.speed, cp.angle) if cp.kind == "rail" else 0.0
+	var info := Label.new()
+	# (lignes courtes, sans retour à la ligne automatique : dans le panneau à
+	# défilement, un texte « autowrap » n'affichait que sa 1re ligne)
+	info.text = "Calculé pour toi\nAccélération : %d px/s²\nDepuis l'arrêt : %.2f s\nEntré à 1 000 px/s : %.2f s" % [int(acc), t0, t1]
+	if cp.kind == "rail":
+		info.text += "\nSommet du vol : ≈ %d px" % int(apex)
+	info.autowrap_mode = TextServer.AUTOWRAP_OFF
+	info.add_theme_color_override("font_color", Color(1, 0.92, 0.55))
+	info.add_theme_font_size_override("font_size", 15)
+	col.add_child(info)
 
 
 # --- [FORMES 1.83] Formes du terrain dans l'éditeur ---------------------------------

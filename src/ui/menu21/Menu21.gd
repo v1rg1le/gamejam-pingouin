@@ -912,6 +912,8 @@ const RACES := [
 	["res://src/levels/LevelEgg.tscn", "L'Œuf", 3],
 	["res://src/levels/LevelGruyere.tscn", "Le Gruyère de glace", 3],
 	["res://src/levels/LevelGruyereSurprise.tscn", "Gruyère surprise", 3],
+	# [CATAPULTE 2.4] niveau de test des traîneaux-catapultes
+	["res://src/levels/LevelCatapultes.tscn", "Catapultes", 2],
 ]
 ## Les terrains sans arrivée (glisse libre en Chill, défis figures en Score) :
 ## [scène, nom, petite ligne (ambiance)]

@@ -1164,6 +1164,23 @@ static func _hash_of(data: Dictionary) -> String:
 	return h
 
 
+## [CATAPULTE 2.4] Ouvre un niveau dessiné livré avec le jeu à un autre
+## endroit que OFFICIAL_DIR (ex. le niveau de test « Catapultes », joué comme
+## un niveau du jeu : il n'apparaît pas dans la Communauté). Lecture seule.
+static func open_builtin(path: String) -> bool:
+	var data = _read_file(path)
+	if data == null:
+		return false
+	_loaded = true
+	current_id = "jeu-" + path.get_file().get_basename()
+	current_name = str(data.get("name", current_id))
+	current_author = str(data.get("author", ""))
+	current_gold = float(data.get("gold_time", 0.0))
+	is_official = true
+	_apply(data)
+	return true
+
+
 ## Ouvre un niveau de la communauté (lecture seule)
 static func open_official(slug: String) -> bool:
 	var data = _read_file(OFFICIAL_DIR.path_join(slug + ".json"))
@@ -1258,7 +1275,13 @@ static func start_point_near(x: float) -> Vector2:
 #              tant que Pinpouin est dedans, la caméra garde toute la zone
 #              à l'écran (dézoom jusqu'à props.zoom) ;
 #   arch, podium, bush, igloo, colisee, ice1, ice2, ice3 : décors (scènes
-#              du jeu, plantés dans la neige par IceStyle comme partout).
+#              du jeu, plantés dans la neige par IceStyle comme partout) ;
+#   catapult   [CATAPULTE 2.4] traîneau-catapulte (SledCatapult.gd) : pos = bas
+#              du rail ; props.kind "rail" / "free", props.angle (degrés,
+#              -180..180, 0 = droite, 90 = haut), props.length (px),
+#              props.speed (vitesse de fin, px/s), props.catch (rayon de la
+#              zone d'entrée, px : plus grand pour les luges prises en vol),
+#              props.start (Pinpouin commence assis dedans).
 
 ## Scène de chaque décor
 const DECOR_SCENES := {
@@ -1281,6 +1304,7 @@ const OBJECT_HALF := {
 	"bush": Vector2(110, 80), "igloo": Vector2(200, 140), "colisee": Vector2(300, 220), "ice1": Vector2(120, 120),
 	"ice2": Vector2(120, 120), "ice3": Vector2(80, 80),
 	"bridge": Vector2(90, 70),   # [RÈGLES 1.90] pont magique
+	"catapult": Vector2(70, 50),   # [CATAPULTE 2.4] la luge (le rail se règle avec sa flèche)
 }
 ## Tous les types connus (vérification des codes reçus)
 const VALID_TYPES := ["egg", "boost", "start", "finish", "checkpoint", "sign", "camera",
@@ -1292,7 +1316,8 @@ const VALID_TYPES := ["egg", "boost", "start", "finish", "checkpoint", "sign", "
 	"balcony", "stal", "cliff",   # [FORMES 2 1.86]
 	"void", "pillars", "bigegg", "endless",   # [GROS BLOCS 1.89]
 	"bridge",   # [RÈGLES 1.90] pont magique du mode enfant
-	"piece"]   # [COPIES DU JEU 1.92] morceau de glace copié d'un niveau du jeu
+	"piece",   # [COPIES DU JEU 1.92] morceau de glace copié d'un niveau du jeu
+	"catapult"]   # [CATAPULTE 2.4] traîneau-catapulte
 ## Types dont il ne peut y avoir qu'un seul exemplaire
 const UNIQUE_TYPES := ["start", "finish"]
 
@@ -1315,10 +1340,39 @@ static func make_object(type: String, pos: Vector2) -> Dictionary:
 			props = {"dir": "droite"}
 		"camera":
 			props = {"w": 2400.0, "h": 1400.0, "zoom": 0.25}
+		"catapult":
+			# [CATAPULTE 2.4] réglages de la maquette du créateur (n° 4) :
+			# rail fixe, 60°, 600 px, 2 400 px/s
+			props = catapult_defaults()
 		_:
 			if SHAPE_DEFAULTS.has(type):
 				props = (SHAPE_DEFAULTS[type] as Dictionary).duplicate()   # [FORMES 1.83] taille « Moyen »
 	return {"type": type, "pos": pos, "rot": 0.0, "scale": 1.0, "props": props}
+
+
+## [CATAPULTE 2.4] Réglages d'un nouveau traîneau-catapulte
+static func catapult_defaults() -> Dictionary:
+	return {"kind": "rail", "angle": 60.0, "length": 600.0, "speed": 2400.0, "catch": 64.0, "start": false}
+
+
+## [CATAPULTE 2.4] Réglages d'un traîneau-catapulte, bornés (un code reçu
+## ne peut pas donner une luge de 50 000 px ni une vitesse absurde)
+static func catapult_props(o: Dictionary) -> Dictionary:
+	var p: Dictionary = o.get("props", {})
+	var d := catapult_defaults()
+	return {
+		"kind": "free" if str(p.get("kind", d.kind)) == "free" else "rail",
+		"angle": clampf(float(p.get("angle", d.angle)), -180.0, 180.0),
+		"length": clampf(float(p.get("length", d.length)), CATAPULT_MIN_LEN, CATAPULT_MAX_LEN),
+		"speed": clampf(float(p.get("speed", d.speed)), CATAPULT_MIN_SPEED, CATAPULT_MAX_SPEED),
+		"catch": clampf(float(p.get("catch", d.catch)), 40.0, 220.0),
+		"start": bool(p.get("start", false)),
+	}
+## [CATAPULTE 2.4] bornes des réglages (créateur)
+const CATAPULT_MIN_LEN := 150.0
+const CATAPULT_MAX_LEN := 2000.0
+const CATAPULT_MIN_SPEED := 600.0
+const CATAPULT_MAX_SPEED := 4000.0
 
 
 ## Demi-taille d'un objet (zone de caméra : son rectangle ; sinon OBJECT_HALF x taille)

@@ -34,11 +34,37 @@ const ICE_COLOR = Color(0.694118, 0.862745, 0.956863, 1)
 ## Pente de la piste de freinage après l'arrivée (légère descente)
 const RUNOUT_SLOPE = 0.03
 
+## [CATAPULTE 2.4] Niveau dessiné livré avec le jeu (ex. le niveau de test
+## « Catapultes », res://src/levels/catapult/catapultes.json) : s'il est
+## donné, on construit CE niveau (lecture seule) au lieu du niveau ouvert dans
+## le créateur, puis on remet le créateur exactement comme il était (le
+## joueur retrouve son niveau en cours).
+@export var builtin_path: String = ""
+const CATAPULT_RES := preload("res://src/levels/catapult/SledCatapult.tscn")
+var _bridges_cache = null   # [CATAPULTE 2.4] ponts magiques du niveau livré
+
 var _islands: Array = []   # les îlots (PackedVector2Array), copiés depuis DrawnLevel
 var _bottom: float = INF   # [FORMES 1.83] fond commun des îlots (y du monde)
 
 
 func _ready() -> void:
+	# [CATAPULTE 2.4] niveau livré : on l'ouvre le temps de la construction
+	if builtin_path != "":
+		var keep := DrawnLevel._state()
+		var keep_loaded: bool = DrawnLevel._loaded
+		var keep_return: String = DrawnLevel.return_scene
+		DrawnLevel.open_builtin(builtin_path)
+		DrawnLevel.return_scene = "res://src/screens/LevelSelectionScreen.tscn"
+		_bridges_cache = DrawnLevel.bridge_points()
+		_build_level()
+		DrawnLevel._back_to(keep)
+		DrawnLevel._loaded = keep_loaded
+		DrawnLevel.return_scene = keep_return
+		return
+	_build_level()
+
+
+func _build_level() -> void:
 	DrawnLevel.load_once()
 	_islands = DrawnLevel.islands()
 	_setup_ambiance()   # [RÈGLES 1.90] ciel choisi par le créateur
@@ -179,7 +205,7 @@ func _setup_ambiance() -> void:
 ## Pont magique le plus proche APRÈS l'abscisse `x` (null s'il n'y en a pas) :
 ## KidAssist y pose Pinpouin après 2 chutes au même trou (mode enfant)
 func kid_bridge_after(x: float):
-	for p in DrawnLevel.bridge_points():
+	for p in (_bridges_cache if _bridges_cache != null else DrawnLevel.bridge_points()):
 		if (p as Vector2).x > x + 100.0:
 			return p
 	return null
@@ -269,6 +295,18 @@ func _build_objects() -> void:
 				add_child(spr)
 			"bridge":
 				pass   # [RÈGLES 1.90] pont magique : un repère pour le mode enfant (kid_bridge_after), rien à construire
+			"catapult":
+				# [CATAPULTE 2.4] traîneau-catapulte (SledCatapult.gd)
+				var cp := DrawnLevel.catapult_props(o)
+				var c = CATAPULT_RES.instantiate()
+				c.position = o.pos
+				c.kind = cp.kind
+				c.angle_deg = cp.angle
+				c.length = cp.length
+				c.end_speed = cp.speed
+				c.entry_radius = cp.catch
+				c.start_ride = cp.start
+				add_child(c)
 			"camera":
 				var h := DrawnLevel.object_half(o)
 				_cameras.append({"rect": Rect2(o.pos - h, h * 2.0), "zoom": clampf(float(o.props.get("zoom", 0.25)), 0.1, 1.0)})
@@ -322,7 +360,7 @@ func _add_egg(o: Dictionary) -> void:
 ## Sorti de _add_shape pour servir aussi aux autres morceaux des gros blocs.
 ## `poly` vide = bordure seule (posée sur un autre morceau) ; `hook` faux =
 ## groupe « no_hook » (le grappin ne s'y prend pas)
-func _shape_body(poly: PackedVector2Array, top: PackedVector2Array, hook: bool) -> void:
+func _shape_body(poly: PackedVector2Array, top: PackedVector2Array, hook: bool) -> StaticBody2D:
 	var body := StaticBody2D.new()
 	body.collision_layer = 2
 	if poly.size() >= 3:
@@ -346,6 +384,7 @@ func _shape_body(poly: PackedVector2Array, top: PackedVector2Array, hook: bool) 
 	if not hook:
 		body.add_to_group("no_hook")
 	add_child(body)
+	return body   # [CATAPULTE 2.4] (pour habiller un morceau en roche)
 
 
 ## [FORMES 2 1.86] Glaçons des plateformes-stalactites (images de L'Œuf)
@@ -365,9 +404,18 @@ func _add_shape(o: Dictionary) -> void:
 		_add_carved(o)   # [TAILLÉE 1.85] caverne taillée à la main
 		return
 	var g := DrawnLevel.shape_geometry(o, _bottom)
+	# [CATAPULTE 2.4] morceaux des niveaux livrés : fond de galerie (décor
+	# sans collision, derrière tout) ou morceau en roche (comme les cavernes)
+	if o.type == "piece" and bool(o.props.get("bg", false)):
+		_add_gallery_backdrop(g.poly)
+		return
 	# plafond lisse = non accrochable (comme la roche des cavernes)
 	# [COPIES DU JEU 1.92] un morceau copié peut aussi être non accrochable
-	_shape_body(g.poly, g.top, not (o.type in ["ceiling", "piece"] and DrawnLevel.shape_prop(o, "hook") < 0.5))
+	var main_body := _shape_body(g.poly, g.top, not (o.type in ["ceiling", "piece"] and DrawnLevel.shape_prop(o, "hook") < 0.5))
+	if o.type == "piece" and bool(o.props.get("rock", false)):
+		for c in main_body.get_children():
+			if c is Polygon2D:
+				CaveGenerator.skin_rock(c)
 	# [GROS BLOCS 1.89] autres morceaux du bloc (piliers, rampe d'accueil de la
 	# zone de vide, île d'arrivée du tronçon, plafonds-guides lisses…) :
 	# construits de la même façon ; un morceau sans contour (poly vide) n'est
@@ -401,6 +449,24 @@ func _add_shape(o: Dictionary) -> void:
 		ba.in_air = false
 		ba.arrow_scale = 2.0
 		add_child(ba)
+
+
+## [CATAPULTE 2.4] Fond d'une galerie taillée à la main dans un niveau livré :
+## le voile de glace des cavernes (CaveGenerator.gallery_tile), sans
+## collision, derrière tout (on voit qu'on est DANS la montagne)
+func _add_gallery_backdrop(poly: PackedVector2Array) -> void:
+	if poly.size() < 3:
+		return
+	var f := Polygon2D.new()
+	f.polygon = poly
+	f.texture = CaveGenerator.gallery_tile()
+	f.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	f.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	f.texture_scale = Vector2.ONE / 6.0
+	f.color = Color(0.75, 0.82, 0.92, 1.0)
+	f.z_index = -20
+	f.set_meta("ice_style", true)   # IceStyle n'y touche pas
+	add_child(f)
 
 
 # --- [CAVERNE 1.84] Cavernes générées --------------------------------------------

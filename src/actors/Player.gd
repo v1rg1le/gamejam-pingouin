@@ -396,6 +396,61 @@ var _safe_ground_timer: float = 0.0
 var _respawning: bool = false
 
 
+# --- [CATAPULTE 2.4] Pinpouin dans un traîneau-catapulte (SledCatapult.gd) ------
+## Luge qui porte Pinpouin (null = pas dans une luge). Sur rail, c'est elle
+## qui le déplace à chaque image ; en luge libre, la glisse normale continue
+## et la luge ajoute sa poussée. Pas de figures ni de grappin dedans : seul
+## SAUT compte (sortir plus tôt).
+var sled_ride: Node = null
+## "rail" ou "free" (voir SledCatapult.kind)
+var sled_mode: String = ""
+## Vrai pendant le vol qui suit une sortie de luge sur rail (jusqu'au sol) :
+## le pilote du mode enfant (KidAssist) ne touche à rien pendant ce vol
+## (sinon sa poussée et son grappin déviaient le vol, et il ratait la luge
+## suivante de l'échelle de catapultes)
+var sled_flight: bool = false
+
+
+## Pinpouin entre dans une luge : grappin rangé, turbo coupé, son image est
+## cachée (la luge montre Pinpouin assis, pose « plié »).
+func sled_enter(sled: Node, mode: String) -> void:
+	sled_ride = sled
+	sled_mode = mode
+	chain.release()
+	chain_velocity = Vector2.ZERO
+	_pad_boost_left = 0.0
+	rotation = 0.0
+	animated_sprite.visible = false
+	_fall_timer = 0.0
+	_doomed_timer = 0.0
+	_last_support_y = global_position.y
+
+
+## Pinpouin sort de la luge en `pos` avec la vitesse `vel` (dans l'axe du
+## rail, ou vers l'avant pour la luge libre). Les commandes reprennent.
+func sled_exit(pos: Vector2, vel: Vector2, mode: String) -> void:
+	sled_ride = null
+	sled_mode = ""
+	animated_sprite.visible = true
+	animated_sprite.modulate.a = 1.0
+	if mode == "rail":
+		global_position = pos
+		_velocity = vel
+		velocity = vel
+		_states.go_to_state(self, "in_air")
+		sled_flight = true
+	else:
+		_velocity = vel
+		if not is_on_ground:
+			_states.go_to_state(self, "in_air")
+	_last_support_y = global_position.y   # la luge comptait comme un appui
+	_fall_timer = 0.0
+	_doomed_timer = 0.0
+	if landing != null:
+		landing.fresh_spawn = true   # pas de « TAIL ! » gratuit en sortant
+	Sfx.voice("voix_hop")
+
+
 func _ready():
 	# [PHYSIQUE 1.10] réglages de glisse choisis dans le panneau F2 (s'il y en a)
 	PhysicsTuner.apply_to(self)
@@ -432,6 +487,19 @@ func _physics_process(delta: float) -> void:
 	if _respawning:
 		return  # [MORT / RESPAWN] le pingouin est "gelé" pendant la petite animation de respawn
 
+	# [CATAPULTE 2.4] sur un rail, c'est la luge qui déplace Pinpouin (pas de
+	# gravité, pas de collision, pas de commandes à part SAUT)
+	if sled_ride != null and not is_instance_valid(sled_ride):
+		sled_exit(global_position, _velocity, "free")   # luge supprimée (sécurité)
+	if sled_ride != null and sled_mode == "rail":
+		sled_ride.rail_step(self, delta)
+		velocity = _velocity
+		_fall_timer = 0.0
+		_doomed_timer = 0.0
+		if sled_ride != null:
+			_last_support_y = global_position.y
+		return
+
 	# [1.67] un capteur tourné vers le HAUT (Pinpouin à l'envers, en figure ou
 	# au balancier) qui touche un plafond ne compte pas comme sol (voir
 	# _ray_sees_floor) : avant, Pinpouin pouvait rester « posé » sous un
@@ -441,13 +509,19 @@ func _physics_process(delta: float) -> void:
 	is_on_ground = r_ok and l_ok
 	is_almost_on_ground = (r_ok and !l_ok) or (!r_ok and l_ok)
 
+	if is_on_ground or chain.hooked:
+		sled_flight = false   # [CATAPULTE 2.4] fin du vol de la catapulte
 	# [SAUT MUR 1.58] on retient la pente du dernier sol touché (saut coyote)
 	if is_on_ground:
 		var gn := _get_ground_normal()
 		if gn != Vector2.ZERO:
 			_last_ground_normal = gn
 
-	handle_input(delta)
+	# [CATAPULTE 2.4] luge libre : seules les commandes de la luge (SAUT)
+	if sled_ride != null and sled_mode == "free":
+		sled_ride.free_input(self, delta)
+	else:
+		handle_input(delta)
 
 	if abs(_velocity.x) > 10:
 		facing = 1 if _velocity.x > 0 else -1
@@ -479,6 +553,9 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_velocity = _apply_godot3_slide(velocity_before)
 	_unstick_from_ground()   # [SOL 1.9]
+	# [CATAPULTE 2.4] luge libre : poussée le long du sol, sortie au bout
+	if sled_ride != null and sled_mode == "free":
+		sled_ride.free_step(self, delta)
 	landing.update(delta)    # [ATTERRISSAGES 1.40] pattes / nose / chute
 	_update_speed_trail()    # [PHYSIQUE 1.10] (en l'air seulement depuis 1.31)
 	_update_snow_spray()     # [NEIGE 1.31] gerbe de neige et de glace au sol
@@ -1051,6 +1128,9 @@ var death_guard := Callable()
 func die() -> void:
 	if _respawning:
 		return
+	# [CATAPULTE 2.4] (sécurité) une chute pendant une luge : on en sort d'abord
+	if sled_ride != null and is_instance_valid(sled_ride):
+		sled_ride.force_release(self)
 	if death_guard.is_valid() and death_guard.call():
 		_fall_timer = 0.0
 		_doomed_timer = 0.0
@@ -1137,6 +1217,7 @@ func _do_respawn() -> void:
 	_states.go_to_state(self, "in_air")
 	camera.reset_smoothing()  # la caméra saute directement au pingouin
 	Sfx.play("reapparition", -4.0)   # [BRUITAGES 1.34] petit « pop »
+	get_tree().call_group("sled_catapult", "on_player_respawn")   # [CATAPULTE 2.4]
 	_respawning = false
 	emit_signal("respawned")
 
@@ -1149,6 +1230,9 @@ func _do_respawn() -> void:
 func teleport_to(pos: Vector2, vel: Vector2) -> void:
 	if _respawning:
 		return
+	# [CATAPULTE 2.4] (sécurité) on quitte la luge avant d'être déplacé
+	if sled_ride != null and is_instance_valid(sled_ride):
+		sled_ride.force_release(self)
 	_respawning = true
 	_pad_boost_left = 0.0   # [BOOST 1.65] pas de turbo qui continue après une mort
 	chain.release()

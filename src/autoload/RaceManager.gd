@@ -101,6 +101,10 @@ const MEDAL_GOLD := {
 	# 59,92 s, Corridor 59,55 -> 60,28, Nice Slope 36,25 -> 35,78 : sous l'or,
 	# médailles gardées. Course finale du Tutoriel avec les règles 1.99 :
 	# tuto_bot 13,20 s : or 13,5 gardé.
+	# [CATAPULTE 2.4] niveau de test « Catapultes » : bot sans rien toucher
+	# 45,7 s (la luge du départ part seule après 3 s), en partant tout de
+	# suite 43,1 s ; mode enfant 45,6 s, 0 chute
+	"LevelCatapultes": 43.5,
 	"LevelBateau": 13.5,          # [1.53] bot 12,38 à 13,27 s selon les figures tirées (1.49 : 13, trop juste ; 1.48 : 13,5)
 	"LevelRandomFlat": 62.0,      # bot 61,55 s avec figures, 64,15 sans (1.48 : 64)
 	"LevelRandomCorridor": 61.5,  # [1.53] bot 61,13 s avec figures (glisse lissée) ; 1.49 : 62 (bot 62,00) ; 1.48 : 66,5

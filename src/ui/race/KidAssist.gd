@@ -443,6 +443,15 @@ func _update_pilot(delta: float) -> void:
 		_start_pilot()
 	if not pilot:
 		return
+	# [CATAPULTE 2.4] dans une luge, ou pendant le vol qui suit une catapulte :
+	# le pilote ne touche à rien (la luge vise pour lui ; pousser ou lancer
+	# le grappin déviait le vol et faisait rater la luge suivante)
+	if player.get("sled_ride") != null or player.get("sled_flight"):
+		for a in ["move_right", "move_left", "pump", "trix", "hook"]:
+			Input.action_release(a)
+		_hook_target = null
+		player.pilot_aim = Vector2.ZERO
+		return
 	var space: PhysicsDirectSpaceState2D = player.get_world_2d().direct_space_state
 	var course = get_tree().get_first_node_in_group("course_direction")
 	var fwd: float = 1.0

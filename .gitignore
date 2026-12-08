@@ -12,3 +12,4 @@ export/*
 build/
 *.keystore
 __pycache__/
+tools/catapulte/plan_catapultes.png
