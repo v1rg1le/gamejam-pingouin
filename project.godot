@@ -15,7 +15,7 @@ ss2d/version="3.3.2"
 [application]
 
 config/name="Pinpouin"
-config/version="2.6"
+config/version="2.7"
 config/quit_on_go_back=false
 run/main_scene="res://src/screens/MainScreen.tscn"
 config/features=PackedStringArray("4.7")
@@ -31,6 +31,7 @@ run/max_fps=60
 Settings="*res://src/autoload/Settings.gd"
 MusicController="*res://src/audio/MusicController.tscn"
 TouchControls="*res://src/ui/touch/TouchControls.gd"
+TouchScroll="*res://src/autoload/TouchScroll.gd"
 RaceManager="*res://src/autoload/RaceManager.gd"
 NetSession="*res://src/autoload/NetSession.gd"
 PhysicsTuner="*res://src/autoload/PhysicsTuner.gd"

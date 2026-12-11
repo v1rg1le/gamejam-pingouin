@@ -66,6 +66,14 @@ static var custom_return := "res://src/screens/LevelSelectionScreen.tscn"
 #  Thème commun
 # =============================================================================
 static var _theme: Theme = null
+## [TACTILE 2.7] curseurs en taille « pouce » (mode tactile) ou normale.
+static var _touch_sliders := false
+## [TACTILE 2.7] rond du curseur (px) : normal / tactile.
+const SLIDER_GRABBER := 30
+const SLIDER_GRABBER_TOUCH := 48
+## [TACTILE 2.7] demi-épaisseur de la barre (px) : 6 -> barre de 12 ; 9 -> 18.
+const SLIDER_HALF_BAR := 6
+const SLIDER_HALF_BAR_TOUCH := 9
 
 ## Le thème des menus 2.1 (créé une seule fois). Variantes de bouton :
 ##   « PrimaryButton » (jaune, l'action principale de l'écran),
@@ -128,6 +136,8 @@ static func theme() -> Theme:
 	t.set_icon("grabber", "HSlider", _circle_icon(30, Color.WHITE, Color(0, 0, 0, 0)))
 	t.set_icon("grabber_highlight", "HSlider", _circle_icon(30, Color.WHITE, YEL))
 	t.set_icon("grabber_disabled", "HSlider", _circle_icon(30, Color(1, 1, 1, 0.4), Color(0, 0, 0, 0)))
+	# [TACTILE 2.7] en mode tactile, curseurs plus gros (voir set_touch_sliders)
+	_slider_sizes(t, _touch_sliders)
 	t.set_stylebox("focus", "HSlider", _focus_box(10))
 	# --- champs de texte : creux sombre, texte blanc
 	for type in ["LineEdit", "TextEdit"]:
@@ -642,6 +652,30 @@ static func segmentize(choice: OptionButton, min_w: float = 0.0) -> HFlowContain
 	parent.move_child(flow, choice.get_index() + 1)
 	choice.visible = false
 	return flow
+
+
+## [TACTILE 2.7] Appelé par TouchScroll quand on passe en mode tactile (ou
+## qu'on le quitte) : rond 48 px et barre 18 px au pouce, 30 px / 12 px sinon.
+## Le thème est partagé par tous les menus : ils se mettent à jour tout seuls.
+static func set_touch_sliders(touch: bool) -> void:
+	if touch == _touch_sliders and _theme != null:
+		return
+	_touch_sliders = touch
+	if _theme != null:
+		_slider_sizes(_theme, touch)
+
+
+## [TACTILE 2.7] Écrit dans le thème les tailles du curseur (rond + barre),
+## mêmes couleurs que d'habitude.
+static func _slider_sizes(t: Theme, touch: bool) -> void:
+	var d := SLIDER_GRABBER_TOUCH if touch else SLIDER_GRABBER
+	var half := SLIDER_HALF_BAR_TOUCH if touch else SLIDER_HALF_BAR
+	t.set_stylebox("slider", "HSlider", _flat(PANEL_DARK, half, 0, Color.TRANSPARENT, 0, half))
+	t.set_stylebox("grabber_area", "HSlider", _flat(BTN, half, 0, Color.TRANSPARENT, 0, half))
+	t.set_stylebox("grabber_area_highlight", "HSlider", _flat(YEL, half, 0, Color.TRANSPARENT, 0, half))
+	t.set_icon("grabber", "HSlider", _circle_icon(d, Color.WHITE, Color(0, 0, 0, 0)))
+	t.set_icon("grabber_highlight", "HSlider", _circle_icon(d, Color.WHITE, YEL))
+	t.set_icon("grabber_disabled", "HSlider", _circle_icon(d, Color(1, 1, 1, 0.4), Color(0, 0, 0, 0)))
 
 
 ## Ligne « titre ........ valeur » au-dessus d'un curseur existant : la valeur

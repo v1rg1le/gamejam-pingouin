@@ -461,7 +461,28 @@ func _ready():
 	#   touche une surface presque de face (< 15°) -> autre source de "vitesse 0".
 	motion_mode = CharacterBody2D.MOTION_MODE_FLOATING
 	wall_min_slide_angle = 0.0
-	max_slides = 4  # valeur par défaut de Godot 3
+	# [CALAGE 2.7] Correction du « ralentissement à grande vitesse au sol »
+	# (enquête du 11/12, rapport « Rapport ralentissements à grande vitesse »).
+	# Constat : le sol lissé est une suite de petits segments (< 1°). À grande
+	# vitesse, la capsule couchée de Pinpouin en touchait 4 dans la même image ;
+	# à chaque contact, Godot ne l'avançait que de quelques pixels, puis il
+	# s'arrêtait au bout de max_slides = 4 contacts. Résultat : Pinpouin
+	# avançait 3 à 8 fois moins vite que sa vitesse (ex. 2560 px/s affichés,
+	# ~450 px/s réels pendant 0,5 s), alors que _velocity restait intacte
+	# (invisible pour le compteur). Ça touchait 0,4 % des images au sol sous
+	# 1000 px/s et 12 % au-dessus de 2500 px/s.
+	#  - max_slides : 4 -> 8 (ancienne valeur, celle de Godot 3, gardée ici
+	#    pour mémoire : 4). Sécurité : s'il reste un calage, il est bien plus rare.
+	max_slides = 8
+	#  - safe_margin : 0,08 (défaut Godot) -> 0,2 px. C'est la petite distance que
+	#    Godot garde entre le corps et ce qu'il touche. À 0,08 la capsule
+	#    « accrochait » les jointures entre segments ; à 0,2 elle glisse dessus
+	#    (invisible à l'écran). Aux bots (avec max_slides = 8) : 0 calage sur
+	#    21 parties, contre 2,66 % des images au sol avant.
+	#    Pourquoi pas 0,5 (essayé aussi, 0 calage) : le bot des médailles ratait
+	#    alors un trou de Gruyère en boucle (111 s -> 175 s) ; à 0,2 il reste à
+	#    114 s. 0,2 corrige le calage en changeant le moins possible le reste.
+	safe_margin = 0.2
 
 	# [ATTERRISSAGES 1.40]
 	landing = LandingStyle.new()
