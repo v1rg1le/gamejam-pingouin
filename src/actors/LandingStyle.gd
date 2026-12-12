@@ -209,6 +209,28 @@ const FEET_DRIFT_DEG := 6.0           # (°/s) petite dérive qui le fait partir
 const FEET_TERRAIN_GAIN := 0.3        # part du changement d'angle du sol qui le fait pencher   # [FEET 2.11] 0.6 au départ : chute en ~1 s au test, trop dur
 const FEET_ZONE_RETURN_DEG := 20.0    # (°/s) redressement dans les zones BACK / FRONT FOOT
 var _drift_t := 0.0
+
+# -----------------------------------------------------------------------------
+#  [IDLE LENT 2.12] Trop lent pour tenir debout -> retour à l'idle
+# -----------------------------------------------------------------------------
+#  Demande de l'équipe : « Si on a une vitesse trop faible je ne veux pas qu'on
+#  puisse faire de figure back feet et front feet mais retourne à un état qui
+#  est l'idle. » Choix validés : seuil 200 px/s ; les points déjà gagnés sont
+#  ENCAISSÉS (comme si Pinpouin se redressait) ; FEET RIDE et Beak ride aussi.
+#  - Au sol, debout (FEET RIDE, BACK FOOT, FRONT FOOT ou Beak ride), si la
+#    vitesse reste sous FEET_MIN_SPEED pendant FEET_SLOW_TIME : la figure en
+#    cours se termine (« ok » = points gagnés), l'inclinaison revient à 0 et
+#    Pinpouin quitte la posture debout (ride_pose « belly », la posture de
+#    repos du jeu ; il ne redevient « debout » qu'au prochain atterrissage).
+#  - FEET_SLOW_TIME (0,3 s) évite de couper une figure quand la vitesse ne
+#    fait que passer près de 0 (demi-tour en haut d'un half-pipe, bosse).
+#  - Tant que Pinpouin reste lent au sol sans toucher Avancer / Reculer,
+#    l'animation « idle » est jouée (_slow_idle) ; dès qu'il avance de
+#    nouveau (touche, pente, PUMP) l'état au sol reprend son animation.
+const FEET_MIN_SPEED := 200.0         # (px/s) en dessous : plus de figure debout
+const FEET_SLOW_TIME := 0.3           # (s) durée sous le seuil avant le retour à l'idle
+var _slow_t := 0.0                    # temps passé sous le seuil, debout au sol
+var _slow_idle := false               # vrai : on montre l'idle tant qu'il reste lent
 var _prev_ground_rot := INF
 
 # =============================================================================
@@ -320,7 +342,33 @@ func update(delta: float) -> void:
 		_air_time = 0.0
 	_was_grounded = grounded
 	_update_tail_balance(delta, grounded, hooked)   # [TAIL 1.50]
+	_update_slow_idle(grounded, hooked)             # [IDLE LENT 2.12]
 	_update_feet_visual(delta)
+
+
+## [IDLE LENT 2.12] Après un retour à l'idle (voir l'en-tête) : on montre
+## l'animation « idle » tant que Pinpouin reste lent, au sol, sans toucher
+## Avancer / Reculer. Sinon on rend la main à l'état au sol (son animation
+## habituelle, par play_ground_anim) et on arrête de s'en occuper.
+func _update_slow_idle(grounded: bool, hooked: bool) -> void:
+	if not _slow_idle:
+		return
+	var st = player._states.current
+	var anims := {"SLIDING": "sliding", "RUNNING": "running", "PUMPING": "pumping", "IDLE": "idle"}
+	var moving_input: bool = absf(Input.get_action_strength("move_right") - Input.get_action_strength("move_left")) > 0.1
+	var still_slow: bool = grounded and not hooked and st.super_state_name == "ON_GROUND" \
+		and player._velocity.length() <= FEET_MIN_SPEED and ride_pose != "feet"
+	if not still_slow or moving_input or Input.is_action_pressed("pump"):
+		_slow_idle = false
+		# on rend à l'état au sol son animation (s'il est toujours au sol)
+		if st.super_state_name == "ON_GROUND" and anims.has(st.sub_state_name):
+			player.play_ground_anim(anims[st.sub_state_name])
+		return
+	if player.anim_player.current_animation != "idle":
+		player.anim_player.play("idle")
+	# le dessin aussi tout de suite (l'AnimationPlayer ne le pose qu'à son tour)
+	if player.animated_sprite.animation != &"idle":
+		player.animated_sprite.play(&"idle")
 
 
 func _on_landing(st) -> void:
@@ -450,12 +498,29 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 		if not manual_paused and not landing_frame:
 			tail_tilt = 0.0
 		_prev_ground_rot = INF   # [FEET 2.11]
+		_slow_t = 0.0            # [IDLE LENT 2.12]
 		return
 	if manual_paused:
 		# petit saut (moins de MIN_AIR_TIME : pas un « atterrissage ») : on
 		# reprend là où on en était
 		manual_paused = false
 		tail_tilt = _paused_tilt
+	# [IDLE LENT 2.12] trop lent depuis FEET_SLOW_TIME : fin de la figure
+	# (points gagnés) et retour à l'idle (voir l'en-tête « IDLE LENT 2.12 »)
+	if player._velocity.length() < FEET_MIN_SPEED:
+		_slow_t += delta
+	else:
+		_slow_t = 0.0
+	if _slow_t >= FEET_SLOW_TIME:
+		_slow_t = 0.0
+		if manual_time > 0.0:
+			_end_manual("ok")   # encaissé par TrickScore (s'il a duré assez longtemps)
+		tail_tilt = 0.0
+		_prev_ground_rot = INF
+		_slow_idle = true
+		print("[IDLE LENT] trop lent pour tenir debout -> idle")
+		_set_pose("belly")
+		return
 	# touche « vers l'avant » / « vers l'arrière » selon le sens de la glisse :
 	# en allant à droite, horaire = bec vers l'avant (comme pour le nose)
 	var input: float = (Input.get_action_strength("rotate_horaire") - Input.get_action_strength("rotate_trigo")) * player.facing
@@ -660,7 +725,8 @@ func _update_feet_visual(delta: float) -> void:
 			drawn = deg_to_rad(float(FEET_ANIMS[anim][3]))
 			lean *= 0.4   # les nouveaux dessins sont déjà un peu penchés
 		elif FEET_ANIMS.has(String(spr.animation)):
-			spr.play(&"glide_feet")
+			# [IDLE LENT 2.12] trop lent : on repasse sur le dessin d'idle
+			spr.play(&"idle" if _slow_idle else &"glide_feet")
 		# [TAIL 1.50] + l'inclinaison choisie au clavier (vers le ventre / le dos)
 		spr.rotation = (tail_tilt - drawn - lean) * player.facing
 		var crouch: bool = Input.is_action_pressed("pump")    # PUMP : il se tasse

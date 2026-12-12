@@ -142,6 +142,7 @@ func set_paused(value: bool) -> void:
 # ChangeSceneButton.gd) ne sont PAS modifiés : on débranche simplement leur
 # signal « button_up » branché dans les .tscn et on le rebranche ici, derrière
 # la confirmation. « Reprendre » reste immédiat.
+const NEED_CONFIRM := false               # [SANS CONFIRMATION 2.12] false = action dès le 1er toucher
 const CONFIRM_DELAY := 3.0                 # secondes pour confirmer
 const CONFIRM_TEXT := "Sûr ? Touche encore"
 var _confirm_buttons := []                 # boutons protégés
@@ -168,6 +169,18 @@ func _setup_confirm_buttons() -> void:
 
 
 func _on_guarded_button_up(b: Button, original: Callable) -> void:
+	# [SANS CONFIRMATION 2.12] demande de l'équipe : « Enlève le "Sûr ? Touche
+	# encore" sur les boutons ». Recommencer, Choisir un niveau et Menu principal
+	# agissent maintenant dès le 1er toucher. On garde le même branchement (et
+	# l'éventuel « before_confirm », ex. quitter la session réseau en multi)
+	# pour ne rien casser ; l'ancien code à 2 touchers reste en dessous,
+	# réactivable en passant NEED_CONFIRM à true.
+	# (Le mode enfant reste protégé : la pause s'y ouvre par un appui long.)
+	if not NEED_CONFIRM:
+		if b.has_meta("before_confirm"):
+			b.get_meta("before_confirm").call()
+		original.call()
+		return
 	if _confirm_armed != b:
 		# 1er toucher : on demande confirmation (un seul bouton armé à la fois)
 		_reset_confirm_buttons()
