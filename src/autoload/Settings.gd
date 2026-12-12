@@ -147,7 +147,8 @@ var _fps_worst := 0.0                # image la plus longue de la demi-seconde (
 var fixed_trick: int = -1
 ## Les figures du jeu (animations de Player.tscn) et leur nom affiché (mêmes
 ## noms que TrickScore.gd). L'ordre sert d'indice pour fixed_trick.
-const TRICKS := [["trick_spin", "Toupie"], ["trick_boule", "Boule"], ["trick_etoile_ninja", "Étoile ninja"], ["trick_carpe", "Carpe"]]
+# [CHUTE PHYSIQUE 2.14] « Boule » retirée (son dessin sert à la chute)
+const TRICKS := [["trick_spin", "Toupie"], ["trick_etoile_ninja", "Étoile ninja"], ["trick_carpe", "Carpe"]]
 
 # --- [FOND 1.75] Thèmes du fond (demande de l'équipe du 27/11 : « je les veux
 # tous, en thème dans les options ») -------------------------------------------

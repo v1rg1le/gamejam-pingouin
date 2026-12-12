@@ -45,6 +45,10 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 		else:
 			floor_normale = player.ground_detector_left.get_collision_normal()
 		player.rotation = lerp_angle(player.rotation, -floor_normale.angle_to(Vector2.UP), .2)
+	# [ANIMATION 2.14] (pas pendant une figure : TrixState passe aussi ici)
+	if player._states.current.sub_state_name != "TRIXING":
+		_update_recover(player, delta)
+		_update_flap(player, delta)
 
 	# [FIX VITESSE -> 0] pas de figure pendant le grappin (Shift = pull ET trix)
 	var is_hooking = player._states.current.sub_state_name == "HOOKING" or Input.is_action_pressed("hook")
@@ -79,6 +83,49 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 		player._velocity.y += player.gravity * delta * 3
 		print("pump")
 
+
+# =============================================================================
+#  [ANIMATION 2.14] Sortie de figure et vol (maquettes validées par l'équipe)
+# -----------------------------------------------------------------------------
+#  Pose de récupération (choix « pose de récupération ») : à la fin d'une
+#  figure, 2 images avant le vol : wiggle1 (dessin d'origine : il se déplie,
+#  nageoire ouverte, tête relevée), puis le vol un peu étiré. Elles sont
+#  tournées pour que leur BEC passe en douceur de la direction du bec de la
+#  figure à celle du vol (2/3 puis 1/3 du chemin), centrées sur le corps (le
+#  centre du dessin de vol). Remplace l'ancien glissement « beak_comp ».
+#  Vol (choix « nageoires qui ondulent », puis « les deux à la même vitesse,
+#  le plus simple ») : boucle de 2 images (fly_flap_2 / fly_flap_3, ajoutées
+#  au dessin « fly » par Player._setup_anim214), plus rapide quand il va vite.
+const RECOVER_TIME := 2.0 / 30.0
+const FLAP_FPS_MIN := 5.0       # battements (images par seconde) à l'arrêt
+const FLAP_FPS_MAX := 12.0      # ... et à 2 500 px/s
+const DRAWING_OFFSET := Vector2(0, -15)
+var _rec_t := 99.0
+var _rec_turn := 0.0            # rotation du bec, de la figure au vol
+var _fly_beak_rel := 0.0        # direction du bec du vol (repère du pingouin)
+var _flap_t := 0.0
+
+
+func _update_recover(player: CharacterBody2D, delta: float) -> void:
+	if _rec_t >= RECOVER_TIME:
+		return
+	var k := 2 if _rec_t < RECOVER_TIME * 0.5 else 1
+	var tex := "recover_1" if k == 2 else "recover_2"
+	var center: Vector2 = player.global_position \
+		+ (DRAWING_OFFSET + player.drawn_center_shift(&"fly", 0)).rotated(player.rotation)
+	var target: float = player.rotation + _fly_beak_rel + _rec_turn * float(k) / 3.0
+	player.show_fx(tex, center, target - player.fx_beak_angle(tex))
+	_rec_t += delta
+
+
+func _update_flap(player: CharacterBody2D, delta: float) -> void:
+	var spr: AnimatedSprite2D = player.animated_sprite
+	if spr.animation != &"fly" or spr.sprite_frames == null or spr.sprite_frames.get_frame_count(&"fly") < 3:
+		return
+	var fps: float = lerpf(FLAP_FPS_MIN, FLAP_FPS_MAX, clampf(player._velocity.length() / 2500.0, 0.0, 1.0))
+	_flap_t += delta * fps
+	spr.frame = 1 + (int(_flap_t) % 2)   # images 1 et 2 : les deux nageoires ensemble
+
 func enter(player: CharacterBody2D, previous_state: PlayerState) -> void:
 	if coyote_timer.is_stopped() and player._velocity.y > 0 and \
 		!(previous_state.super_state_name in ["IN AIR"]):
@@ -86,6 +133,19 @@ func enter(player: CharacterBody2D, previous_state: PlayerState) -> void:
 		coyote_timer.start()
 
 	player.anim_player.play("jumping")
+	# [ANIMATION 2.14] retour au vol après une figure : pose de récupération
+	# (voir l'en-tête plus haut ; remplace le glissement « beak_comp »)
+	_rec_t = 99.0
+	if player.has_meta("trick_exit"):
+		var info: Array = player.get_meta("trick_exit")
+		player.remove_meta("trick_exit")
+		if Engine.get_physics_frames() - int(info[1]) <= 1:
+			_fly_beak_rel = player.beak_from_center(&"fly", 0).angle()
+			_rec_turn = angle_difference(_fly_beak_rel, float(info[0]))
+			_rec_t = 0.0
+			_update_recover(player, 0.0)
+	if player.has_meta("beak_exit"):
+		player.remove_meta("beak_exit")
 
 func _ready():
 	coyote_timer = get_parent().get_node("CoyoteTimer")

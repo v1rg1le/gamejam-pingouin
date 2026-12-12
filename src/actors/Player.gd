@@ -100,6 +100,10 @@ var _velocity: Vector2 = Vector2.ZERO
 # from OnGroundState
 @export var accel_factor_pump = 1.3
 @export var velocity_max_idle = 100  # velocity min for running state
+## [CHUTE PHYSIQUE 2.14] vitesse juste AVANT le dernier move_and_slide() : à
+## l'image d'un atterrissage, c'est encore la vitesse qui rentre dans le sol
+## (move_and_slide l'annule ensuite). CrashState s'en sert pour le rebond.
+var pre_move_velocity := Vector2.ZERO
 @export var max_running_velocity = 500  # velocity max for running state
 
 var is_on_ground: bool = false
@@ -494,6 +498,7 @@ func _ready():
 	landing.name = "LandingStyle"
 	add_child(landing)
 	landing.setup(self)
+	_setup_anim214()   # [ANIMATION 2.14] transitions, traînées, vol, toupie
 	add_to_group("player")  # [NOUVEAU] permet à la caméra / l'arrivée / le niveau de retrouver le joueur
 	_states = $"StateMachine"
 	_states.current._enter(self)
@@ -574,6 +579,7 @@ func _physics_process(delta: float) -> void:
 
 	# [MIGRATION GODOT 4.7] équivalent de `_velocity = move_and_slide(_velocity)`
 	var velocity_before: Vector2 = _velocity
+	pre_move_velocity = velocity_before   # [CHUTE PHYSIQUE 2.14] lue par CrashState (rebond)
 	velocity = _velocity
 	was_grounded_before_move = is_on_ground   # [GLISSE LISSE 1.53]
 	move_and_slide()
@@ -1340,6 +1346,282 @@ func calculate_stomp_velocity(linear_velocity: Vector2, impulse: float) -> Vecto
 
 func handle_input(delta: float) -> void:
 	_states.current._handle_input(self, delta)
+	_update_fx_and_trails(delta)   # [ANIMATION 2.14]
+
+
+# =============================================================================
+#  [BEC FIXE 2.14] Le bec de Pinpouin ne saute pas quand le dessin change
+# -----------------------------------------------------------------------------
+#  Demande de l'équipe : « fais toujours attention que le bec de Pinpouin soit
+#  toujours au même endroit que ce qu'il était avant la chute ou une figure,
+#  pour que ce soit cohérent ».
+#  Les dessins (vol, figures, boule) n'ont pas leur bec au même endroit de
+#  l'image : en changeant de dessin, le bec sautait. Outils communs :
+#   - beak_px_info(tex) : centre de la zone dessinée et position du bec
+#     (moyenne des pixels ORANGE du dessin) en px de l'image ;
+#   - sprite_beak_world() : où est le bec à l'écran (repère du monde) avec le
+#     dessin affiché maintenant (position, offset, rotations, retournement) ;
+#   - beak_from_center() / drawn_center_shift() : bec et centre dessiné par
+#     rapport au milieu de l'image, retournement compris.
+#  TrixState (figures) et CrashState (chute) s'en servent pour poser leur
+#  dessin (et les transitions « ANIMATION 2.14 », plus bas).
+
+var _beak_info_cache := {}
+func beak_px_info(tex: Texture2D) -> Dictionary:
+	if tex == null:
+		return {"center": Vector2(32, 32), "beak": Vector2(32, 32)}
+	if _beak_info_cache.has(tex):
+		return _beak_info_cache[tex]
+	var size := tex.get_size()
+	var info := {"center": size * 0.5, "beak": size * 0.5}
+	var img := tex.get_image()
+	if img != null:
+		if img.is_compressed():
+			img.decompress()
+		var r := img.get_used_rect()
+		if r.size.x > 0:
+			info["center"] = Vector2(r.position) + Vector2(r.size) * 0.5
+		var sum := Vector2.ZERO
+		var cnt := 0
+		for y in img.get_height():
+			for x in img.get_width():
+				var c := img.get_pixel(x, y)
+				# orange du bec (palette : 255, 164, 47)
+				if c.a > 0.5 and c.r > 0.78 and c.g > 0.4 and c.g < 0.8 and c.b < 0.43:
+					sum += Vector2(x + 0.5, y + 0.5)
+					cnt += 1
+		info["beak"] = sum / cnt if cnt > 0 else info["center"]
+	_beak_info_cache[tex] = info
+	return info
+
+
+func _frame_tex(anim: StringName, frame: int) -> Texture2D:
+	var sf: SpriteFrames = animated_sprite.sprite_frames
+	if sf == null or not sf.has_animation(anim) or sf.get_frame_count(anim) == 0:
+		return null
+	return sf.get_frame_texture(anim, clampi(frame, 0, sf.get_frame_count(anim) - 1))
+
+
+func _flip_vec(v: Vector2) -> Vector2:
+	if animated_sprite.flip_h:
+		v.x = -v.x
+	if animated_sprite.flip_v:
+		v.y = -v.y
+	return v
+
+
+## Centre dessiné - milieu de l'image (px, retournement compris).
+func drawn_center_shift(anim: StringName, frame: int) -> Vector2:
+	var tex := _frame_tex(anim, frame)
+	if tex == null:
+		return Vector2.ZERO
+	return _flip_vec(beak_px_info(tex)["center"] - tex.get_size() * 0.5)
+
+
+## Bec - centre dessiné (px, retournement compris, avant toute rotation).
+func beak_from_center(anim: StringName, frame: int) -> Vector2:
+	var tex := _frame_tex(anim, frame)
+	if tex == null:
+		return Vector2.ZERO
+	var i: Dictionary = beak_px_info(tex)
+	return _flip_vec(i["beak"] - i["center"])
+
+
+## Position du bec dans le monde, avec le dessin affiché en ce moment.
+func sprite_beak_world() -> Vector2:
+	var spr: AnimatedSprite2D = animated_sprite
+	var tex := _frame_tex(spr.animation, spr.frame)
+	if tex == null:
+		return spr.global_position
+	var local: Vector2 = spr.offset + _flip_vec(beak_px_info(tex)["beak"] - tex.get_size() * 0.5)
+	if not spr.centered:
+		local += tex.get_size() * 0.5
+	return spr.global_transform * local
+
+
+## [ANIMATION 2.14] (l'ancien « beak_comp », qui faisait glisser le dessin de
+## vol après une figure, est remplacé par la pose de récupération : voir
+## InAirState et l'en-tête « ANIMATION 2.14 » plus bas.)
+
+
+# =============================================================================
+#  [ANIMATION 2.14] Animation retravaillée (maquettes validées par l'équipe)
+# -----------------------------------------------------------------------------
+#  Choix de l'équipe (8 points, tous « recommandés ») :
+#   1. entrée en figure : 2 images d'anticipation (il se ramasse) ;
+#   2. figure centrée sur le CORPS (plus accrochée par le bec) ;
+#   3. sortie : pose de récupération (wiggle1, puis vol étiré) ;
+#   4. chute : écrasé sur le dos (2 images) avant la boule ;
+#   5. fin de chute : il se déroule (2 images) avant de s'asseoir ;
+#   6. vrille : 2 traînées légères quand ça tourne vite ;
+#   7. toupie redessinée (tourne debout, nageoires tendues) ;
+#   8. vol : les deux nageoires battent ensemble (2 images).
+#  Les images ajoutées sont dans sprites/pingouin/anim214/ (faites à partir des
+#  dessins d'origine ; Lorem peut les remplacer avec les mêmes noms).
+#
+#  fx_sprite : un 2e dessin, posé librement dans le monde, qui REMPLACE le
+#  dessin normal pendant une transition (le dessin normal est caché). Il ne
+#  dépend pas des pistes de l'AnimationPlayer. Un état qui veut l'afficher
+#  appelle show_fx() à chaque image ; s'il ne le fait plus, il disparaît tout
+#  seul (le dessin normal revient).
+const ANIM214_DIR := "res://sprites/pingouin/anim214/"
+var fx_tex := {}                 # nom -> Texture2D (images de transition)
+var fx_sprite: Sprite2D = null
+var _fx_frame := -1              # image de physique du dernier show_fx()
+var _fx_hid_main := false        # c'est nous qui avons caché le dessin normal
+var _trail_sprites := []         # 2 fantômes de la vrille
+var _trail_hist := []            # [texture, Transform2D, flip_h, offset, centered] des dernières images
+var _trail_prev_rot := 0.0
+var _trail_w := 0.0              # vitesse de rotation lissée (rad/s)
+const TRAIL_MIN_SPEED := 5.0     # (rad/s) en dessous, pas de traînées
+const TRAIL_LAG := [2, 4]        # retard des 2 fantômes (images de physique)
+const TRAIL_ALPHA := [0.35, 0.18]
+
+
+func _setup_anim214() -> void:
+	for n in ["tuck_1", "tuck_2", "recover_2", "impact_1", "impact_2", "unroll_1", "unroll_2",
+			"fly_flap_2", "fly_flap_3", "toupie_1", "toupie_2", "toupie_3", "toupie_4",
+			"toupie_5", "toupie_6", "toupie_7", "toupie_8"]:
+		var t = load(ANIM214_DIR + n + ".png")
+		if t != null:
+			fx_tex[n] = t
+	var wig = load("res://sprites/pingouin/wiggle/wiggle1.png")   # dessin d'origine
+	if wig != null:
+		fx_tex["recover_1"] = wig
+	fx_sprite = Sprite2D.new()
+	fx_sprite.name = "FxSprite"
+	fx_sprite.top_level = true
+	fx_sprite.visible = false
+	fx_sprite.z_index = animated_sprite.z_index
+	add_child(fx_sprite)
+	for i in 2:
+		var g := Sprite2D.new()
+		g.name = "Trail%d" % i
+		g.top_level = true
+		g.visible = false
+		g.z_index = animated_sprite.z_index - 1
+		g.modulate.a = TRAIL_ALPHA[i]
+		add_child(g)
+		_trail_sprites.append(g)
+	var sf: SpriteFrames = animated_sprite.sprite_frames
+	if sf == null:
+		return
+	# 8. vol : les 2 images de battement ajoutées au dessin « fly » (image 0 =
+	# dessin d'origine, gardé ; InAirState fait la boucle 1 <-> 2)
+	if sf.has_animation(&"fly") and sf.get_frame_count(&"fly") == 1 and fx_tex.has("fly_flap_2"):
+		sf.add_frame(&"fly", fx_tex["fly_flap_2"])
+		sf.add_frame(&"fly", fx_tex["fly_flap_3"])
+	# 7. toupie : nouvelle animation de dessins, branchée sur la figure
+	# « trick_spin » (ses anciens dessins « spin » restent dans le projet)
+	if not sf.has_animation(&"toupie") and fx_tex.has("toupie_1"):
+		sf.add_animation(&"toupie")
+		sf.set_animation_loop(&"toupie", true)
+		for i in range(1, 9):
+			sf.add_frame(&"toupie", fx_tex["toupie_%d" % i])
+	if anim_player.has_animation(&"trick_spin") and sf.has_animation(&"toupie"):
+		var an: Animation = anim_player.get_animation(&"trick_spin")
+		for tr in an.get_track_count():
+			var path := str(an.track_get_path(tr))
+			if path.ends_with(":animation") and an.track_get_key_count(tr) > 0 \
+					and str(an.track_get_key_value(tr, 0)) != "toupie":
+				an.track_set_key_value(tr, 0, &"toupie")
+			elif path.ends_with(":frame"):
+				# 2 tours pendant la figure : 16 images (face, 3/4, profil, dos…)
+				var k0 = an.track_get_key_value(tr, 0) if an.track_get_key_count(tr) > 0 else 0
+				if an.track_get_key_count(tr) != 16:
+					while an.track_get_key_count(tr) > 0:
+						an.track_remove_key(tr, 0)
+					for i in 16:
+						an.track_insert_key(tr, an.length * float(i) / 16.0, i % 8)
+
+
+## Affiche l'image de transition `tex_name`, son centre dessiné en `center`
+## (monde), tournée de `rot` (monde), à la place du dessin normal.
+func show_fx(tex_name: String, center: Vector2, rot: float) -> void:
+	if fx_sprite == null or not fx_tex.has(tex_name):
+		return
+	var tex: Texture2D = fx_tex[tex_name]
+	fx_sprite.texture = tex
+	fx_sprite.centered = true
+	fx_sprite.flip_h = animated_sprite.flip_h
+	fx_sprite.offset = -_flip_vec(beak_px_info(tex)["center"] - tex.get_size() * 0.5)
+	fx_sprite.global_position = center
+	fx_sprite.global_rotation = rot
+	fx_sprite.visible = true
+	if animated_sprite.visible:
+		animated_sprite.visible = false
+		_fx_hid_main = true
+	_fx_frame = Engine.get_physics_frames()
+
+
+func hide_fx() -> void:
+	if fx_sprite != null:
+		fx_sprite.visible = false
+	if _fx_hid_main:
+		animated_sprite.visible = true
+		_fx_hid_main = false
+
+
+## Angle (repère du dessin, avant rotation, retournement compris) de la
+## direction centre dessiné -> bec d'une image de transition.
+func fx_beak_angle(tex_name: String) -> float:
+	if not fx_tex.has(tex_name):
+		return 0.0
+	var i: Dictionary = beak_px_info(fx_tex[tex_name])
+	return _flip_vec(i["beak"] - i["center"]).angle()
+
+
+## Hauteur de la zone dessinée d'une image de transition (px).
+func fx_drawn_height(tex_name: String) -> float:
+	if not fx_tex.has(tex_name):
+		return 0.0
+	var img: Image = (fx_tex[tex_name] as Texture2D).get_image()
+	if img == null:
+		return 0.0
+	if img.is_compressed():
+		img.decompress()
+	return float(img.get_used_rect().size.y)
+
+
+func _update_fx_and_trails(delta: float) -> void:
+	# transition qui n'a pas été redemandée à cette image : on la retire
+	if fx_sprite != null and fx_sprite.visible and _fx_frame != Engine.get_physics_frames():
+		hide_fx()
+	# 6. traînées de la vrille : copie du dessin visible, 2 et 4 images plus tôt
+	if _trail_sprites.is_empty():
+		return
+	var w := absf(angle_difference(_trail_prev_rot, rotation)) / maxf(delta, 0.0001)
+	_trail_prev_rot = rotation
+	_trail_w = lerpf(_trail_w, w, 0.5)
+	var src: Node2D = fx_sprite if (fx_sprite != null and fx_sprite.visible) else animated_sprite
+	var tex: Texture2D = null
+	var off := Vector2.ZERO
+	var centered := true
+	if src == fx_sprite:
+		tex = fx_sprite.texture
+		off = fx_sprite.offset
+	elif animated_sprite.sprite_frames != null and animated_sprite.sprite_frames.has_animation(animated_sprite.animation):
+		tex = animated_sprite.sprite_frames.get_frame_texture(animated_sprite.animation, animated_sprite.frame)
+		off = animated_sprite.offset
+		centered = animated_sprite.centered
+	_trail_hist.append([tex, src.global_transform, animated_sprite.flip_h, off, centered])
+	while _trail_hist.size() > 6:
+		_trail_hist.pop_front()
+	var active: bool = _trail_w > TRAIL_MIN_SPEED and src.visible \
+		and _states.current.super_state_name == "IN AIR" and not chain.hooked
+	for i in 2:
+		var g: Sprite2D = _trail_sprites[i]
+		var lag: int = TRAIL_LAG[i]
+		if not active or _trail_hist.size() <= lag or _trail_hist[-1 - lag][0] == null:
+			g.visible = false
+			continue
+		var h: Array = _trail_hist[-1 - lag]
+		g.texture = h[0]
+		g.global_transform = h[1]
+		g.flip_h = h[2]
+		g.offset = h[3]
+		g.centered = h[4]
+		g.visible = true
 
 # [MIGRATION GODOT 4.7] `update()` existe déjà dans CanvasItem en G3 mais plus en G4 ;
 # la fonction (inutilisée) est conservée telle quelle pour ne rien casser.
