@@ -36,6 +36,10 @@ extends Node2D
 #     la hauteur du bon morceau.
 #  Avant la 1.41 : une seule piste continue avec 10 panneaux de texte, deux
 #  tremplins et un plafond (voir l'historique git).
+#  [TUTO 2.10] La piste n'est plus construite d'un coup : elle est posée
+#  atelier par atelier devant Pinpouin, et un atelier raté est refait plus
+#  loin (copie un peu plus facile) au lieu de renvoyer en arrière. Voir
+#  « PISTE AU FUR ET À MESURE » plus bas.
 # =============================================================================
 
 const UNIT_SIZE = 64
@@ -150,6 +154,11 @@ var fish_res = preload("res://src/levels/parts/StaticBody2DFish.tscn")   # [TUTO
 #  tour complet, vu au bot). Le COMBO commence aussi par « Pompe ! » (élan).
 #  ATTENTION : la piste change (TAIL et MANUAL à la place de PATTES) : les
 #  démos du fantôme (demos.json) ont été réenregistrées pour cette piste.
+#  [TUTO 2.10] Choix de l'équipe (12/12) : plus de retour en arrière après un
+#  échec, le tuto pose devant Pinpouin une COPIE de l'atelier raté (voir
+#  « Piste au fur et à mesure » plus bas). Les ateliers TAIL, MANUAL, BEAK et
+#  FIGURES n'ont plus qu'UN tremplin (le 2e servait de 2e chance : la copie
+#  la remplace) : 12000 -> 6500 px, comme CHUTE et COMBO.
 var workshop_specs = [
 	{"key": "pump", "len": 6500, "need": 1, "title": "PUMP", "short": "PUMP",
 		"text": "Pompe en descente", "success": "Vitesse !",
@@ -160,19 +169,19 @@ var workshop_specs = [
 		"prompts": [{"action": "jump", "when": "ground", "text": "Saute !"}],
 		"hints": ["Au sol !"]},
 	# [TUTO 2.5] TAIL : retomber sur les pattes, bec relevé (petit tour arrière)
-	{"key": "tail", "len": 12000, "need": 1, "ramps": [800, 6400], "title": "TAIL", "short": "TAIL",
+	{"key": "tail", "len": 6500, "need": 1, "ramps": [800], "title": "TAIL", "short": "TAIL",
 		"text": "Bec en l'air", "success": "TAIL !",
 		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_trigo", "when": "land_soon", "text": "Bec en l'air", "hold": true}],
 		"hints": ["Garde jusqu'au sol", "Puis lâche"]},
 	# [TUTO 2.5] MANUAL : après une TAIL, tenir l'équilibre en arrière par petits coups
-	{"key": "manual", "len": 12000, "need": 1, "ramps": [800, 6400], "title": "MANUAL", "short": "MANUAL",
+	{"key": "manual", "len": 6500, "need": 1, "ramps": [800], "title": "MANUAL", "short": "MANUAL",
 		"text": "Tiens bon", "success": "MANUAL !",
 		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_trigo", "when": "land_soon", "text": "Bec en l'air", "hold": true},
 			{"action": "rotate_trigo", "when": "on_feet", "text": "Tiens bon", "after": "Petits coups"}],
 		"hints": ["Petits coups", "Pas trop !"]},
-	{"key": "nose", "len": 12000, "need": 1, "ramps": [800, 6400], "title": "BEAK", "short": "BEAK",
+	{"key": "nose", "len": 6500, "need": 1, "ramps": [800], "title": "BEAK", "short": "BEAK",
 		"text": "Bec en avant", "success": "BEAK !",
 		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_horaire", "when": "land_soon", "text": "Bec en avant", "hold": true}],
@@ -182,7 +191,7 @@ var workshop_specs = [
 		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_trigo", "when": "land_crash", "text": "Trop loin…", "hold": true}],
 		"hints": ["Tourne plus longtemps"]},
-	{"key": "figure", "len": 12000, "need": 1, "ramps": [800, 6400], "title": "FIGURES", "short": "FIGURE",
+	{"key": "figure", "len": 6500, "need": 1, "ramps": [800], "title": "FIGURES", "short": "FIGURE",
 		"text": "Figure", "success": "+100",
 		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "trix", "when": "takeoff", "text": "Figure !"}],
@@ -263,113 +272,371 @@ var _final_x := 0.0           # ligne de départ de la course finale
 var _swing_hole := Vector2.ZERO   # début / fin du trou du balancier (x)
 
 
+# =============================================================================
+#  [TUTO 2.10] PISTE AU FUR ET À MESURE (demande de l'équipe, 12/12)
+# -----------------------------------------------------------------------------
+#  Avant : toute la piste était construite d'un coup (ateliers bout à bout),
+#  et un atelier raté renvoyait Pinpouin à son DÉBUT (téléportation), ou le
+#  faisait réapparaître après une chute : « assez frustrant ».
+#  Maintenant (choix validés) :
+#   - la piste est posée MORCEAU PAR MORCEAU devant Pinpouin (comme le Sans
+#     fin) : l'accueil, puis le 1er atelier ; l'atelier suivant est posé dès
+#     que l'atelier en cours est réussi (TutorialCoach -> build_workshop) ;
+#   - atelier raté : on pose devant lui un RACCORD (petite descente qui rend
+#     l'élan) puis une COPIE du même atelier, un peu plus facile à chaque
+#     essai (`ease` 0, 1, 2 : tremplin plus haut et plus de place pour
+#     atterrir, plafond plus bas, trou du balancier plus court) ;
+#   - balancier : un TOBOGGAN DE SECOURS sous le trou rattrape Pinpouin et
+#     l'emmène vers la copie (plus de chute dans le vide) ;
+#   - falaises et cheminée : bloqué au pied du mur = petite remise en place
+#     juste avant la paroi (TutorialCoach), pas de copie.
+#  Chaque morceau garde EXACTEMENT le relief qu'il avait sur l'ancienne piste
+#  d'un seul tenant (sol.gd : noise_offset_x) : même graine, même endroit du
+#  bruit. Deux morceaux qui se suivaient sur l'ancienne piste (accueil ->
+#  PUMP -> SAUT…) sont recollés sans raccord : un parcours sans échec redonne
+#  la piste d'avant (à part les 4 ateliers raccourcis, suivis d'un court
+#  raccord). Les raccords sont des courbes de Hermite : même pente que le
+#  morceau d'avant au départ, même pente que le morceau suivant à l'arrivée
+#  (aucune cassure de pente, cf. bug vitesse -> 0).
+#  En multijoueur (pas de coach), toute la piste est posée d'un coup, ateliers
+#  à la suite, comme avant.
+# =============================================================================
+## [TUTO 2.10] Longueurs des ateliers sur l'ANCIENNE piste d'un seul tenant
+## (avant la 2.10) : sert à retrouver l'endroit du relief de chaque atelier.
+const ORIG_LENS := {"pump": 6500, "jump": 7000, "tail": 12000, "manual": 12000, "nose": 12000,
+	"crash": 6500, "figure": 12000, "combo": 6500, "hook": 6000, "swing": 5200,
+	"cliff": 6500, "cliff2": 8800, "chimney": 11500}
+const LINK_LEN := 700.0          # [TUTO 2.10] raccord entre deux ateliers qui ne se suivaient pas
+const RETRY_LINK_LEN := 1800.0   # [TUTO 2.10] raccord avant une copie (descente qui rend l'élan)
+const LINK_SLOPE := 0.12         # [TUTO 2.10] pente moyenne d'un raccord (~7°, ça descend)
+const EASE_RAMP_UP := 0.15       # [TUTO 2.10] tremplin +15 % de hauteur par essai facilité
+const EASE_RAMP_ROOM := 500.0    # [TUTO 2.10] px de piste en plus pour atterrir, par essai facilité
+const EASE_ROOF_DOWN := 60.0     # [TUTO 2.10] plafond du grappin 60 px plus bas, par essai facilité
+const EASE_GAP_SHORT := 200.0    # [TUTO 2.10] trou du balancier 200 px plus court, par essai facilité
+const EASE_GAP_RISE := 60.0      # [TUTO 2.10] … et son autre bord 60 px moins haut
+const SLIDE_DROP := 450.0        # [TUTO 2.10] toboggan de secours : px sous le bord de départ du trou
+const SLIDE_ANGLE_DEG := 14.0    # [TUTO 2.10] … pente du toboggan
+const SLIDE_PAST := 500.0        # [TUTO 2.10] … il finit SLIDE_PAST px après le bout de l'atelier
+const SLIDE_THICK := 120.0       # [TUTO 2.10] … épaisseur
+## [TUTO 2.10] Mettre à true AVANT de charger le niveau pour avoir toute la
+## piste d'un coup même avec le coach (outils hors projet : copie des niveaux).
+static var force_full := false
+
+var lazy := false                ## [TUTO 2.10] piste posée au fur et à mesure (coach actif)
+var instances: Array = []        ## [TUTO 2.10] tous les ateliers posés (copies comprises), dans l'ordre
+var _tail := {}                  # [TUTO 2.10] bout de la piste posée : {x, y, slope, seed, off}
+var _ramp_h := {}                # [TUTO 2.10] hauteur de chaque tremplin (clé = x du pied)
+var _slides: Array = []          # [TUTO 2.10] toboggans de secours : [{x0, y0, x1, y1}]
+var _final_built := false
+var _gate = null                 # [TUTO 2.10] ligne d'arrivée (posée dès le départ, déplacée ensuite)
+
+
 func _ready() -> void:
-	# 0. [TUTO 1.41] positions des ateliers, mises bout à bout
-	var x := float(intro_length)
+	# [TUTO 2.10] au fur et à mesure seulement si le coach va mener le tuto
+	# (en multijoueur il se retire : course simple, toute la piste d'un coup)
+	lazy = not NetSession.in_race and not force_full
 	ramp_positions = []
-	for spec in workshop_specs:
-		var w: Dictionary = spec.duplicate(true)
-		w.x0 = x
-		w.x1 = x + float(spec.len)
-		for r in spec.get("ramps", []):
-			ramp_positions.append(int(x + r))
-		if spec.has("roof"):
-			roof_start = int(x + spec.roof[0])
-			roof_length = int(spec.roof[1])
-		if spec.has("cliff"):
-			# [TUTO 1.55] falaise : construite après la piste (_add_cliff)
-			w.cliff_x = x + float(spec.cliff.at)
-		if spec.has("chimney"):
-			# [TUTO 1.55d] cheminée : rocher de gauche (pied à chimney_x) et
-			# massif de droite construits après la piste (_add_chimney)
-			w.chimney_x = x + float(spec.chimney.at)
-		if spec.has("hole"):
-			_swing_hole = Vector2(x + spec.hole, x + spec.hole + swing_gap_length)
-			gaps.append({"x": _swing_hole.x, "len": float(swing_gap_length), "rise": float(swing_gap_rise)})
-		signs.append([int(x + 250), "ATELIER %d · %s" % [_workshops.size() + 1, spec.title]])
-		_workshops.append(w)
-		x = w.x1
-	_final_x = x + 800.0
-	for r in final_ramps:
-		ramp_positions.append(int(_final_x + r))
-	gaps.append({"x": _final_x + final_gap_at, "len": float(final_gap_length), "rise": -float(final_gap_drop)})
-	finish_x = int(_final_x + final_length)
-	track_length = maxi(track_length, finish_x + 2500)
-	signs.append([int(_final_x), "COURSE FINALE\nle chrono part ici ▶"])
-
-	# 1. La piste, coupée par les trous (un sol par morceau)
-	var seg_x := 0.0
-	var seg_y := 0.0
-	for i in gaps.size() + 1:
-		var end_x: float = gaps[i].x if i < gaps.size() else float(track_length)
-		# surface de [seg_x, end_x] ; le sol s'arrête UNIT_SIZE avant sa
-		# largeur (dernier point de surface = map_width - UNIT_SIZE)
-		var sol = _add_sol(Vector2(seg_x, 0), int(end_x - seg_x) + UNIT_SIZE, bump_height, ground_thickness,
-			world_seed if i == 0 else world_seed + "_%d" % i)
-		if i == 0:
-			_track = sol   # le 1er morceau garde la place et la graine de l'ancienne piste
-		else:
-			# on monte / descend le morceau pour que sa surface commence pile en seg_y
-			sol.position.y = seg_y - sol.map_height * sol._noise(0.0)
-		_segments.append({"x": seg_x, "sol": sol})
-		if i < gaps.size():
-			var edge_y := surface_y(end_x)
-			seg_x = end_x + gaps[i].len
-			seg_y = edge_y - gaps[i].rise
-
-	# 1 bis. [TUTO 1.41] Bloc de glace du balancier, au milieu du grand trou,
-	# 600 px au-dessus du bord de départ (comme les trous « GRAPPIN » du Sans fin)
-	if _swing_hole != Vector2.ZERO:
-		var fish = fish_res.instantiate()
-		fish.position = Vector2((_swing_hole.x + _swing_hole.y) * 0.5, surface_y(_swing_hole.x) - 600.0)
-		add_child(fish)
-		# [TUTO 1.55] centre du bloc, pour l'invite « dans l'axe : grappin ! »
-		targets["swing"] = fish.position + FISH_CENTER
-
-	# 1 ter. [TUTO 1.55] Les falaises (et leurs prises de glace)
-	for w in _workshops:
-		if w.has("cliff_x"):
-			_add_cliff(w)
-		elif w.has("chimney_x"):
-			_add_chimney(w)   # [TUTO 1.55d]
-
-	# 2. Plafond d'entraînement au grappin, parallèle à la piste
-	var roof_pos := Vector2(roof_start, surface_y(roof_start) - roof_height)
-	_add_sol(roof_pos, roof_length, int(bump_height * 0.5), 60, world_seed + "_PLAFOND")
-
-	# 3. Mur invisible au départ (on ne peut pas tomber en reculant)
+	# 1. L'accueil : le début de l'ancienne piste (graine principale, relief à 0)
+	var intro = _add_sol(Vector2.ZERO, intro_length + UNIT_SIZE, bump_height, ground_thickness, world_seed, 0.0)
+	_track = intro
+	_segments.append({"x": 0.0, "sol": intro})
+	_tail = {"x": float(intro_length), "y": surface_y(float(intro_length)), "slope": _slope_at(float(intro_length)),
+		"seed": world_seed, "off": float(intro_length)}
+	# 2. Mur invisible au départ (on ne peut pas tomber en reculant)
 	_add_wall(Vector2(-40, surface_y(0) - 1500), Vector2(80, 3000))
-
-	# 4. Panneaux d'entrée des ateliers (décor seulement : [TUTO 1.41] announce = false)
-	for s in signs:
-		var sign_node := Node2D.new()
-		sign_node.set_script(sign_script)
-		sign_node.sign_text = s[1]
-		sign_node.announce = false
-		sign_node.position = Vector2(s[0], surface_y(s[0]) - 170)
-		add_child(sign_node)
-
-	# 4 bis. [TUTO 1.7] Tremplins d'entraînement (vrilles, combos)
-	for rx in ramp_positions:
-		_add_ramp(rx)
-
-	# 5. Ligne d'arrivée posée sur la piste
-	var gate = finish_gate_res.instantiate()
-	gate.position = Vector2(finish_x, surface_y(finish_x))
-	add_child(gate)
-
-	# 6. Point de départ du joueur (LevelRandom.gd l'ajoute après ce _ready)
+	# 2 bis. [TUTO 2.10] La ligne d'arrivée existe DÈS LE DÉPART : au début de
+	# la course, RaceManager regarde s'il y a une arrivée (sinon : niveau en
+	# glisse libre, sans chrono ni arrivée). Posée très loin, hors de vue,
+	# elle est déplacée au bout de la course finale quand celle-ci est posée.
+	_gate = finish_gate_res.instantiate()
+	_gate.position = Vector2(1.0e7, 0.0)
+	add_child(_gate)
+	# 3. Point de départ du joueur (LevelRandom.gd l'ajoute après ce _ready)
 	get_parent()._set_spawn_position(Vector2(250, surface_y(250) - 80))
-
-	# 7. [TUTO 1.41] le maître ninja et ses ateliers
+	# 4. Sans coach : toute la piste, ateliers à la suite (numérotés comme avant)
+	if not lazy:
+		var n := 0
+		for spec in workshop_specs:
+			n += 1
+			_workshops.append(build_workshop(spec, 0, "ATELIER %d · %s" % [n, spec.title]))
+		build_final()
+	# 5. [TUTO 1.41] le maître ninja et ses ateliers ([TUTO 2.10] il demande
+	# lui-même les ateliers à poser : build_workshop / build_final)
 	var coach = load("res://src/levels/tutorial/TutorialCoach.gd").new()
-	coach.setup(self, _workshops, _final_x)
+	coach.setup(self, _workshops if not lazy else workshop_specs.duplicate(true), _final_x if not lazy else INF)
 	add_child(coach)
+
+
+## [TUTO 2.10] Endroit de l'ANCIENNE piste où commençait l'atelier `key` (x).
+func _orig_x0(key: String) -> float:
+	var x := float(intro_length)
+	for spec in workshop_specs:
+		if spec.key == key:
+			return x
+		x += float(ORIG_LENS.get(spec.key, spec.len))
+	return x   # après le dernier atelier : début de la course finale (moins 800 px)
+
+
+## [TUTO 2.10] Début (x, ancienne piste) du 2e morceau de l'ancienne piste
+## (après le grand trou du balancier) : il avait sa propre graine (« _1 »).
+func _orig_seg1() -> float:
+	var hole := 1600.0
+	for spec in workshop_specs:
+		if spec.key == "swing":
+			hole = float(spec.hole)
+	return _orig_x0("swing") + hole + float(swing_gap_length)
+
+
+## [TUTO 2.10] Relief de l'ancienne piste à l'endroit X : [graine, décalage].
+func _noise_src(orig_x: float) -> Array:
+	var s1 := _orig_seg1()
+	if orig_x >= s1:
+		return [world_seed + "_1", orig_x - s1]
+	return [world_seed, orig_x]
+
+
+## [TUTO 2.10] Pente (dy/dx) de la piste posée en x.
+func _slope_at(x: float) -> float:
+	return (surface_y(x) - surface_y(x - 8.0)) / 8.0
+
+
+## [TUTO 2.10] Pose un morceau de piste (un sol) qui commence au bout de la
+## piste posée (_tail), avec le relief [graine, décalage] `src`, sur
+## `width` px. Recollé directement si c'est la suite exacte du morceau
+## d'avant sur l'ancienne piste, sinon après un raccord de `link` px.
+## Renvoie le sol ; _tail passe au bout de ce sol.
+func _lay(src: Array, width: float, link: float, warn := false):
+	var contiguous: bool = String(src[0]) == String(_tail.seed) and absf(float(src[1]) - float(_tail.off)) < 1.0
+	var x0: float = _tail.x if contiguous else _tail.x + link
+	var sol = _add_sol(Vector2(x0, 0), int(width) + UNIT_SIZE, bump_height, ground_thickness, src[0], float(src[1]), warn)
+	var y0: float = _tail.y if contiguous else _tail.y + link * LINK_SLOPE
+	# on monte / descend le morceau pour que sa surface commence pile en y0
+	sol.position.y = y0 - sol.map_height * sol._noise(0.0)
+	if not contiguous:
+		var lx := 8.0
+		var s0: float = (sol.map_height * (sol._noise(lx) - sol._noise(0.0)) + sol.coeff_pente * lx) / lx
+		_add_link(_tail.x, _tail.y, float(_tail.slope), x0, y0, s0, float(_tail.get("thick", ground_thickness)))
+	_segments.append({"x": x0, "sol": sol})
+	var x1: float = x0 + width
+	_tail = {"x": x1, "y": surface_y(x1), "slope": _slope_at(x1), "seed": src[0], "off": float(src[1]) + width}
+	return sol
+
+
+## [TUTO 2.10] Raccord : courbe de Hermite de (xa, ya) à (xb, yb), pente `sa`
+## au départ et `sb` à l'arrivée (dy/dx). Même rendu et même épaisseur que la
+## piste (corps bleu glace + bordure de glace, IceStyle met la neige), collision
+## en segments lissée. Enregistré dans _segments (surface_y le lit).
+func _add_link(xa: float, ya: float, sa: float, xb: float, yb: float, sb: float, thick_a := -1.0) -> void:
+	# [TUTO 2.10] épaisseur au départ (bout du toboggan, plus fin que la piste) :
+	# elle grandit doucement jusqu'à celle de la piste (pas de marche dessous)
+	var ta: float = float(ground_thickness) if thick_a <= 0.0 else thick_a
+	var seg := {"x": xa, "link": true, "xa": xa, "ya": ya, "xb": xb, "yb": yb, "ma": sa * (xb - xa), "mb": sb * (xb - xa)}
+	_segments.append(seg)
+	var top := PackedVector2Array()
+	var steps := maxi(8, int((xb - xa) / 32.0))
+	for i in steps + 1:
+		var x := lerpf(xa, xb, float(i) / steps)
+		top.append(Vector2(x, _link_y(seg, x)))
+	var poly := PackedVector2Array(top)
+	for i in range(top.size() - 1, -1, -1):
+		var k := smoothstep(0.0, 1.0, float(i) / float(top.size() - 1))
+		poly.append(top[i] + Vector2(0, lerpf(ta, float(ground_thickness), k)))
+	_add_solid(poly, top, 0)
+
+
+## [TUTO 2.10] Hauteur d'un raccord en x (Hermite cubique).
+func _link_y(seg: Dictionary, x: float) -> float:
+	var t: float = clampf((x - seg.xa) / (seg.xb - seg.xa), 0.0, 1.0)
+	var t2 := t * t
+	var t3 := t2 * t
+	return (2.0 * t3 - 3.0 * t2 + 1.0) * seg.ya + (t3 - 2.0 * t2 + t) * seg.ma \
+		+ (-2.0 * t3 + 3.0 * t2) * seg.yb + (t3 - t2) * seg.mb
+
+
+## [TUTO 2.10] Corps de glace (collision + remplissage + bordure sur `top`),
+## comme les tremplins. Aucun nouvel asset.
+func _add_solid(poly: PackedVector2Array, top: PackedVector2Array, z: int) -> void:
+	var body := StaticBody2D.new()
+	body.collision_layer = 2
+	body.z_index = z
+	var col := CollisionPolygon2D.new()
+	col.build_mode = CollisionPolygon2D.BUILD_SEGMENTS
+	col.polygon = SmoothCurve.smooth_closed(poly)
+	body.add_child(col)
+	var fill := Polygon2D.new()
+	fill.color = Color(0.694118, 0.862745, 0.956863, 1)   # même bleu que sol.tscn
+	fill.polygon = poly
+	body.add_child(fill)
+	_add_edge(body, top)
+	add_child(body)
+
+
+## [TUTO 2.10] Pose un atelier (`spec` : une ligne de workshop_specs, ou un
+## atelier déjà posé à refaire) au bout de la piste. `ease` : 0 = l'atelier
+## normal, 1 et 2 = copies facilitées. `label` : texte du panneau d'entrée.
+## `retry` : copie d'un atelier raté (raccord plus long, qui rend l'élan).
+## `from` (option) : point de départ {x, y, slope} au lieu du bout de la piste
+## (balancier raté : le bout du toboggan de secours).
+## Renvoie le dictionnaire de l'atelier posé (positions comprises) : c'est lui
+## que TutorialCoach suit (x0, x1, prises, falaise…).
+func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, from = null) -> Dictionary:
+	var w: Dictionary = {}
+	for k in spec:   # copie de la ligne d'origine (sans les positions d'un atelier déjà posé)
+		if k in ["key", "len", "need", "ramps", "roof", "hole", "cliff", "chimney", "title", "short",
+				"text", "success", "prompts", "hints", "intro", "done_text"]:
+			w[k] = spec[k].duplicate(true) if spec[k] is Array or spec[k] is Dictionary else spec[k]
+	w.ease = ease
+	w.targets = {}
+	if from != null:
+		# départ ailleurs (toboggan) : le raccord partira de là
+		_tail = {"x": float(from.x), "y": float(from.y), "slope": float(from.slope), "seed": "", "off": 0.0,
+			"thick": float(from.get("thick", ground_thickness))}
+	var link: float = RETRY_LINK_LEN if retry else LINK_LEN
+	var ox0 := _orig_x0(w.key)
+	var length: float = float(w.len)
+	if w.has("ramps"):
+		length += EASE_RAMP_ROOM * ease   # plus de place pour atterrir
+	if w.has("hole"):
+		# [TUTO 1.41] balancier : morceau d'avant le trou, trou, autre bord
+		var gap_len: float = float(swing_gap_length) - EASE_GAP_SHORT * ease
+		var rise: float = float(swing_gap_rise) - EASE_GAP_RISE * ease
+		var before: float = float(w.hole)
+		var after: float = float(w.len) - before - float(swing_gap_length)
+		_lay(_noise_src(ox0), before, link, true)   # ce morceau-là prévient du trou (panneau « ! »)
+		w.x0 = _tail.x - before
+		var hx0: float = _tail.x
+		var edge_y: float = _tail.y
+		var hx1: float = hx0 + gap_len
+		# autre bord : début du 2e morceau de l'ancienne piste (graine « _1 »)
+		var sol_b = _add_sol(Vector2(hx1, 0), int(after) + UNIT_SIZE, bump_height, ground_thickness, world_seed + "_1", 0.0)
+		sol_b.position.y = (edge_y - rise) - sol_b.map_height * sol_b._noise(0.0)
+		_segments.append({"x": hx1, "sol": sol_b})
+		gaps.append({"x": hx0, "len": gap_len, "rise": rise})
+		_tail = {"x": hx1 + after, "y": surface_y(hx1 + after), "slope": _slope_at(hx1 + after),
+			"seed": world_seed + "_1", "off": after}
+		w.x1 = _tail.x
+		w.hole_xy = Vector2(hx0, hx1)   # (« hole » reste la ligne d'origine : début du trou dans l'atelier)
+		_swing_hole = w.hole_xy
+		# bloc de glace du balancier, au milieu du trou, 600 px au-dessus du bord de départ
+		var fish = fish_res.instantiate()
+		fish.position = Vector2((hx0 + hx1) * 0.5, edge_y - 600.0)
+		add_child(fish)
+		w.targets["swing"] = fish.position + FISH_CENTER
+		targets["swing"] = w.targets["swing"]
+		# [TUTO 2.10] toboggan de secours sous le trou
+		w.fail_exit = _add_slide(hx0 - 120.0, edge_y + SLIDE_DROP, w.x1 + SLIDE_PAST)
+	else:
+		_lay(_noise_src(ox0), length, link)
+		w.x1 = _tail.x
+		w.x0 = w.x1 - length
+	var x0: float = w.x0
+	w.origin = Vector2(x0, surface_y(x0))   # pour décaler la démo du fantôme
+	# tremplins
+	var rh: float = ramp_height * (1.0 + EASE_RAMP_UP * ease)
+	for r in w.get("ramps", []):
+		_add_ramp(x0 + float(r), rh)
+	# plafond du grappin
+	if w.has("roof"):
+		w.roof_start = int(x0 + float(w.roof[0]))
+		w.roof_length = int(w.roof[1])
+		roof_start = w.roof_start
+		roof_length = w.roof_length
+		var rht: float = float(roof_height) - EASE_ROOF_DOWN * ease
+		_add_sol(Vector2(w.roof_start, surface_y(w.roof_start) - rht), w.roof_length, int(bump_height * 0.5), 60, world_seed + "_PLAFOND", 0.0)
+	# falaises et cheminée (construites sur la piste posée)
+	if w.has("cliff"):
+		w.cliff_x = x0 + float(w.cliff.at)
+		_add_cliff(w)
+	elif w.has("chimney"):
+		w.chimney_x = x0 + float(w.chimney.at)
+		_add_chimney(w)
+	# panneau d'entrée (décor seulement)
+	_add_sign(x0 + 250.0, label)
+	w.exit = {"x": _tail.x, "y": _tail.y, "slope": _tail.slope}
+	instances.append(w)
+	print("[TUTO] atelier posé : %s (essai facilité %d) de x=%d à %d" % [w.key, ease, x0, w.x1])
+	return w
+
+
+## [TUTO 2.10] Toboggan de secours sous le trou du balancier : de (xa, ya),
+## pente SLIDE_ANGLE_DEG, jusqu'à x = xb. Renvoie son bout {x, y, slope} (le
+## départ du raccord vers la copie de l'atelier).
+func _add_slide(xa: float, ya: float, xb: float) -> Dictionary:
+	var k := tan(deg_to_rad(SLIDE_ANGLE_DEG))
+	var top := PackedVector2Array()
+	var steps := int((xb - xa) / 64.0)
+	for i in steps + 1:
+		var x := lerpf(xa, xb, float(i) / steps)
+		top.append(Vector2(x, ya + k * (x - xa)))
+	# petit rebord à l'entrée (on ne glisse pas en arrière dans le vide)
+	var lip := PackedVector2Array([Vector2(xa - 40.0, ya - 90.0), Vector2(xa - 10.0, ya - 20.0)])
+	var poly := PackedVector2Array(lip)
+	poly.append_array(top)
+	for i in range(top.size() - 1, -1, -1):
+		poly.append(top[i] + Vector2(0, SLIDE_THICK))
+	poly.append(Vector2(xa - 40.0, ya + SLIDE_THICK))
+	_add_solid(poly, top, 0)
+	_slides.append({"x0": xa, "y0": ya, "x1": xb, "y1": ya + k * (xb - xa)})
+	return {"x": xb, "y": ya + k * (xb - xa), "slope": k, "thick": SLIDE_THICK}
+
+
+## [TUTO 2.10] Hauteur du toboggan de secours en x (ou INF : pas de toboggan ici).
+func slide_y(x: float) -> float:
+	for sl in _slides:
+		if x >= sl.x0 and x <= sl.x1:
+			return lerpf(sl.y0, sl.y1, (x - sl.x0) / (sl.x1 - sl.x0))
+	return INF
+
+
+## [TUTO 2.10] La course finale, au bout de la piste posée (comme avant :
+## 800 px de piste, la ligne de départ, tremplins, petit trou, arrivée).
+func build_final() -> float:
+	if _final_built:
+		return _final_x
+	_final_built = true
+	var ox := _orig_x0("")          # bout de l'ancienne piste des ateliers
+	var lead := 800.0
+	var to_gap: float = lead + float(final_gap_at)
+	_lay(_noise_src(ox), to_gap, LINK_LEN, true)   # jusqu'au petit trou (panneau « ! »)
+	_final_x = _tail.x - to_gap + lead
+	for r in final_ramps:
+		_add_ramp(_final_x + float(r), ramp_height)
+	var gx: float = _tail.x
+	var gy: float = _tail.y
+	gaps.append({"x": gx, "len": float(final_gap_length), "rise": -float(final_gap_drop)})
+	finish_x = int(_final_x + final_length)
+	var x2: float = gx + float(final_gap_length)
+	var rest: float = float(finish_x + 2500) - x2
+	var sol2 = _add_sol(Vector2(x2, 0), int(rest) + UNIT_SIZE, bump_height, ground_thickness, world_seed + "_2", 0.0)
+	sol2.position.y = (gy + float(final_gap_drop)) - sol2.map_height * sol2._noise(0.0)
+	_segments.append({"x": x2, "sol": sol2})
+	track_length = int(x2 + rest)
+	_tail = {"x": x2 + rest, "y": surface_y(x2 + rest), "slope": 0.0, "seed": "", "off": 0.0}
+	_add_sign(_final_x, "COURSE FINALE\nle chrono part ici ▶")
+	_gate.position = Vector2(finish_x, surface_y(finish_x))   # [TUTO 2.10] l'arche vient ici
+	print("[TUTO] course finale posée : départ x=%d, arrivée x=%d" % [_final_x, finish_x])
+	return _final_x
+
+
+## [TUTO 2.10] Ligne de départ de la course finale (INF tant qu'elle n'est pas posée).
+func final_line_x() -> float:
+	return _final_x if _final_built else INF
+
+
+## Panneau d'entrée d'atelier (décor seulement : [TUTO 1.41] announce = false).
+func _add_sign(x: float, text: String) -> void:
+	signs.append([int(x), text])
+	var sign_node := Node2D.new()
+	sign_node.set_script(sign_script)
+	sign_node.sign_text = text
+	sign_node.announce = false
+	sign_node.position = Vector2(x, surface_y(x) - 170)
+	add_child(sign_node)
 
 
 ## [TUTO 1.41] Petit trou de la course finale : {x, len, rise} (ou null).
 func final_gap():
-	return gaps[-1] if not gaps.is_empty() and gaps[-1].x > _final_x else null
+	return gaps[-1] if _final_built and not gaps.is_empty() and gaps[-1].x > _final_x else null
 
 
 ## [TUTO 1.41] Fin (x) du grand trou du balancier.
@@ -380,10 +647,16 @@ func hole_end() -> float:
 ## [TUTO 1.41] Hauteur de sol « de référence » près de x, même au-dessus d'un
 ## trou (on prend alors le plus BAS des deux bords) : sert à la limite de chute.
 func ground_y_near(x: float) -> float:
+	var y := surface_y(x)
 	for g in gaps:
 		if x >= g.x and x < g.x + g.len:
-			return maxf(surface_y(g.x - 1.0), surface_y(g.x + g.len))
-	return surface_y(x)
+			y = maxf(surface_y(g.x - 1.0), surface_y(g.x + g.len))
+			break
+	# [TUTO 2.10] toboggan de secours dessous : la limite de chute passe sous lui
+	var sy := slide_y(x)
+	if sy < INF:
+		y = maxf(y, sy)
+	return y
 
 
 # Hauteur (y) de la surface de la piste à l'abscisse x — même formule que sol.gd.
@@ -391,15 +664,25 @@ func ground_y_near(x: float) -> float:
 # avant x (au-dessus d'un trou : le morceau d'avant, prolongé).
 func surface_y(x: float) -> float:
 	var sol = _track
+	var found = null
 	for seg in _segments:
 		if x >= seg.x:
-			sol = seg.sol
+			found = seg
+	# [TUTO 2.10] raccord (courbe de Hermite) entre deux morceaux
+	if found != null and found.has("link"):
+		return _link_y(found, x)
+	if found != null:
+		sol = found.sol
 	var lx: float = x - sol.position.x
 	return sol.position.y + sol.map_height * sol._noise(lx) + sol.coeff_pente * lx
 
 
-func _add_sol(pos: Vector2, width: int, height: int, thickness: int, seed_text: String):
+func _add_sol(pos: Vector2, width: int, height: int, thickness: int, seed_text: String, noise_off := 0.0, warn := false):
 	var sol = sol_res.instantiate()
+	sol.noise_offset_x = noise_off   # [TUTO 2.10] même endroit du relief que sur l'ancienne piste
+	# [TUTO 2.10] chaque morceau est un sol à part : le panneau « ! » de fin de
+	# sol ne doit apparaître que devant un VRAI trou (balancier, course finale)
+	sol.show_warning = warn
 	sol.set_collision_layer(2)   # calque "ground", comme dans GroundGenerator.gd
 	sol.coeff_pente = coeff_pente
 	sol.noise_octaves = 1
@@ -425,15 +708,19 @@ func _add_sol(pos: Vector2, width: int, height: int, thickness: int, seed_text: 
 # glace + bordure texturée tile_ice_up_long1, aucun nouvel asset). Collision
 # en SEGMENTS (contour seul), comme les sols générés : pas de collision
 # « fantôme » sur les arêtes internes (cf. bug vitesse -> 0).
-func _add_ramp(x0: float) -> void:
+func _add_ramp(x0: float, height := -1.0) -> void:
+	# [TUTO 2.10] hauteur propre à ce tremplin (copie facilitée : plus haut)
+	var rh: float = ramp_height if height <= 0.0 else height
+	ramp_positions.append(int(x0))
+	_ramp_h[int(x0)] = rh
 	var slope := tan(deg_to_rad(ramp_lip_angle_deg))
-	var w := 2.0 * ramp_height / slope   # longueur pour atteindre l'angle voulu au bord
+	var w := 2.0 * rh / slope   # longueur pour atteindre l'angle voulu au bord
 	var top := PackedVector2Array()
 	var steps := 16
 	for i in steps + 1:
 		var t := float(i) / steps
 		var x := x0 + t * w
-		top.append(Vector2(x, surface_y(x) - ramp_height * t * t))
+		top.append(Vector2(x, surface_y(x) - rh * t * t))
 	# contour fermé : dessus de la rampe, bord vertical, puis retour sous la piste
 	var poly := PackedVector2Array(top)
 	poly.append(Vector2(x0 + w, surface_y(x0 + w) + 60))
@@ -629,6 +916,8 @@ func _add_cliff(w: Dictionary) -> void:
 	# plein milieu de la falaise (vu dans la vidéo de l'équipe) : les décors
 	# de la piste sous la falaise sont cachés (rien n'est supprimé).
 	for segm in _segments:
+		if not segm.has("sol"):
+			continue   # [TUTO 2.10] raccord : pas de décor
 		for child in segm.sol.get_children():
 			if child is Node2D and str(child.scene_file_path).contains("/decoration/") \
 					and child.global_position.x > cx - 200.0 and child.global_position.x < end_x + 100.0:
@@ -825,10 +1114,11 @@ func _add_hold(center: Vector2) -> void:
 
 ## [TUTO 1.55] Bords des tremplins (x) entre x0 et x1 : invite « saute ! ».
 func ramp_lips(x0: float, x1: float) -> Array:
-	var w := 2.0 * ramp_height / tan(deg_to_rad(ramp_lip_angle_deg))
 	var out := []
 	for rx in ramp_positions:
 		if rx >= x0 and rx < x1:
+			# [TUTO 2.10] chaque tremplin a sa hauteur (copies facilitées)
+			var w := 2.0 * float(_ramp_h.get(rx, ramp_height)) / tan(deg_to_rad(ramp_lip_angle_deg))
 			out.append(rx + w)
 	return out
 

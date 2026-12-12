@@ -24,6 +24,8 @@ class_name TutorialCoach
 #      Au bout de l'atelier : retour au DÉBUT de l'atelier (la « boucle »),
 #      avec l'élan qu'on avait en y entrant. Les réussites déjà faites restent. Chaque échec donne un indice plus
 #      précis (le maître change de phrase).
+#      [TUTO 2.10] Plus de boucle : une COPIE de l'atelier est posée devant
+#      Pinpouin, qui continue sans être renvoyé en arrière (voir plus bas).
 #   4. Après 5 échecs dans le même atelier : bouton « Passer » (Tab, Back ou
 #      toucher), qui emmène au début de l'atelier suivant.
 #   5. Course finale : sur la ligne de départ, RaceManager remet le chrono à 0
@@ -171,6 +173,36 @@ var _stuck_ref := Vector2.ZERO        # [TUTO 2.5] falaises : où Pinpouin étai
 const HOOK_STILL_TIME := 3.0          # [TUTO 2.5] s pendu sans bouger (falaises) = nouvel essai
 var _still_t := 0.0                   # [TUTO 2.5] … et depuis combien de temps il n'en a pas bougé
 
+# =============================================================================
+#  [TUTO 2.10] Plus de retour en arrière après un échec (demande de l'équipe,
+#  12/12 : « c'est assez frustrant »). Choix validés :
+#   - la piste est posée au fur et à mesure (BateauGenerator.build_workshop) :
+#     l'atelier suivant est posé dès que l'atelier en cours est réussi ;
+#   - atelier raté : Pinpouin CONTINUE, et le générateur pose devant lui un
+#     raccord puis une COPIE de l'atelier, un peu plus facile à chaque essai
+#     (`ease` 1 puis 2) ; en entrant dans la copie : « À toi ! », et le ralenti
+#     + le geste dessiné reviennent (plus de démo du fantôme après un échec) ;
+#   - quand le décide-t-on ? Ateliers à tremplin (un seul tremplin depuis la
+#     2.10) : à l'atterrissage du tremplin, s'il n'est pas réussi (sauf MANUAL :
+#     l'équilibre se joue après l'atterrissage) ; balancier : en tombant dans
+#     le trou (le toboggan de secours l'emmène vers la copie) ; sinon : au bout
+#     de l'atelier (comme avant la boucle) ;
+#   - falaises et cheminée : bloqué au pied d'un mur = petite remise en place
+#     juste avant ce mur (pas au début de l'atelier), sans copie.
+#  Sans piste au fur et à mesure (generator.lazy faux : outils hors projet),
+#  l'ancienne boucle (_loop_back) reste.
+# =============================================================================
+const RETRY_DECIDE_DELAY := 0.5       # [TUTO 2.10] s après l'atterrissage du tremplin (le juge des figures encaisse d'abord)
+const EASE_SLOW := 0.2                # [TUTO 2.10] ralenti 20 % plus fort par essai facilité
+const WALL_RETRY_BACK := 900.0        # [TUTO 2.10] px avant le 1er mur d'une falaise pour la remise en place
+const LEDGE_RETRY_BACK := 500.0       # [TUTO 2.10] px avant un mur suivant (sur le palier)
+const CHIMNEY_RETRY_BACK := 1200.0    # [TUTO 2.10] px avant la paroi de gauche de la cheminée (avant le rocher)
+var _retry = null                     # [TUTO 2.10] copie de l'atelier posée devant, pas encore atteinte
+var _attempt := 0                     # [TUTO 2.10] essai en cours dans l'atelier (0 = le 1er)
+var _attempt_failed := false          # [TUTO 2.10] cet essai a déjà été compté raté (un seul échec par essai)
+var _decide_t := -1.0                 # [TUTO 2.10] compte à rebours de la décision après le tremplin
+var _next_built_for := -1             # [TUTO 2.10] atelier pour lequel la suite est déjà posée
+
 
 func _init() -> void:
 	add_to_group("tutorial")   # Player._pick_respawn_sample nous trouve par ce groupe
@@ -180,6 +212,11 @@ func setup(gen, list: Array, final_line_x: float) -> void:
 	generator = gen
 	workshops = list
 	final_x = final_line_x
+	# [TUTO 2.10] ateliers pas encore posés : « infiniment loin »
+	for w in workshops:
+		if not w.has("x0"):
+			w.x0 = INF
+			w.x1 = INF
 
 
 func _ready() -> void:
@@ -212,6 +249,9 @@ func _ready() -> void:
 	_done_flags.fill(false)
 	_load_demos()
 	RaceManager.race_finished.connect(_on_race_finished)
+	# [TUTO 2.10] piste au fur et à mesure : le 1er atelier, juste après l'accueil
+	if generator.lazy and not workshops.is_empty():
+		workshops[0] = generator.build_workshop(workshops[0], 0, _label(0, 0))
 
 
 # -----------------------------------------------------------------------------
@@ -284,9 +324,23 @@ func _physics_process(delta: float) -> void:
 	# PLEIN VOL (« On recommence ! » pendant qu'on faisait la figure, vu dans
 	# la vidéo de l'équipe), alors que le saut pouvait encore réussir
 	if _index >= 0 and not _completed and px >= workshops[_index].x1 and _player.is_on_ground:
-		_fail("loop")
-		_loop_back()
-		return
+		if generator.lazy:
+			# [TUTO 2.10] plus de retour en arrière : la copie est posée devant
+			if _retry == null:
+				_retry_now("loop", false)
+		else:
+			_fail("loop")
+			_loop_back()
+			return
+
+	# 2 bis. [TUTO 2.10] décision après l'atterrissage du tremplin
+	if _decide_t > 0.0:
+		_decide_t -= delta
+		if _decide_t <= 0.0 and _index >= 0 and not _completed and _retry == null:
+			_retry_now("loop", false)
+	# 2 ter. [TUTO 2.10] entrée dans la copie de l'atelier raté
+	if _retry != null and px >= _retry.x0:
+		_begin_retry()
 
 	# 3. Entrée dans l'atelier suivant (le DERNIER dont le début est passé :
 	# normalement le suivant ; plusieurs d'un coup seulement si le pingouin a
@@ -356,6 +410,7 @@ func _watch(delta: float) -> void:
 			# bloqué au pied d'un mur (au sol, presque arrêté, pas accroché) :
 			# échec + boucle, sinon on ne pourrait jamais atteindre le bout
 			var stuck := false
+			var stuck_face := 0
 			# [TUTO 2.5] « presque arrêté » se mesure aussi au DÉPLACEMENT réel :
 			# en poussant contre le mur, la vitesse voulue reste grande alors que
 			# Pinpouin ne bouge plus (vu au bot : bloqué pour toujours, sans
@@ -370,20 +425,39 @@ func _watch(delta: float) -> void:
 			if _player.chain.hooked and _still_t > HOOK_STILL_TIME:
 				_still_t = 0.0
 				_fail("still")
-				_loop_back()
+				if generator.lazy:
+					_respawn_before_wall(_face_near(w, ppos.x))   # [TUTO 2.10]
+				else:
+					_loop_back()
 				return
 			var stopped: bool = absf(_player._velocity.x) < 80.0 or _still_t > 0.4
-			if (_player.is_on_ground or _player.is_almost_on_ground) and stopped and not _player.chain.hooked:
+			# [TUTO 2.10] … ou n'a pas bougé de 30 px depuis CLIFF_STUCK_TIME s, même
+			# en rebondissant contre la paroi (il passe alors sans arrêt du sol à
+			# l'air, et le compteur « au sol et arrêté » repartait toujours de 0 :
+			# vu au bot, bloqué 400 s sans nouvel essai ni bouton « Passer »)
+			var jitter: bool = _still_t >= CLIFF_STUCK_TIME
+			if ((_player.is_on_ground or _player.is_almost_on_ground) and stopped or jitter) and not _player.chain.hooked:
 				for i in w.cliff_faces.size():
-					if ppos.x > w.cliff_faces[i] - 250.0 and ppos.x < w.cliff_faces[i] + 10.0 \
+					# [TUTO 2.10] jusqu'au HAUT de la paroi (cliff_face_tops) : depuis
+					# la paroi « montagne » (1.55c), le bas de la paroi est incliné
+					# (78°) et Pinpouin y monte de quelques dizaines de px en
+					# poussant ; avec l'ancienne limite (pied + 10 px), il n'était
+					# jamais vu « bloqué » : ni nouvel essai, ni bouton « Passer »
+					# (vu au bot : bloqué pour toujours au pied de la falaise)
+					var face_top_x: float = float(w.get("cliff_face_tops", w.cliff_faces)[i])
+					if ppos.x > w.cliff_faces[i] - 250.0 and ppos.x < face_top_x + 10.0 \
 							and ppos.y > w.cliff_tops[i] + 150.0:
 						stuck = true
+						stuck_face = i   # [TUTO 2.10] le mur où il est bloqué
 			if stuck:
 				_stuck_t += delta
-				if _stuck_t >= CLIFF_STUCK_TIME:
+				if _stuck_t >= CLIFF_STUCK_TIME or jitter:
 					_stuck_t = 0.0
 					_fail("wall")
-					_loop_back()
+					if generator.lazy:
+						_respawn_before_wall(stuck_face)   # [TUTO 2.10] juste avant ce mur
+					else:
+						_loop_back()
 			else:
 				_stuck_t = 0.0
 		"swing":
@@ -392,8 +466,15 @@ func _watch(delta: float) -> void:
 			# peut dériver SOUS l'autre bord : ça, ce n'est pas une réussite
 			# (bug vu au bot : réussite comptée pendant la chute).
 			var sx: float = _player.global_position.x
-			if sx > generator.hole_end() + 60.0 and _player.global_position.y < generator.surface_y(sx) + 30.0:
+			var hole_end: float = w.hole_xy.y if w.has("hole_xy") else generator.hole_end()   # [TUTO 2.10] trou de CET atelier
+			if _retry == null and sx > hole_end + 60.0 and _player.global_position.y < generator.surface_y(sx) + 30.0:
 				_success()
+				return
+			# [TUTO 2.10] tombé dans le trou (bien sous le bord de départ) : le
+			# toboggan de secours le rattrape et l'emmène vers la copie
+			if generator.lazy and _retry == null and w.has("hole_xy") and sx > w.hole_xy.x - 100.0 and sx < w.hole_xy.y \
+					and _player.global_position.y > generator.surface_y(w.hole_xy.x - 1.0) + 250.0 and not _player.chain.hooked:
+				_retry_now("fall", true)
 				return
 			# [TUTO 1.58] filet de sécurité (vidéo 1.57) : accroché au bloc mais
 			# pendu presque immobile (pas assez d'élan pour repartir), on ne
@@ -405,7 +486,11 @@ func _watch(delta: float) -> void:
 				if _stuck_t >= SWING_STILL_TIME:
 					_stuck_t = 0.0
 					_fail("still")
-					_loop_back()
+					if generator.lazy:
+						# [TUTO 2.10] on lâche le bloc : le toboggan le rattrape (copie)
+						_player.chain.release()
+					else:
+						_loop_back()
 			else:
 				_stuck_t = 0.0
 
@@ -448,6 +533,15 @@ func _on_landed(style: String) -> void:
 	# retombé sur les pattes : la suite (« Tiens bon ») vient justement après.
 	if not _completed and workshops[_index].has("ramps") and not (key == "manual" and style == "feet"):
 		_prompt_i = 0
+	# [TUTO 2.10] un seul tremplin : retombé après son bord sans avoir réussi =
+	# cet essai est fini, on posera la copie (un peu plus tard : le juge des
+	# figures encaisse la figure / le combo à l'atterrissage). Au MANUAL, posé
+	# sur les pattes, l'équilibre commence : on attend.
+	if generator.lazy and not _completed and _retry == null and workshops[_index].has("ramps") \
+			and not (key == "manual" and style == "feet"):
+		var lips: Array = generator.ramp_lips(workshops[_index].x0, workshops[_index].x1)
+		if not lips.is_empty() and _player.global_position.x > float(lips[lips.size() - 1]):
+			_decide_t = RETRY_DECIDE_DELAY
 
 
 func _on_banked(_points: int, _total: int, _label: String) -> void:
@@ -480,6 +574,12 @@ func _on_lost(label: String) -> void:
 
 
 func _on_died() -> void:
+	if generator.lazy and _index >= 0 and not _completed and not _final_started:
+		# [TUTO 2.10] tombé quand même (rare : le toboggan rattrape le
+		# balancier) : il réapparaît au début de la copie (respawn_sample)
+		if _retry == null:
+			_retry_now("fall", false)
+		return
 	if _index >= 0 and not _completed and not _final_started:
 		_fail("fall")
 		# [TUTO 2.5] Pinpouin réapparaît au début de l'atelier : invites depuis
@@ -501,6 +601,12 @@ func respawn_sample(x: float):
 		return {"pos": Vector2(rx, generator.surface_y(rx) - 40.0), "vel": Vector2(1100.0, 0.0)}
 	if _index < 0:
 		return null
+	# [TUTO 2.10] au début de la copie de l'atelier (posée si besoin)
+	if generator.lazy and not _completed:
+		if _retry == null:
+			_retry_now("fall", false)
+		if _retry != null:
+			return {"pos": _start_point(_retry), "vel": _loop_velocity()}
 	return {"pos": _start_point(workshops[_index]), "vel": _loop_velocity()}
 
 
@@ -543,6 +649,9 @@ func _enter(i: int) -> void:
 	_entry_speed = clampf(_player._velocity.length(), LOOP_SPEED_MIN, LOOP_SPEED_MAX)
 	_miss_t = 0.0
 	_replay_pending = false
+	_attempt = 0               # [TUTO 2.10]
+	_attempt_failed = false
+	_decide_t = -1.0
 	var w: Dictionary = workshops[i]
 	var text: String = w.text
 	# [TUTO 1.55] plus de pause en entrant : on fige plutôt au moment du geste
@@ -573,12 +682,15 @@ func _success() -> void:
 		_done_flags[_index] = true
 		stage.set_tracker(_index, workshops.size(), w.title, _done_flags)
 		_update_skip()
+		_decide_t = -1.0
+		_build_next()   # [TUTO 2.10] la suite de la piste
 	else:
 		Sfx.play("figure_ok", -4.0)
 		stage.burst("+1", _player)
 
 
 func _fail(reason: String) -> void:
+	_attempt_failed = true   # [TUTO 2.10] cet essai est compté raté
 	_fails += 1
 	# [TUTO 1.55] choix de l'équipe : invites seulement à la 1re tentative
 	# [TUTO 2.5] … et à la 2e : le ralenti et le geste dessiné ont remplacé
@@ -637,6 +749,16 @@ func _on_skip() -> void:
 	_abort_demo()   # [TUTO 2.5] démo en cours : on l'arrête tout de suite
 	_replay_pending = false
 	var target: Vector2
+	# [TUTO 2.10] piste au fur et à mesure : on pose ce qui manque, au bout
+	# (la copie d'un essai raté, si elle était posée, est simplement sautée)
+	_retry = null
+	_decide_t = -1.0
+	if generator.lazy:
+		if (_index < 0 and _done_before) or _index + 1 >= workshops.size():
+			final_x = generator.build_final()
+		elif workshops[_index + 1].x0 == INF:
+			workshops[_index + 1] = generator.build_workshop(workshops[_index + 1], 0, _label(_index + 1, 0))
+		_next_built_for = _index
 	if _index < 0 and _done_before:
 		# tuto déjà connu : directement juste avant la course finale
 		target = Vector2(final_x - 500.0, generator.surface_y(final_x - 500.0) - 40.0)
@@ -749,6 +871,11 @@ func _update_prompts(delta := 0.0) -> void:
 		"deep": String(p.when).begins_with("aim")}   # viser une prise : ralenti profond
 	if String(p.when) in SHORT_MOMENTS:
 		extra["scale"] = SHORT_SLOW_SCALE              # moment court : ralenti plus fort
+	# [TUTO 2.10] copie facilitée : ralenti encore plus fort (plus de temps pour le geste)
+	var ease: int = int(workshops[_index].get("ease", 0))
+	if ease > 0:
+		var base: float = float(extra.get("scale", ActionPrompt.DEEP_SLOW_SCALE if extra.deep else ActionPrompt.SLOW_SCALE))
+		extra["scale"] = base * (1.0 - EASE_SLOW * ease)
 	prompt.show_prompt(p.action, p.text, mode, p.get("freeze", true), extra)
 
 
@@ -983,14 +1110,14 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 				return false
 			return _time_to_ground() < PROMPT_LAND_SOON
 		"under_roof":
-			return ground and pos.x > generator.roof_start + 300.0
+			return ground and pos.x > float(w.get("roof_start", generator.roof_start)) + 300.0   # [TUTO 2.10] plafond de CET atelier
 		"hooked":
 			return _player.chain.hooked and _hooked_t > 0.25
 		"swing_release":
 			# accroché au bloc du balancier, passé dessous, et on remonte
 			# ET, lâché maintenant, il retomberait bien de l'autre côté du trou
 			# (trajectoire simple : gravité seule)
-			var t3 = generator.targets.get("swing", null)
+			var t3 = _target(w, "swing")   # [TUTO 2.10] bloc de CET atelier
 			return t3 != null and _player.chain.hooked and pos.x > t3.x + 150.0 and vel.y < -50.0 \
 					and _clears_far_edge()
 	return false
@@ -1021,8 +1148,10 @@ func _on_aim_line(pos: Vector2, t: Vector2, side := 0.0) -> bool:
 func _clears_far_edge() -> bool:
 	var p: Vector2 = _player.global_position
 	var v: Vector2 = _player._velocity
-	var edge_x: float = generator.hole_end() + 60.0
-	var edge_y: float = generator.surface_y(generator.hole_end() + 60.0)
+	var w: Dictionary = workshops[_index]
+	var hole_end: float = w.hole_xy.y if w.has("hole_xy") else generator.hole_end()   # [TUTO 2.10] trou de CET atelier
+	var edge_x: float = hole_end + 60.0
+	var edge_y: float = generator.surface_y(hole_end + 60.0)
 	var step := 0.02
 	for k in range(200):
 		v.y += _player.gravity * step
@@ -1121,8 +1250,13 @@ func _launch_ghost() -> void:
 	generator.add_child(_ghost)
 	_ghost.pressed.connect(_on_ghost_pressed)
 	_ghost.finished.connect(_go_phase)
+	# [TUTO 2.10] la démo a été enregistrée sur l'atelier posé ailleurs : on la
+	# décale jusqu'à cet atelier (même forme, posé plus loin / plus bas)
+	var shift := Vector2.ZERO
+	if d.has("o") and w.has("origin"):
+		shift = w.origin - Vector2(float(d.o[0]), float(d.o[1]))
 	_ghost.play(d, _player.animated_sprite.sprite_frames, _player.animated_sprite.offset,
-		cam.get_screen_center_position(), cam.zoom * DEMO_ZOOM, spd)
+		cam.get_screen_center_position(), cam.zoom * DEMO_ZOOM, spd, shift)
 	_demo_k = 0
 	_demo_phase = "watch"
 	stage.set_demo(true)
@@ -1241,3 +1375,111 @@ func _update_countdown(px: float) -> void:
 func _on_race_finished(_time: float, _is_record: bool, _previous_best: float) -> void:
 	if _final_started and stage != null:
 		stage.big("Ninja diplômé !", "", 2.4, TutoStage.GREEN)
+
+
+# =============================================================================
+#  [TUTO 2.10] Copies des ateliers ratés, suite de la piste, remises en place
+# =============================================================================
+## Texte du panneau d'entrée : « ATELIER 3 · TAIL » (+ « essai 2 » pour une copie).
+func _label(i: int, attempt: int) -> String:
+	var t := "ATELIER %d · %s" % [i + 1, String(workshops[i].title)]
+	if attempt > 0:
+		t += "\nessai %d" % (attempt + 1)
+	return t
+
+
+## L'essai en cours est raté : on pose la copie de l'atelier devant Pinpouin
+## (au bout de la piste, ou au bout du toboggan de secours si `from_slide`).
+## Un seul échec compté par essai (le « Aïe ! » d'une chute de tremplin a
+## peut-être déjà été dit).
+func _retry_now(reason: String, from_slide: bool) -> void:
+	if _retry != null or _index < 0 or _completed or _final_started:
+		return
+	if not _attempt_failed:
+		_fail(reason)
+	_decide_t = -1.0
+	var cur: Dictionary = workshops[_index]
+	var ease: int = mini(_attempt + 1, 2)
+	var from = cur.get("fail_exit", null) if from_slide else null
+	_retry = generator.build_workshop(cur, ease, _label(_index, _attempt + 1), true, from)
+	# plus d'invite sur la fin de l'essai raté : elles reviendront dans la copie
+	_prompts_on = false
+	prompt.cancel()
+	print("[TUTO] copie de l'atelier ", cur.key, " posée (essai ", _attempt + 2, ")")
+
+
+## Pinpouin entre dans la copie : nouvel essai, invites et ralenti depuis le début.
+func _begin_retry() -> void:
+	workshops[_index] = _retry
+	_retry = null
+	if _completed:
+		return   # (réussi entre-temps : la copie n'est plus qu'un bout de piste)
+	_attempt += 1
+	_attempt_failed = false
+	_jumped = false
+	_stroke = 0.0
+	_hook_t = 0.0
+	_stuck_t = 0.0
+	_still_t = 0.0
+	_prompt_i = 0
+	_miss_t = 0.0
+	_decide_t = -1.0
+	_prompts_on = true
+	_entry_speed = clampf(_player._velocity.length(), LOOP_SPEED_MIN, LOOP_SPEED_MAX)
+	var w: Dictionary = workshops[_index]
+	stage.big(String(w.get("intro", "À toi !")), "essai %d" % (_attempt + 1), GO_TIME + 0.5)
+	print("[TUTO] essai ", _attempt + 1, " de l'atelier ", w.key)
+
+
+## L'atelier en cours est réussi : on pose la suite (atelier suivant, ou la
+## course finale après le dernier).
+func _build_next() -> void:
+	if not generator.lazy or _next_built_for == _index or _index < 0:
+		return
+	_next_built_for = _index
+	if _index + 1 < workshops.size():
+		if workshops[_index + 1].x0 == INF:
+			workshops[_index + 1] = generator.build_workshop(workshops[_index + 1], 0, _label(_index + 1, 0))
+	else:
+		final_x = generator.build_final()
+
+
+## Falaises : le mur le plus proche devant (ou sous) Pinpouin.
+func _face_near(w: Dictionary, x: float) -> int:
+	var k := 0
+	for i in w.cliff_faces.size():
+		if x > float(w.cliff_faces[i]) - 300.0:
+			k = i
+	return k
+
+
+## Bloqué au pied du mur `face` (falaises, cheminée) : petite remise en place
+## juste avant ce mur, invites depuis ce mur. Nouvel essai (sans copie).
+func _respawn_before_wall(face: int) -> void:
+	var w: Dictionary = workshops[_index]
+	var pos: Vector2
+	var speed: float = _entry_speed
+	var first_prompt := 0
+	if w.has("chimney_left"):
+		var x: float = float(w.chimney_left) - CHIMNEY_RETRY_BACK
+		pos = Vector2(x, generator.surface_y(x) - 40.0)
+	elif face <= 0:
+		var x0: float = float(w.cliff_faces[0]) - WALL_RETRY_BACK
+		pos = Vector2(x0, generator.surface_y(x0) - 40.0)
+	else:
+		# sur le palier, devant le mur suivant (le palier suit la pente de la piste)
+		var xl: float = float(w.cliff_faces[face]) - LEDGE_RETRY_BACK
+		var top_x: float = float(w.cliff_face_tops[face - 1])
+		var yl: float = float(w.cliff_tops[face - 1]) + generator.coeff_pente * (xl - top_x)
+		pos = Vector2(xl, yl - 40.0)
+		speed = 350.0
+		first_prompt = face * 3   # les invites du mur suivant (accroche, tire, lâche)
+	_attempt += 1
+	_attempt_failed = false
+	_stuck_t = 0.0
+	_still_t = 0.0
+	_miss_t = 0.0
+	_prompts_on = true
+	_prompt_i = first_prompt
+	_player.teleport_to(pos, Vector2(speed, 0.0))
+	print("[TUTO] remise en place avant le mur ", face + 1, " (", w.key, ")")

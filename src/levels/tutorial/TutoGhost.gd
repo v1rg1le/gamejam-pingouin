@@ -37,6 +37,7 @@ const TRAIL_LEN := 14             # points de la traînée
 const ROPE_COLOR := Color(0.85, 0.78, 0.62)
 
 var samples: Array = []
+var shift := Vector2.ZERO         # [TUTO 2.10] décalage des positions enregistrées
 var events: Array = []
 var anims: Array = []
 var speed := 1.0                  # 1 = vitesse réelle ; 0.5 = ralenti (après un échec)
@@ -56,7 +57,11 @@ var _playing := false
 ##  frames / offset : apparence du VRAI Pinpouin (costume compris) ;
 ##  cam_from : centre actuel de la caméra du joueur (la démo part de là, en douceur) ;
 ##  zoom / limits : réglages de la caméra du joueur, recopiés.
-func play(d: Dictionary, frames: SpriteFrames, offset: Vector2, cam_from: Vector2, zoom: Vector2, p_speed := 1.0) -> void:
+## [TUTO 2.10] p_shift : décalage ajouté à toutes les positions enregistrées
+## (l'atelier est maintenant posé au fur et à mesure : la démo, enregistrée
+## sur l'atelier posé ailleurs, est déplacée jusqu'à lui ; même forme).
+func play(d: Dictionary, frames: SpriteFrames, offset: Vector2, cam_from: Vector2, zoom: Vector2, p_speed := 1.0, p_shift := Vector2.ZERO) -> void:
+	shift = p_shift
 	top_level = true
 	global_position = Vector2.ZERO
 	z_index = 99   # juste sous le vrai Pinpouin (100)
@@ -168,7 +173,7 @@ func _apply() -> void:
 	var b: Array = samples[mini(_i + 1, samples.size() - 1)]
 	var span := maxf(float(b[0]) - float(a[0]), 0.0001)
 	var k := clampf((t - float(a[0])) / span, 0.0, 1.0)
-	var pos := Vector2(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k))
+	var pos := Vector2(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k)) + shift   # [TUTO 2.10] + décalage
 	_sprite.global_position = pos
 	_sprite.global_rotation = lerp_angle(float(a[3]), float(b[3]), k)
 	_sprite.scale = Vector2(a[4], a[5])
@@ -186,7 +191,7 @@ func _apply() -> void:
 	var rope: int = int(a[9])
 	_rope.visible = rope > 0
 	if rope > 0:
-		_rope.points = PackedVector2Array([pos, Vector2(a[10], a[11])])
+		_rope.points = PackedVector2Array([pos, Vector2(a[10], a[11]) + shift])
 		_rope.modulate.a = minf(fade_in, fade_out)
 	# traînée : les dernières positions
 	var pts := _trail.points

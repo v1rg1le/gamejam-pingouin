@@ -77,6 +77,12 @@ var end_res = preload("res://src/levels/Arche.tscn")
 @export var noise_octaves: int = 1
 @export var noise_period: int = 10000*0.7
 @export var noise_persistence: float = 0.2
+## [TUTO 2.10] Décalage (px) du bruit : le sol lit le relief comme s'il
+## commençait `noise_offset_x` px plus loin. Sert au tuto, qui pose ses
+## ateliers un par un (et refait un atelier raté plus loin) : chaque morceau
+## reprend EXACTEMENT le relief qu'il avait sur l'ancienne piste d'un seul
+## tenant. 0 = comportement d'origine (tous les autres niveaux).
+@export var noise_offset_x: float = 0.0
 @export var noise_lacunarity: float = 3
 #export(float) var noise_threshold = 0.5
 
@@ -291,7 +297,7 @@ func top_y(x: float) -> float:
 # [RELIEF 3.4] Lecture du bruit le long de la ligne y = 0, calibrée pour
 # reproduire l'échelle de l'OpenSimplexNoise de Godot 3.4.
 func _noise(x: float) -> float:
-	var v := simplex_noise.get_noise_2d(x, 0)
+	var v := simplex_noise.get_noise_2d(x + noise_offset_x, 0)   # [TUTO 2.10] + décalage (0 partout ailleurs)
 	return v * NOISE_AMPLITUDE_G3 if g3_terrain_calibration else v
 
 
