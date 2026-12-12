@@ -19,7 +19,10 @@ extends Node
 #  Les clics des boutons des menus sont ajoutés automatiquement.
 # =============================================================================
 
-const DIRS := ["res://assets/sfx/", "res://assets/sfx_provisoire/"]
+# [SONS 2.9] sfx_provisoire2 : 2e fournée de provisoires (choisis par l'équipe
+# à l'écoute le 12/12), prioritaire sur la 1re ; les vrais sons (assets/sfx)
+# passent toujours devant. Les anciens provisoires restent dans sfx_provisoire.
+const DIRS := ["res://assets/sfx/", "res://assets/sfx_provisoire2/", "res://assets/sfx_provisoire/"]
 const BUS := "Sound"
 const VOICES := 10                       # sons courts joués en même temps au maximum
 
@@ -44,7 +47,13 @@ func _ready() -> void:
 func _on_node_added(n: Node) -> void:
 	if n is BaseButton and not n.has_meta("sfx_wired"):
 		n.set_meta("sfx_wired", true)
-		n.pressed.connect(func(): play("ui_clic", -6.0))
+		# [SONS 2.9] gros boutons jaunes (Jouer, Valider…) : petit son de
+		# validation ; les autres boutons gardent le clic
+		n.pressed.connect(func():
+			if n is Button and (n as Button).theme_type_variation == &"PrimaryButton":
+				play("ui_ok", -5.0, 1.0)
+			else:
+				play("ui_clic", -6.0))
 
 
 ## Toutes les variantes d'un son (nom_01, nom_02… ou nom), vrais sons d'abord.

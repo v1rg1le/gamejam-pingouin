@@ -29,6 +29,10 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 
 	if input_speed != 0:
 		player.rotation = lerpf(player.rotation, player.rotation + rotation_speed * input_speed * delta, .8)
+		# [SONS 2.9] « swish » de rotation en l'air (pas au grappin), au plus
+		# un toutes les 0,35 s tant qu'on tourne
+		if player._states.current.sub_state_name != "HOOKING":
+			Sfx.play_spaced("rotation", 0.35, -9.0)
 	if player.rotation != 0 and input_speed == 0:  # input_speed == 0:
 		# si pas dans les etats hook
 		if player._states.current.sub_state_name != "HOOKING":

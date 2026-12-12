@@ -70,6 +70,8 @@ var end_res = preload("res://src/levels/Arche.tscn")
 ## est quand même tiré au hasard puis libéré : le reste du niveau (et les
 ## autres sols) reste identique, à la même graine.
 @export var decorations_enabled: bool = true
+# [SANS FIN 2.9] false = pas de panneau « ! » de fin d'île (plafonds de tunnel).
+@export var show_warning: bool = true
 
 @export var world_seed: String = "LEO"
 @export var noise_octaves: int = 1
@@ -108,7 +110,17 @@ func _ready() -> void:
 	# Le point d'indice 0 et les coins (bords verticaux) ne bougent pas.
 	$CollisionPolygon2D.polygon = SmoothCurve.smooth_closed(curve)
 	$Polygon2D.polygon = curve
-	$Line2D.points = curve
+	# [BORDS 2.8] Le 1er point de la courbe est 20 px SOUS le coin bas-gauche
+	# (h + 20, voir generate_curve) alors que le dessous de l'île s'arrête à h :
+	# la bordure (Line2D, ouverte) commençait donc par un petit trait vertical
+	# qui dépassait sous le coin bas-gauche de chaque île (vu par l'équipe dans
+	# le Sans fin, sous une île flottante). Le dessin de la bordure part
+	# maintenant du vrai coin. La collision et le remplissage ne changent pas
+	# (le remplissage n'a pas d'épaisseur à cet endroit : rien ne se voyait).
+	var border := curve.duplicate()
+	if border.size() > 2 and is_equal_approx(border[0].x, border[border.size() - 1].x):
+		border[0] = border[border.size() - 1]   # coin bas-gauche du dessous
+	$Line2D.points = border
 	# [SOL 1.9] Sols retournés (scale = (-1, -1), ex. les pistes du haut de
 	# Chill 704) : la bordure texturée est décalée de +28 px « vers l'intérieur »
 	# du sol dans sol.tscn. Une fois le sol retourné, ce décalage partait vers le
@@ -324,6 +336,12 @@ func _is_flipped() -> bool:
 
 func add_warning(position :Vector2):#, rotation_degrees): #point_a:Vector2,point_b:Vector2):
 	if _is_flipped():   # [CHILL 1.21] pas de panneau tête en bas
+		return
+	# [SANS FIN 2.9] Un sol qui sert de PLAFOND (tunnel du mode sans fin) ne
+	# prévient pas d'une fin d'île : son panneau « ! » serait posé sur le dessus
+	# du plafond, en plein ciel, et ferait croire à un trou. Le panneau n'est pas
+	# supprimé du jeu, il n'est simplement pas posé sur ces sols-là.
+	if not show_warning:
 		return
 	var warning = warning_res.instantiate()
 #	var dvec = (point_b - point_a).normalized()
