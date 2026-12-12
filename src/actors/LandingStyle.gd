@@ -255,6 +255,19 @@ const FEET_ANIMS := {
 	"front_foot_lean": [["front_foot_lean"], 1.0, true, 10.0],
 	"front_foot": [["front_foot_1", "front_foot_2", "front_foot_3"], 6.0, true, 22.0],
 	"front_foot_panic": [["front_foot_panic"], 1.0, true, 36.0],
+	# [BEAK RIDE 2.13] demande de l'équipe : « l'animation du beak ride n'est
+	# pas bonne, c'est celle de feet ride qui est jouée. Je veux qu'il reste
+	# sur le beak lorsqu'il beak ride. » Pose validée : EN ÉQUILIBRE SUR LE
+	# BEC (tête en bas, nageoires écartées, pattes en V en l'air), plusieurs
+	# dessins selon l'inclinaison. Brouillons de Claude (même dossier, Lorem
+	# peut les remplacer avec les mêmes noms). Le bout du bec est sur la même
+	# ligne de sol que les pattes des autres dessins. Le 4e nombre est ici
+	# l'inclinaison de jeu (zone 22-62°) que le dessin représente : le sprite
+	# ne tourne que de l'écart (petit tangage), le dessin fait la pose.
+	"beak_land": [["beak_land_1", "beak_land_2"], 10.0, false, 38.0],
+	"beak_lean": [["beak_lean"], 1.0, true, 30.0],
+	"beak_ride": [["beak_ride_1", "beak_ride_2", "beak_ride_3"], 6.0, true, 42.0],
+	"beak_panic": [["beak_panic"], 1.0, true, 58.0],
 }
 const FEET_LAND_TIME := 0.2           # (s) durée de la réception sur les pattes
 var _feet_land_t := 0.0
@@ -402,6 +415,7 @@ func _on_landing(st) -> void:
 		_set_pose("feet")
 		tail_tilt = deg_to_rad(BEAK_START_DEG)
 		manual_kind = "beak"
+		_feet_land_t = FEET_LAND_TIME   # [BEAK RIDE 2.13] dessins « beak_land »
 		player.emit_signal("landed", "nose")   # (nom du signal gardé : le tuto s'en sert)
 	elif forward < -deg_to_rad(FEET_ANGLE_DEG):
 		# [ATTERRISSAGES 1.41] bec RELEVÉ (pattes vers le sol) : debout
@@ -714,12 +728,17 @@ func _update_feet_visual(delta: float) -> void:
 		# FOOT, « trop penché »), la rotation ne donne plus que le reste ; le
 		# Beak ride garde son dessin d'avant (debout penché sur le bec)
 		var drawn := 0.0
-		if manual_kind != "beak" and ride_pose == "feet" and spr.sprite_frames.has_animation(&"feet_ride"):
-			var anim := _feet_anim_for(tail_tilt)
+		if ride_pose == "feet" and spr.sprite_frames.has_animation(&"feet_ride"):
+			# [BEAK RIDE 2.13] Beak ride : dessins « sur le bec » (avant : le
+			# vieux dessin debout penché, qui ressemblait au FEET RIDE)
+			var beak: bool = manual_kind == "beak" and spr.sprite_frames.has_animation(&"beak_ride")
+			var anim := _beak_anim_for(tail_tilt) if beak else _feet_anim_for(tail_tilt)
 			if _feet_land_t > 0.0:
 				_feet_land_t -= delta
 				if anim == "feet_ride":
 					anim = "feet_land"
+				elif beak:
+					anim = "beak_land"   # le bec touche, puis il monte dessus
 			if String(spr.animation) != anim:
 				spr.play(anim)
 			drawn = deg_to_rad(float(FEET_ANIMS[anim][3]))
@@ -738,6 +757,15 @@ func _update_feet_visual(delta: float) -> void:
 			spr.rotation = 0.0
 		spr.scale = Vector2.ONE
 		spr.offset = Vector2(0, -15)
+
+
+## [BEAK RIDE 2.13] Le dessin « sur le bec » qui correspond à l'inclinaison
+## (zone du Beak ride : 22° à 62° vers l'avant).
+func _beak_anim_for(tilt: float) -> String:
+	var t := rad_to_deg(tilt)
+	if t < 33.0: return "beak_lean"
+	if t < 54.0: return "beak_ride"
+	return "beak_panic"
 
 
 ## [FEET 2.11] Le dessin debout qui correspond à l'inclinaison (+ = avant).

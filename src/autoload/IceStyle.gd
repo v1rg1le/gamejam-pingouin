@@ -1101,7 +1101,7 @@ const DECO_SCENES := [
 	"res://src/levels/Arche.tscn",
 ]
 ## Profondeur dans la neige (px sous la surface du sol) du bas des images.
-var deco_sink: float = 10.0
+var deco_sink: float = 14.0   # [DÉCORS PLANTÉS 2.12] 10 avant (« un peu plus enfoncé »)
 ## Petit tas de neige devant le pied des décorations.
 ## Choix D de l'équipe (27/11) : 10 px dans la neige + petit tas au pied.
 var deco_mound: bool = true
@@ -1129,9 +1129,12 @@ func _snap_decoration(n: Node2D) -> void:
 	if sprites.is_empty():
 		return
 	# bas réel des images et largeur occupée (repère du monde)
+	# [DÉCORS PLANTÉS 2.12] on garde aussi le BORD DU BAS de chaque image
+	# (segment b -> b2, penché si le décor est tourné avec la pente)
 	var base := -INF
 	var x_min := INF
 	var x_max := -INF
+	var bottoms := []   # [Vector2 gauche, Vector2 droite] par image
 	for sp in sprites:
 		if not sp.visible or sp.texture == null:
 			continue
@@ -1143,23 +1146,53 @@ func _snap_decoration(n: Node2D) -> void:
 		base = maxf(base, maxf(b.y, b2.y))
 		x_min = minf(x_min, minf(b.x, b2.x))
 		x_max = maxf(x_max, maxf(b.x, b2.x))
+		bottoms.append([b, b2] if b.x <= b2.x else [b2, b])
 	if base == -INF:
 		return
-	# surface sous la décoration : on prend la plus haute de 3 mesures
-	# (gauche, centre, droite du pied) pour ne jamais flotter au-dessus d'un creux
+	# [DÉCORS PLANTÉS 2.12] retour de l'équipe (capture de Flat and fun) :
+	# « les igloo et colisée sont mal placés, ils doivent être un peu plus
+	# enfoncés dans la neige ». Avant (1.78) : on prenait la surface la PLUS
+	# HAUTE sous le pied (3 mesures) et on y posait le point le plus bas du
+	# décor : sur une pente, tout le côté aval flottait (jusqu'à ~40 px).
+	# Maintenant : 7 mesures sur la largeur du pied ; à chacune, on compare le
+	# bas du décor à CET endroit (bord du bas des images) avec la surface à cet
+	# endroit, et on descend le décor juste assez pour qu'il soit enfoncé d'au
+	# moins `deco_sink` PARTOUT (aucun bout ne flotte). Un décor tourné avec la
+	# pente s'enfonce donc d'environ `deco_sink` sur toute sa largeur.
 	var space := n.get_world_2d().direct_space_state
-	var surface := INF
-	for fx in [0.25, 0.5, 0.75]:
+	var dy := -INF
+	var s_left := Vector2.INF    # surface au bord gauche / droit (pente du tas)
+	var s_right := Vector2.INF
+	for k in 7:
+		var fx: float = 0.08 + 0.84 * float(k) / 6.0
 		var x: float = lerpf(x_min, x_max, fx)
 		var q := PhysicsRayQueryParameters2D.create(Vector2(x, base - 260.0), Vector2(x, base + 260.0), 2)
 		var hit := space.intersect_ray(q)
-		if not hit.is_empty():
-			surface = minf(surface, hit.position.y)
-	if surface == INF:
+		if hit.is_empty():
+			continue
+		# bas du décor à cet x (le plus bas des bords d'images qui passent là)
+		var bottom_y := -INF
+		for seg in bottoms:
+			var p0: Vector2 = seg[0]
+			var p1: Vector2 = seg[1]
+			if x >= p0.x - 0.5 and x <= p1.x + 0.5:
+				var t: float = 0.0 if p1.x - p0.x < 0.5 else clampf((x - p0.x) / (p1.x - p0.x), 0.0, 1.0)
+				bottom_y = maxf(bottom_y, lerpf(p0.y, p1.y, t))
+		if bottom_y == -INF:
+			bottom_y = base
+		dy = maxf(dy, hit.position.y + deco_sink - bottom_y)
+		if s_left == Vector2.INF:
+			s_left = hit.position
+		s_right = hit.position
+	if dy == -INF:
 		return   # pas de sol tout près (décor en l'air) : on n'y touche pas
-	n.global_position.y += surface + deco_sink - base
-	if deco_mound:
-		_add_snow_mound(n, Vector2((x_min + x_max) * 0.5, surface), x_max - x_min)
+	n.global_position.y += dy
+	if deco_mound and s_left != Vector2.INF:
+		# tas de neige au pied, couché le long de la pente (avant : toujours à
+		# plat, il dépassait en l'air côté aval)
+		var foot: Vector2 = (s_left + s_right) * 0.5
+		var slope: float = (s_right - s_left).angle() if s_right.x - s_left.x > 4.0 else 0.0
+		_add_snow_mound(n, foot, x_max - x_min, slope)
 
 
 ## Dernière ligne non transparente d'une image (en pixels de l'image, région
@@ -1194,9 +1227,12 @@ func _texture_bottom_row(tex: Texture2D, sp: Sprite2D) -> float:
 ## Dessiné en marches de 4 px (comme le pixel art) : une bosse de neige
 ## blanche avec le même fin contour bleu que le dessus de la neige, qui
 ## couvre le pied de la décoration.
-func _add_snow_mound(n: Node2D, foot: Vector2, width: float) -> void:
+func _add_snow_mound(n: Node2D, foot: Vector2, width: float, slope: float = 0.0) -> void:
 	var w := snappedf(clampf(width * 0.8, 24.0, 240.0), 8.0)
-	var hgt := clampf(w * 0.1, 8.0, 16.0)
+	# [DÉCORS PLANTÉS 2.12] tas plus bas (4 à 8 px, avant 8 à 16) : maintenant
+	# que son remplissage se dessine vraiment (correctif plus bas), l'ancienne
+	# taille cachait la moitié du pied de l'igloo sous un bloc blanc
+	var hgt := clampf(w * 0.05, 4.0, 8.0)
 	var top := PackedVector2Array()
 	var cols := int(w / 4.0)
 	for i in cols:
@@ -1205,9 +1241,21 @@ func _add_snow_mound(n: Node2D, foot: Vector2, width: float) -> void:
 		var x0 := -w * 0.5 + 4.0 * i
 		top.append(Vector2(x0, y))
 		top.append(Vector2(x0 + 4.0, y))
+	# [DÉCORS PLANTÉS 2.12] CORRECTIF : deux colonnes voisines donnent le même
+	# point (fin de l'une = début de l'autre) ; avec ces points en double, le
+	# remplissage blanc du tas ne se dessinait pas (seul le contour bleu
+	# restait, en trait qui flottait ou barrait le décor). On les retire.
+	var clean := PackedVector2Array()
+	for pt in top:
+		if clean.is_empty() or clean[clean.size() - 1].distance_to(pt) > 0.5:
+			clean.append(pt)
+	top = clean
 	var poly := top.duplicate()
-	poly.append(Vector2(w * 0.5, 12.0))
-	poly.append(Vector2(-w * 0.5, 12.0))
+	# [DÉCORS PLANTÉS 2.12] bas à 6 px sous la surface : couché le long de la
+	# pente (voir plus bas), il ne laisse pas de jour dessous et reste dans la
+	# bande blanche du dessus de la neige
+	poly.append(Vector2(w * 0.5, 6.0))
+	poly.append(Vector2(-w * 0.5, 6.0))
 	var m := Polygon2D.new()
 	m.name = "TasDeNeige"
 	m.polygon = poly
@@ -1219,9 +1267,14 @@ func _add_snow_mound(n: Node2D, foot: Vector2, width: float) -> void:
 	rim.default_color = Color(0.30, 0.50, 0.73, 1.0)
 	rim.joint_mode = Line2D.LINE_JOINT_SHARP
 	rim.set_meta("ice_style", true)
+	# [DÉCORS PLANTÉS 2.12] plus de contour bleu sur le tas : maintenant que
+	# le décor est enfoncé, ce trait barrait le bas de l'igloo / du colisée
+	# (la petite bosse blanche suffit à cacher la jointure avec la neige)
+	rim.visible = false
 	m.add_child(rim)
 	n.get_parent().add_child(m)
-	m.global_position = foot.snapped(Vector2(4.0, 4.0)) + Vector2(0.0, 4.0)
+	m.global_position = foot.snapped(Vector2(4.0, 4.0))
+	m.rotation = slope   # [DÉCORS PLANTÉS 2.12] suit la pente du sol
 	m.z_index = (n.z_index if n.z_as_relative else 0) + 1
 
 
