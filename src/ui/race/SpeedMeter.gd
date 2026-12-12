@@ -180,6 +180,13 @@ func _process(delta: float) -> void:
 		return
 	# Vitesse réelle du moteur physique du pingouin (Player._velocity, px/s).
 	var raw: float = player._velocity.length()
+	# [SENSATIONS 2.8] Bloqué contre un mur, _velocity gardait une vitesse
+	# (ex. 836 px/s affichés, Pinpouin immobile dans L'Œuf) : on affiche la
+	# plus petite des deux, vitesse voulue et vitesse vraiment parcourue
+	# (get_real_velocity, mesurée par Godot pendant le déplacement). Pas dans
+	# une luge-catapulte : elle déplace Pinpouin elle-même (vitesse réelle à 0).
+	if player.sled_ride == null:
+		raw = minf(raw, player.get_real_velocity().length())
 	# Lissage très léger (~0,05 s) : sans lui, le chiffre « tremble » d'une
 	# unité à chaque image au sol. Assez court pour voir les vraies chutes
 	# brusques (grappin, choc) d'une image à l'autre.

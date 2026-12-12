@@ -195,7 +195,57 @@ func _ready() -> void:
 		drag_horizontal_enabled = false
 
 
+# =============================================================================
+#  [SENSATIONS 2.8] Secousse de caméra (option « Secousses de caméra »)
+# -----------------------------------------------------------------------------
+#  GameFeel appelle add_shake() sur un gros atterrissage ou une chute. On garde
+#  un « niveau de secousse » (trauma, 0 à 1) qui retombe tout seul ; le décalage
+#  vaut SHAKE_MAX_PX × trauma² (petits chocs presque invisibles, gros chocs
+#  nets), en pixels d'ÉCRAN (divisé par le zoom), selon un bruit doux.
+#  Le décalage est AJOUTÉ à l'offset calculé par la caméra dans _process (image
+#  affichée) et RETIRÉ au début de _physics_process, avant que la caméra ne
+#  recalcule son offset : il ne dérange jamais le suivi ni le regard en avant.
+# =============================================================================
+## Décalage maximal de la secousse (pixels d'écran).
+const SHAKE_MAX_PX := 14.0
+## Vitesse de retombée du niveau de secousse (par seconde).
+const SHAKE_DECAY := 2.2
+var _shake_trauma := 0.0
+var _shake_applied := Vector2.ZERO
+var _shake_time := 0.0
+var _shake_noise: FastNoiseLite = null
+
+
+## Ajoute une secousse (amount : 0,1 = léger, 0,6 = fort). Ne fait rien si
+## l'option est coupée.
+func add_shake(amount: float) -> void:
+	if not Settings.camera_shake:
+		return
+	_shake_trauma = clampf(_shake_trauma + amount, 0.0, 1.0)
+
+
+func _process(delta: float) -> void:
+	if _shake_trauma <= 0.0:
+		return
+	if _shake_noise == null:
+		_shake_noise = FastNoiseLite.new()
+		_shake_noise.frequency = 0.9
+	_shake_time += delta * 30.0
+	var amp: float = SHAKE_MAX_PX * _shake_trauma * _shake_trauma / maxf(zoom.x, 0.05)
+	var s := Vector2(_shake_noise.get_noise_2d(_shake_time, 0.0), _shake_noise.get_noise_2d(0.0, _shake_time + 100.0)) * amp
+	offset += s - _shake_applied
+	_shake_applied = s
+	_shake_trauma = maxf(0.0, _shake_trauma - SHAKE_DECAY * delta)
+	if _shake_trauma <= 0.0:
+		offset -= _shake_applied
+		_shake_applied = Vector2.ZERO
+
+
 func _physics_process(delta: float) -> void:
+	# [SENSATIONS 2.8] on retire la secousse avant que le suivi ne recalcule l'offset
+	if _shake_applied != Vector2.ZERO:
+		offset -= _shake_applied
+		_shake_applied = Vector2.ZERO
 	if look_ahead_enabled and _player != null:
 		if not _player.DEBUG_CAM:   # le mode debug caméra pilote l'offset à la main
 			_update_view_offset(delta)   # [CAMÉRA 1.5] (inclut le décalage tactile)

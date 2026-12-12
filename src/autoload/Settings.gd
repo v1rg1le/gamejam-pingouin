@@ -64,6 +64,20 @@ var sfx_volume: float = 0.8   # [BRUITAGES 1.34] volume des effets (bus audio «
 ## par Léo. Activées par défaut ; Options → Son pour les couper (certains
 ## joueurs préfèrent un pingouin muet). Les bruitages, eux, restent.
 var pinpouin_voices: bool = true
+## [SENSATIONS 2.8] Effets de « ressenti » (GameFeel.gd), chacun avec son
+## interrupteur dans Options → Jeu (certains joueurs n'aiment pas tout) :
+## vibrations du téléphone et de la manette (atterrissage, grappin, chute, record)
+var vibrations: bool = true
+## [SENSATIONS 2.8] légère secousse de la caméra sur les gros atterrissages et les chutes
+var camera_shake: bool = true
+## [SENSATIONS 2.8] Pinpouin se tasse à l'atterrissage + petite gerbe de neige
+var impact_fx: bool = true
+## [SENSATIONS 2.8] fondu enchaîné entre deux écrans (menus, lancement d'un niveau)
+var screen_transitions: bool = true
+## [SENSATIONS 2.8] flèche tenue à contresens : frein doux (500 px/s² au plus)
+## au lieu du frein d'origine (~1 400 px/s² à 1 800 px/s). Coupé par défaut :
+## le jeu garde son frein d'origine tant que l'équipe n'a pas choisi.
+var soft_reverse_brake: bool = false
 var physics_panel: bool = false   # [PHYSIQUE 1.10] bouton ⚙ du panneau de réglage en tactile
 var master_wink: bool = true      # [MAÎTRE 1.19] clin d'œil du maître ninja à chaque figure réussie
 # [VITESSE 1.48] Options → « Afficher la vitesse de Pinpouin » : petit compteur
@@ -241,6 +255,12 @@ func _load_options() -> void:
 		music_volume = clampf(float(cfg.get_value("options", "music_volume", 0.8)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("options", "sfx_volume", 0.8)), 0.0, 1.0)   # [BRUITAGES 1.34]
 		pinpouin_voices = bool(cfg.get_value("options", "pinpouin_voices", true))   # [SONS DE LÉO 1.94]
+		# [SENSATIONS 2.8] effets de ressenti (tous activés par défaut, sauf le frein doux)
+		vibrations = bool(cfg.get_value("options", "vibrations", true))
+		camera_shake = bool(cfg.get_value("options", "camera_shake", true))
+		impact_fx = bool(cfg.get_value("options", "impact_fx", true))
+		screen_transitions = bool(cfg.get_value("options", "screen_transitions", true))
+		soft_reverse_brake = bool(cfg.get_value("options", "soft_reverse_brake", false))
 		physics_panel = cfg.get_value("options", "physics_panel", false)
 		master_wink = cfg.get_value("options", "master_wink", true)
 		show_speed = cfg.get_value("options", "show_speed", false)   # [VITESSE 1.48]

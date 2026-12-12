@@ -51,6 +51,11 @@ signal respawned
 ## "nose" (bec en avant) ou "crash" (sur le dos). Écouté par TrickScore.
 ## [ATTERRISSAGES 1.41] + "belly" : à plat, sur le ventre (glisse d'origine).
 signal landed(style: String)
+## [SENSATIONS 2.8] Vrai choc à l'atterrissage (les pattes touchent le sol en
+## arrivant vite vers lui). normal_speed = vitesse vers le sol au moment du
+## choc (px/s, au moins landing_impact_min). Écouté par GameFeel (vibration,
+## secousse de caméra, tassement, gerbe de neige) ; ne change rien à la glisse.
+signal hard_landing(normal_speed: float)
 ## [ATTERRISSAGES 1.40] style d'atterrissage, posture debout / à plat ventre,
 ## chute en roulade et explosion de neige : voir src/actors/LandingStyle.gd
 var landing: LandingStyle = null
@@ -858,6 +863,8 @@ func _apply_godot3_slide(v: Vector2) -> Vector2:
 		var normal_speed: float = -v_in.dot(impact_normal)
 		var lost: float = v_in.length() - v.length()
 		if normal_speed > landing_impact_min and lost > 0.0:
+			# [SENSATIONS 2.8] on prévient GameFeel (effets seulement, rien sur la vitesse)
+			hard_landing.emit(normal_speed)
 			var dir: Vector2 = v.normalized()
 			if v.length() < 1.0:
 				dir = impact_normal.orthogonal()

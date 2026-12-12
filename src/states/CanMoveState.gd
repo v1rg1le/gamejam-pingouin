@@ -7,6 +7,8 @@ class_name CanMoveState
 
 ## [SONS DE LÉO 1.94] vitesse (px/s) au-dessus de laquelle on entend le freinage
 const BRAKE_SOUND_SPEED := 400.0
+## [SENSATIONS 2.8] frein doux à contresens : décélération maxi (px/s²)
+const SOFT_BRAKE := 500.0
 
 func _handle_input(player: CharacterBody2D, delta: float) -> void:
 	super._handle_input(player, delta)
@@ -24,7 +26,16 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 		var target: float = player.running_speed * input_speed
 		var same_direction: bool = signf(player._velocity.x) == signf(input_speed)
 		if not (same_direction and absf(player._velocity.x) >= absf(target)):
-			player._velocity.x = lerp(player._velocity.x, target, 0.01)  #_get_h_weight(player, input_speed))
+			var new_vx: float = lerp(player._velocity.x, target, 0.01)  #_get_h_weight(player, input_speed))
+			# [SENSATIONS 2.8] option « Frein doux à contresens » (Options → Jeu) :
+			# flèche tenue à l'opposé du mouvement, le frein d'origine (lerp 1 % par
+			# image) retire ~23 px/s par image à 1 800 px/s (~1 400 px/s², près de
+			# deux fois la gravité). En frein doux, on borne ce freinage à
+			# SOFT_BRAKE px/s² ; le reste (accélérer, démarrer) ne change pas.
+			if not same_direction and Settings.soft_reverse_brake:
+				var max_step: float = SOFT_BRAKE * delta
+				new_vx = player._velocity.x + clampf(new_vx - player._velocity.x, -max_step, max_step)
+			player._velocity.x = new_vx
 		# [SONS DE LÉO 1.94] freinage : au sol, flèche à l'opposé du mouvement,
 		# en allant vite. Rejoué au plus une fois par seconde tant qu'on freine.
 		if not same_direction and player.is_on_ground and absf(player._velocity.x) > BRAKE_SOUND_SPEED:

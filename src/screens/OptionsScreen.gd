@@ -798,6 +798,37 @@ func _style21() -> void:
 		"Les 9 boutons d'avant (◀ ▶ ↺ ↻, SAUT, PUMP, GRAPPIN, FIGURE). Coupé : joystick + 2 boutons qui changent selon le moment.")
 	_pages["jeu"].add_child(classic)
 	SHORT_HINTS["TouchClassic"] = "Coupé : joystick + 2 boutons qui changent selon le moment"
+	# [SENSATIONS 2.8] effets de ressenti (GameFeel.gd), chacun coupable à part
+	# (demande de l'équipe : « certaines personnes pourraient ne pas aimer les
+	# vibrations etc. »). Tous activés par défaut, sauf le frein doux.
+	var feel := [
+		["FeelVibrations", "Vibrations", "vibrations",
+			"Le téléphone ou la manette vibre un peu : atterrissage, accroche du grappin, chute, record.",
+			"Téléphone et manette : atterrissage, grappin, chute, record"],
+		["FeelShake", "Secousses de caméra", "camera_shake",
+			"L'écran tremble légèrement sur les gros atterrissages et les chutes (rien sur les petits).",
+			"Légères, seulement sur les gros chocs"],
+		["FeelImpact", "Effets d'impact", "impact_fx",
+			"À l'atterrissage, Pinpouin se tasse un instant et un peu de neige gicle de ses pattes.",
+			"Pinpouin se tasse, la neige gicle"],
+		["FeelTransitions", "Transitions entre les écrans", "screen_transitions",
+			"Fondu enchaîné entre deux écrans (menus, lancement d'un niveau). Coupé : changement immédiat.",
+			"Fondu entre les menus et au lancement"],
+		["FeelSoftBrake", "Frein doux à contresens", "soft_reverse_brake",
+			"Tenir la flèche à l'opposé du mouvement freine en douceur.\nCoupé : frein d'origine, très fort (un réflexe après un demi-tour peut arrêter Pinpouin net).",
+			"Coupé : frein d'origine, très fort"],
+	]
+	for f in feel:
+		var key: String = f[2]
+		var sw := _new_switch(f[0], f[1], bool(Settings.get(key)),
+			func(v): Settings.set_option(key, v), f[3])
+		_pages["jeu"].add_child(sw)
+		SHORT_HINTS[f[0]] = f[4]
+	# petit essai quand on rallume les vibrations : on sent ce que ça fait
+	var try_vibration := func(v: bool) -> void:
+		if v:
+			GameFeel.vibrate(60, 0.7)
+	_pages["jeu"].get_node("FeelVibrations").toggled.connect(try_vibration)
 	# réglages de chaque page
 	for key in _pages:
 		var page: VBoxContainer = _pages[key]
