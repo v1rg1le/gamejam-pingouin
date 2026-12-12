@@ -147,7 +147,7 @@ func _on_landed(style: String) -> void:
 	if style == "nose":
 		emit_signal("announce", "BEAK !")
 	elif style == "feet":
-		emit_signal("announce", "TAIL !")
+		emit_signal("announce", "FEET RIDE !")   # [FEET 2.11] (ex-TAIL)
 	elif style == "crash":
 		_lose("Chute !")
 		_reset_spin()
@@ -158,7 +158,9 @@ func _on_landed(style: String) -> void:
 ## pendant une pause) ; à la fin, points gagnés tout de suite, SANS boost et
 ## hors combo ([BEAK RIDE 1.99] : le Beak ride donne sa vitesse pendant le
 ## ride, pas à la fin), ou perdus (chute, couché sur le ventre).
-const MANUAL_NAMES := {"manual": "MANUAL", "nose": "NOSE MANUAL", "beak": "BEAK RIDE"}
+# [FEET 2.11] noms choisis par l'équipe : MANUAL -> BACK FOOT, NOSE MANUAL ->
+# FRONT FOOT (BEAK RIDE ne change pas) ; les clés internes restent les mêmes
+const MANUAL_NAMES := {"manual": "BACK FOOT", "nose": "FRONT FOOT", "beak": "BEAK RIDE"}
 var _manual_shown := -1   # dixièmes de seconde déjà affichés (évite de renvoyer le même texte)
 func _check_manual() -> void:
 	var ls = player.landing if "landing" in player else null
@@ -168,7 +170,7 @@ func _check_manual() -> void:
 		var tenths := int(ls.manual_time * 10.0) * 2 + (1 if ls.manual_paused else 0)
 		if tenths != _manual_shown:
 			_manual_shown = tenths
-			emit_signal("pending_changed", "%s %.1f s  +%d%s" % [MANUAL_NAMES.get(ls.manual_kind, "MANUAL"), ls.manual_time,
+			emit_signal("pending_changed", "%s %.1f s  +%d%s" % [MANUAL_NAMES.get(ls.manual_kind, "BACK FOOT"), ls.manual_time,
 				_manual_points(ls.manual_time), "  (en l'air)" if ls.manual_paused else ""])
 		return
 	if ls.manual_end == "":
@@ -183,7 +185,7 @@ func _check_manual() -> void:
 		emit_signal("points_lost", "Trop penché !")   # [NOSE MANUAL 1.98] couché sur le ventre
 	if how == "crash" or how == "lost" or secs < LandingStyle.MANUAL_MIN_TIME:
 		return
-	_bank_manual(MANUAL_NAMES.get(kind, "MANUAL"), secs)
+	_bank_manual(MANUAL_NAMES.get(kind, "BACK FOOT"), secs)
 
 
 ## [BEAK RIDE 1.99] Points d'un manual / nose manual / Beak ride terminé :
@@ -230,14 +232,14 @@ func bank() -> void:
 			label += "  NOSE !"
 			break
 		if item[0] == "Tail":   # [TAIL 1.50]
-			label += "  TAIL !"
+			label += "  FEET RIDE !"   # [FEET 2.11]
 			break
 	for item in _pending:
 		if str(item[0]).begins_with("Manual"):   # [MANUAL 1.97]
-			label += "  MANUAL !"
+			label += "  BACK FOOT !"   # [FEET 2.11]
 			break
 		if str(item[0]).begins_with("Nose manual"):   # [NOSE MANUAL 1.98]
-			label += "  NOSE MANUAL !"
+			label += "  FRONT FOOT !"   # [FEET 2.11]
 			break
 	_pending.clear()
 	# [BRUITAGES 1.34] « ding » de figure réussie ; un combo monte d'un cran par figure

@@ -169,14 +169,14 @@ var workshop_specs = [
 		"prompts": [{"action": "jump", "when": "ground", "text": "Saute !"}],
 		"hints": ["Au sol !"]},
 	# [TUTO 2.5] TAIL : retomber sur les pattes, bec relevé (petit tour arrière)
-	{"key": "tail", "len": 6500, "need": 1, "ramps": [800], "title": "TAIL", "short": "TAIL",
-		"text": "Bec en l'air", "success": "TAIL !",
+	{"key": "tail", "len": 6500, "need": 1, "ramps": [800], "title": "FEET RIDE", "short": "FEET RIDE",
+		"text": "Bec en l'air", "success": "FEET RIDE !",
 		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_trigo", "when": "land_soon", "text": "Bec en l'air", "hold": true}],
 		"hints": ["Garde jusqu'au sol", "Puis lâche"]},
 	# [TUTO 2.5] MANUAL : après une TAIL, tenir l'équilibre en arrière par petits coups
-	{"key": "manual", "len": 6500, "need": 1, "ramps": [800], "title": "MANUAL", "short": "MANUAL",
-		"text": "Tiens bon", "success": "MANUAL !",
+	{"key": "manual", "len": 6500, "need": 1, "ramps": [800], "title": "BACK FOOT", "short": "BACK FOOT",
+		"text": "Tiens bon", "success": "BACK FOOT !",
 		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_trigo", "when": "land_soon", "text": "Bec en l'air", "hold": true},
 			{"action": "rotate_trigo", "when": "on_feet", "text": "Tiens bon", "after": "Petits coups"}],

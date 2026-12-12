@@ -41,7 +41,7 @@ const ACTIONS := [
 	["jump", "Saut", ""],
 	["pump", "PUMP", "Prendre de la vitesse"],
 	["trix", "Figure", "En l'air"],
-	["rotate_trigo", "Tourner ↺", "Bec en l'air (TAIL, manual)"],
+	["rotate_trigo", "Tourner ↺", "Bec en l'air (FEET RIDE, BACK FOOT)"],
 	["rotate_horaire", "Tourner ↻", "Bec en avant (BEAK)"],
 	["hook", "Grappin", "Lancer / garder"],
 	["pull", "Tirer", "Accroché au grappin"],

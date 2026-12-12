@@ -178,6 +178,81 @@ var manual_end_kind := "manual"   # [BEAK RIDE 1.99] "manual", "nose" ou "beak"
 var _manual_out := 0.0      # temps passé hors de la zone pendant le manual
 var _wobble_t := 0.0
 
+# =============================================================================
+#  [FEET 2.11] Équilibre sur les pattes plus dur que sur le ventre
+# -----------------------------------------------------------------------------
+#  Demande de l'équipe (12/12) : « la stabilité sur les pattes doit être plus
+#  dure à garder que sur le ventre, qui ne demande rien ». Choix validés :
+#  A + B, avant = ventre / arrière = chute, sans récompense en plus (seuls
+#  BACK FOOT et FRONT FOOT rapportent des points, comme avant).
+#   A. il tangue tout seul, comme un bâton en équilibre sur le doigt : plus il
+#      penche, plus il penche vite (FEET_UNSTABLE_RATE × inclinaison), avec
+#      une petite dérive qui le fait partir (FEET_DRIFT_DEG, deux sinus : pas
+#      de hasard, le même geste donne le même résultat, plus juste pour le
+#      chrono et le fantôme) ; on le rattrape par petits appuis sur les
+#      touches de rotation. Debout (FEET RIDE) il ne se redresse PLUS tout
+#      seul ; dans les zones BACK FOOT / FRONT FOOT il se redresse encore,
+#      mais moins fort (FEET_ZONE_RETURN_DEG au lieu de 45°/s) : au-delà
+#      d'environ 33°, il bascule tout seul vers la chute (arrière) ou le
+#      ventre (avant) ;
+#   B. le terrain le déséquilibre : quand la pente change sous lui (bosse,
+#      creux, bord de tremplin), son corps « reste en retard » et penche
+#      (FEET_TERRAIN_GAIN × le changement d'angle du sol) ; plus il va vite,
+#      plus il tangue (facteur de 0,8 à 1,4 selon la vitesse).
+#  Réglage de départ (simulation) : sans rien toucher, il quitte la zone
+#  FEET RIDE en ~4 s sur une pente calme, ~2,5 s à grande vitesse.
+#  Mode enfant : rien ne change (il se redresse tout seul, comme avant).
+#  Le Beak ride (debout sur le bec) garde ses règles et son dessin.
+# =============================================================================
+const FEET_UNSTABLE_RATE := 0.6       # (1/s) l'inclinaison grandit de 60 % par seconde
+const FEET_DRIFT_DEG := 6.0           # (°/s) petite dérive qui le fait partir
+const FEET_TERRAIN_GAIN := 0.3        # part du changement d'angle du sol qui le fait pencher   # [FEET 2.11] 0.6 au départ : chute en ~1 s au test, trop dur
+const FEET_ZONE_RETURN_DEG := 20.0    # (°/s) redressement dans les zones BACK / FRONT FOOT
+var _drift_t := 0.0
+var _prev_ground_rot := INF
+
+# =============================================================================
+#  [FEET 2.11] Nouveaux dessins debout (maquettes validées par l'équipe le
+#  12/12 ; brouillons de Claude faits à partir du vrai dessin de Pinpouin, à
+#  remplacer par les dessins de Lorem : MÊMES NOMS de fichiers, 80x80, même
+#  centre que les dessins 64x64 d'origine). Dossier sprites/pingouin/feet/.
+#  Ajoutés à la volée aux animations du pingouin (les fantômes et les autres
+#  joueurs, qui partagent ces animations, les reçoivent aussi).
+#  Le dessin est choisi selon l'inclinaison (tail_tilt) ; le reste de
+#  l'inclinaison est donné par une petite rotation du dessin (comme avant),
+#  pour que l'inclinaison VUE reste exactement celle du jeu.
+# =============================================================================
+const FEET_DIR := "res://sprites/pingouin/feet/"
+## nom de l'animation -> [images, images par seconde, boucle, inclinaison dessinée (°, + = vers l'avant)]
+const FEET_ANIMS := {
+	"feet_land": [["feet_land_1", "feet_land_2"], 10.0, false, 0.0],
+	"feet_ride": [["feet_ride_1", "feet_ride_2", "feet_ride_3"], 6.0, true, 0.0],
+	"back_foot_lean": [["back_foot_lean"], 1.0, true, -8.0],
+	"back_foot": [["back_foot_1", "back_foot_2", "back_foot_3"], 6.0, true, -16.0],
+	"back_foot_panic": [["back_foot_panic"], 1.0, true, -30.0],
+	"front_foot_lean": [["front_foot_lean"], 1.0, true, 10.0],
+	"front_foot": [["front_foot_1", "front_foot_2", "front_foot_3"], 6.0, true, 22.0],
+	"front_foot_panic": [["front_foot_panic"], 1.0, true, 36.0],
+}
+const FEET_LAND_TIME := 0.2           # (s) durée de la réception sur les pattes
+var _feet_land_t := 0.0
+
+
+## [FEET 2.11] Ajoute les animations debout aux dessins du pingouin (une fois).
+static func ensure_feet_anims(frames: SpriteFrames) -> void:
+	if frames == null or frames.has_animation(&"feet_ride"):
+		return
+	for anim in FEET_ANIMS:
+		var info: Array = FEET_ANIMS[anim]
+		frames.add_animation(anim)
+		frames.set_animation_speed(anim, info[1])
+		frames.set_animation_loop(anim, info[2])
+		for img in info[0]:
+			var tex = load(FEET_DIR + img + ".png")
+			if tex != null:
+				frames.add_frame(anim, tex)
+
+
 ## Posture au sol : "feet" (debout) ou "belly" (à plat ventre, la glisse
 ## d'origine). Au départ du niveau : à plat ventre, comme avant.
 var ride_pose := "belly"
@@ -204,6 +279,8 @@ var _grain: ImageTexture = null
 
 func setup(p) -> void:
 	player = p
+	if player.get("animated_sprite") != null:
+		ensure_feet_anims(player.animated_sprite.sprite_frames)   # [FEET 2.11]
 	# [TAIL 1.50] une réapparition est aussi une « apparition »
 	if player.has_signal("respawned"):
 		player.respawned.connect(func():
@@ -284,6 +361,14 @@ func _on_landing(st) -> void:
 		# [BEAK RIDE 1.99] un manual / nose manual en pause reprend avec
 		# l'inclinaison qu'il avait au décollage ; un Beak ride se termine
 		tail_tilt = 0.0
+		# [FEET 2.11] bec très relevé à l'atterrissage : il arrive déjà un peu
+		# penché en arrière (au plus 12°), à rattraper (B : le terrain / la
+		# réception déséquilibrent) ; réception jouée FEET_LAND_TIME
+		if not Settings.kid_mode:
+			var extra: float = -forward - deg_to_rad(FEET_ANGLE_DEG + 15.0)
+			if extra > 0.0:
+				tail_tilt = -minf(extra * 0.35, deg_to_rad(12.0))
+		_feet_land_t = FEET_LAND_TIME
 		_resume_or_end(true, "feet")
 		_set_pose("feet")
 		player.emit_signal("landed", "feet")
@@ -364,6 +449,7 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 		# que Pinpouin touche le sol sans être encore passé « au sol ».
 		if not manual_paused and not landing_frame:
 			tail_tilt = 0.0
+		_prev_ground_rot = INF   # [FEET 2.11]
 		return
 	if manual_paused:
 		# petit saut (moins de MIN_AIR_TIME : pas un « atterrissage ») : on
@@ -378,11 +464,29 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 	var in_zone: bool = _in_manual_zone()
 	var tilt_speed := MANUAL_TILT_SPEED_DEG if in_zone else TAIL_TILT_SPEED_DEG
 	var return_speed := MANUAL_RETURN_SPEED_DEG if in_zone else TAIL_RETURN_SPEED_DEG
+	# [FEET 2.11] A + B (voir l'en-tête « FEET 2.11 ») ; pas en mode enfant
+	# ni pendant le Beak ride (règles inchangées)
+	var wobbly: bool = not Settings.kid_mode and manual_kind != "beak"
+	if wobbly and in_zone:
+		return_speed = FEET_ZONE_RETURN_DEG
 	if absf(input) > 0.1:
 		tail_tilt += input * deg_to_rad(tilt_speed) * delta
-	else:
-		# relâché : il se redresse tout seul
+	elif not wobbly or in_zone:
+		# relâché : il se redresse tout seul ([FEET 2.11] plus du tout en
+		# FEET RIDE, moins fort en BACK / FRONT FOOT)
 		tail_tilt = move_toward(tail_tilt, 0.0, deg_to_rad(return_speed) * delta)
+	if wobbly:
+		var speedf: float = 0.8 + 0.6 * clampf(player._velocity.length() / 2500.0, 0.0, 1.0)
+		_drift_t += delta
+		var drift := deg_to_rad(FEET_DRIFT_DEG) * (sin(_drift_t * 1.7 + 0.4) * 0.6 + sin(_drift_t * 0.9 + 2.0) * 0.4)
+		tail_tilt += (FEET_UNSTABLE_RATE * speedf * tail_tilt + drift * speedf) * delta
+		# B : le sol tourne sous lui (bosse, creux) -> le corps reste en retard
+		var rot: float = player.rotation
+		if _prev_ground_rot != INF:
+			var d_rot: float = angle_difference(_prev_ground_rot, rot)
+			if absf(d_rot) < 0.5:   # (pas un saut de rotation : téléportation, réapparition)
+				tail_tilt -= d_rot * float(player.facing) * FEET_TERRAIN_GAIN * speedf
+		_prev_ground_rot = rot
 	if in_zone:
 		# tangage : deux sinus de périodes différentes (pas de hasard : le
 		# même geste donne le même résultat, plus juste pour le chrono)
@@ -536,13 +640,29 @@ func _update_feet_visual(delta: float) -> void:
 	# vitesse était invisible
 	var tilted_feet: bool = ride_pose == "feet" and absf(tail_tilt) > 0.01 \
 		and player._states.current.super_state_name == "ON_GROUND"
-	if spr.animation == "glide_feet" or tilted_feet:
+	if spr.animation == "glide_feet" or tilted_feet or FEET_ANIMS.has(String(spr.animation)):
 		_bob_t += delta
 		_feet_visual = true
 		var speed: float = player._velocity.length()
 		var lean := clampf(speed / 1500.0, 0.0, 1.0) * 0.22   # plus vite = plus penché
+		# [FEET 2.11] dessin selon l'inclinaison (FEET RIDE, BACK FOOT, FRONT
+		# FOOT, « trop penché »), la rotation ne donne plus que le reste ; le
+		# Beak ride garde son dessin d'avant (debout penché sur le bec)
+		var drawn := 0.0
+		if manual_kind != "beak" and ride_pose == "feet" and spr.sprite_frames.has_animation(&"feet_ride"):
+			var anim := _feet_anim_for(tail_tilt)
+			if _feet_land_t > 0.0:
+				_feet_land_t -= delta
+				if anim == "feet_ride":
+					anim = "feet_land"
+			if String(spr.animation) != anim:
+				spr.play(anim)
+			drawn = deg_to_rad(float(FEET_ANIMS[anim][3]))
+			lean *= 0.4   # les nouveaux dessins sont déjà un peu penchés
+		elif FEET_ANIMS.has(String(spr.animation)):
+			spr.play(&"glide_feet")
 		# [TAIL 1.50] + l'inclinaison choisie au clavier (vers le ventre / le dos)
-		spr.rotation = (tail_tilt - lean) * player.facing
+		spr.rotation = (tail_tilt - drawn - lean) * player.facing
 		var crouch: bool = Input.is_action_pressed("pump")    # PUMP : il se tasse
 		spr.scale = Vector2(1.06, 0.88) if crouch else Vector2.ONE
 		spr.offset = Vector2(0, -15 + (3.0 if crouch else 0.0) + sin(_bob_t * 14.0) * 0.6)
@@ -552,6 +672,18 @@ func _update_feet_visual(delta: float) -> void:
 			spr.rotation = 0.0
 		spr.scale = Vector2.ONE
 		spr.offset = Vector2(0, -15)
+
+
+## [FEET 2.11] Le dessin debout qui correspond à l'inclinaison (+ = avant).
+func _feet_anim_for(tilt: float) -> String:
+	var t := rad_to_deg(tilt)
+	if t <= -MANUAL_MAX_DEG: return "back_foot_panic"
+	if t <= -MANUAL_MIN_DEG: return "back_foot"
+	if t <= -8.0: return "back_foot_lean"
+	if t < 8.0: return "feet_ride"
+	if t < MANUAL_MIN_DEG: return "front_foot_lean"
+	if t < MANUAL_MAX_DEG: return "front_foot"
+	return "front_foot_panic"
 
 
 # --- Explosion de neige : cache la roulade (et le passage dos → fesses) ----

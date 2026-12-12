@@ -559,7 +559,8 @@ func _on_banked(_points: int, _total: int, _label: String) -> void:
 			# [TUTO 2.5] MANUAL tenu assez longtemps : TrickScore encaisse « Manual 1.2 s »
 			# (pas « Nose manual », ni « Beak ride » : c'est l'équilibre EN ARRIÈRE)
 			for it in items:
-				if String(it).begins_with("Manual"):
+				# [FEET 2.11] encaissé maintenant sous le nom « Back Foot 1.2 s »
+				if String(it).begins_with("Back Foot") or String(it).begins_with("Manual"):
 					_success()
 					return
 		"combo":
@@ -1355,7 +1356,10 @@ func _input(event: InputEvent) -> void:
 
 ## [TUTO 2.5] Libellés encaissés qui sont des « rides » (équilibre au sol), pas des figures.
 func _is_ride(item: String) -> bool:
-	return item.begins_with("Manual") or item.begins_with("Nose manual") or item.begins_with("Beak ride")
+	# [FEET 2.11] + les nouveaux noms (Back Foot, Front Foot) ; minuscules : « Beak Ride »
+	var low := item.to_lower()
+	return low.begins_with("manual") or low.begins_with("nose manual") or low.begins_with("beak ride") \
+		or low.begins_with("back foot") or low.begins_with("front foot")
 
 
 ## [TUTO 2.5] « 3 », « 2 », « 1 » en approchant de la ligne de la course finale
