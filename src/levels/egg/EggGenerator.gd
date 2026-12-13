@@ -403,6 +403,7 @@ func _add_edge(parent: Node, pts: PackedVector2Array) -> void:
 func _add_hold(name: String, center: Vector2) -> void:
 	holds[name] = center
 	var body := StaticBody2D.new()
+	body.add_to_group("grapple_hold")   # [PILOTE AUTO 2.16] le pilote du mode enfant trouve les prises par ce groupe
 	body.collision_layer = 2
 	body.position = center
 	body.z_index = 6
@@ -1090,6 +1091,15 @@ func respawn_sample(_pos: Vector2):
 
 ## [MODE ENFANT] sens « vers l'avant » à cet endroit : +1 droite, -1 gauche, 0 (pas de poussée).
 func forward_dir(pos: Vector2) -> float:
+	# [PILOTE AUTO 2.16] sur la MARCHE (en bas à gauche, d'où part la montée) :
+	# « grimpe » et plus « à gauche » (le pilote poussait contre la paroi)
+	if pos.x < LP_MID_X and absf(pos.y - LP_STEP_Y) < 160.0:
+		return 0.0
+	# [PILOTE AUTO 2.16] chemin de gauche, au-dessus de la marche : on grimpe
+	# (avant, ce test venait après celui du bas : tout le bas du chemin de
+	# gauche était pris pour « le bas, vers la gauche »)
+	if pos.x < LP_MID_X + LP_W + 200.0 and pos.y < LP_STEP_Y + 150.0 and pos.y > BRIDGE_Y - 200.0:
+		return 0.0
 	if pos.y > OUT_BOT - R_BOT - 200.0 and pos.x < OUT_R - R_BOT:
 		return -1.0                       # le bas : vers la gauche
 	if pos.x < LP_MID_X + LP_W + 200.0 and pos.y > BRIDGE_Y - 200.0:
@@ -1101,6 +1111,17 @@ func forward_dir(pos: Vector2) -> float:
 
 ## [MODE ENFANT] avancement le long du tour (sert à « a-t-il progressé ? »).
 func progress(pos: Vector2) -> float:
+	# [PILOTE AUTO 2.16] dans le zigzag (on DESCEND les corniches), avancer =
+	# descendre ; avant, « monter » y comptait comme le progrès (règle du
+	# chemin de gauche) : le pilote, qui descendait bien, était déclaré coincé
+	# au bout de 6 s et envoyé au point de passage suivant
+	# [PILOTE AUTO 2.16] sur le pont (point de passage 6) : avancer = aller à
+	# droite, même sur le début du pont où le sens est « 0 » (avant : « monter »,
+	# immobile sur le pont : le pilote y était déclaré coincé)
+	if _cp == 6:
+		return _cp * 100000.0 + 20000.0 + pos.x
+	if pos.x > 7000.0 and pos.y > ZZ_TOP_Y - 600.0 and forward_dir(pos) == 0.0:
+		return _cp * 100000.0 + 30000.0 + pos.y   # (au-delà des x du haut de l'œuf : toujours « plus loin »)
 	return _cp * 100000.0 + (pos.x if forward_dir(pos) > 0.0 else -pos.x if forward_dir(pos) < 0.0 else -pos.y)
 
 

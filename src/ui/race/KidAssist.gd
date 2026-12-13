@@ -44,6 +44,9 @@ extends CanvasLayer
 #         où le pilote a sauté un passage ne compte ni pour le record, ni
 #         pour la médaille (RaceManager.pilot_skipped) : elle est plus courte ;
 #       - jamais dans le tuto (les ateliers sont faits pour apprendre).
+#      [PILOTE AUTO 2.16] Il sait maintenant GRIMPER AU GRAPPIN (L'Œuf, cavernes
+#      du Gruyère, partout où il reste coincé sous une prise) : voir l'en-tête
+#      « ESCALADE » plus bas. Il ne saute un passage qu'en dernier recours.
 #      Un bandeau « Pilote automatique — touche pour reprendre » reste affiché.
 #      Le moindre appui de l'enfant lui rend la main tout de suite.
 #      « Niveau moyen » : il PUMP moins souvent qu'un bon joueur
@@ -96,7 +99,7 @@ const PILOT_ACTIONS := ["move_right", "move_left", "pump", "trix", "hook", "jump
 var pilot := false                 # le pilote joue en ce moment ?
 var _idle_t := 0.0                 # temps depuis le dernier appui de l'enfant
 var _pilot_badge: Label            # bandeau « Pilote automatique… »
-var _hook_target = null            # prise visée au grappin (nœud)
+var _hook_target = null            # prise visée au grappin (Vector2 depuis la 2.16, avant : nœud)
 var _hook_t := 0.0
 var _tricked := false              # figure déjà lancée pendant ce vol
 var _holds: Array = []             # prises « poisson » du niveau (relevées une fois)
@@ -326,10 +329,19 @@ func _physics_process(delta: float) -> void:
 	# --- [ŒUF 1.59] coincé longtemps (ex. au pied de la cheminée, où il faut
 	# le grappin) : on emmène l'enfant au point de passage suivant ---
 	var rescue_time := PILOT_RESCUE_TIME if pilot else KID_COURSE_RESCUE_TIME   # [PILOTE AUTO 2.0]
+	# [PILOTE AUTO 2.16] là où l'on grimpe (le niveau ne donne pas de sens), le
+	# pilote grimpe maintenant lui-même : on lui laisse le temps d'un enfant
+	if pilot and fwd == 0.0:
+		rescue_time = KID_COURSE_RESCUE_TIME
 	if course != null and _still_time > rescue_time and not hooked:
 		_still_time = 0.0
+		var cp_before: int = course.current_checkpoint() if course.has_method("current_checkpoint") else -1
 		course.kid_skip()
-		if pilot:
+		# [PILOTE AUTO 2.16] seulement si un passage a VRAIMENT été sauté (au
+		# dernier point de passage, kid_skip ne fait rien : la course comptait
+		# quand même comme « raccourcie »)
+		var skipped: bool = cp_before < 0 or course.current_checkpoint() != cp_before
+		if pilot and skipped:
 			RaceManager.pilot_skipped = true   # [PILOTE AUTO 2.0] passage sauté par le pilote : pas de record
 		var cs = course.respawn_sample(player.global_position)
 		if cs != null:
@@ -401,6 +413,8 @@ func _start_pilot() -> void:
 	pilot = true
 	player.death_guard = _pilot_guard
 	_hook_target = null
+	_climb_target = null   # [PILOTE AUTO 2.16]
+	_land_t = 0.0
 	_tricked = false
 	_holds.clear()
 	_scan_holds(get_tree().current_scene)
@@ -411,8 +425,10 @@ func _start_pilot() -> void:
 
 func _stop_pilot() -> void:
 	pilot = false
-	for a in PILOT_ACTIONS:
+	for a in PILOT_ACTIONS + ["pull"]:   # [PILOTE AUTO 2.16] « tirer » aussi
 		Input.action_release(a)
+	_climb_target = null
+	_land_t = 0.0
 	if player != null and is_instance_valid(player):
 		player.pilot_aim = Vector2.ZERO
 		player.death_guard = Callable()
@@ -457,8 +473,19 @@ func _update_pilot(delta: float) -> void:
 	var fwd: float = 1.0
 	if course != null:
 		fwd = course.forward_dir(player.global_position)
+	# [PILOTE AUTO 2.16] le niveau ne donne pas de sens (zigzag de L'Œuf…) :
+	# on va vers le prochain repère que la caméra cadre (focus_point), s'il y en a un
+	var focus = player.camera.get("focus_point") if player.camera != null else null
+	var level_fwd := fwd   # sens donné par le niveau (0 = « grimpe / zigzag »)
+	if fwd == 0.0 and focus != null and absf(focus.x - player.global_position.x) > 60.0:
+		fwd = signf(focus.x - player.global_position.x)
 	if fwd == 0.0:
 		fwd = signf(player._velocity.x) if absf(player._velocity.x) > 30.0 else 1.0
+	# --- [PILOTE AUTO 2.16] escalade au grappin (prend toutes les commandes) ---
+	# (le repère ne sert à grimper que là où le niveau ne donne pas de sens :
+	# en bas de L'Œuf, les prises des stalactites sont des balancoires)
+	if not RaceManager.bonus_active and _climb_update(space, delta, focus if level_fwd == 0.0 else null, focus):
+		return
 	# --- avancer --- (pas pendant le bonus du half-pipe d'arrivée : en y
 	# poussant dans un sens puis dans l'autre, il finissait par sortir par le
 	# haut d'une paroi ; il se laisse aller et ne fait que des figures)
@@ -487,30 +514,261 @@ func _update_pilot(delta: float) -> void:
 	else:
 		Input.action_release("trix")
 	# --- grappin au-dessus des trous ---
+	# [PILOTE AUTO 2.16] prises : blocs « poisson » ET boules de glace (groupe
+	# « grapple_hold » : stalactites du bas de L'Œuf, cavernes…) ; une prise
+	# AU-DESSUS de Pinpouin (balancier) passe avant une prise plus basse (le
+	# grappin le tirerait droit dedans) ; il lâche dès que le vol libre retombe
+	# sur un sol au-delà de la prise (avant : 250 px après la prise seulement).
 	var over_gap: bool = not player.is_on_ground and _ground_at(space, player.global_position.x, player.global_position.y) == null
-	if _hook_target == null and over_gap and not player.chain.hooked:
+	var early_hook := false   # déclenché par le vol (pas par « pas de sol dessous »)
+	# [PILOTE AUTO 2.16] ou bien le vol en cours finit beaucoup plus bas (bout
+	# du pont de L'Œuf, au-dessus de la crevasse) : il faut le grappin tout de suite
+	if not over_gap and not player.is_on_ground and not player.chain.hooked and _hook_target == null and player._velocity.y > 0.0:
+		var f0 := _flight_landing(space)
+		over_gap = not f0.ok or f0.y > player.global_position.y + 1500.0
+		early_hook = over_gap
+	if _hook_target == null and over_gap and not player.chain.hooked and level_fwd != 0.0:
 		var best = null
 		var bd := INF
-		for f in _holds:
-			if not is_instance_valid(f):
-				continue
-			var d: Vector2 = f.global_position - player.global_position
-			if d.x * fwd > 100.0 and d.length() > PILOT_HOOK_MIN and d.length() < PILOT_HOOK_MAX and d.length() < bd:
-				bd = d.length()
-				best = f
+		for h in _all_holds():
+			var d: Vector2 = h - player.global_position
+			if d.x * fwd > 100.0 and d.length() > PILOT_HOOK_MIN and d.length() < PILOT_HOOK_MAX:
+				if early_hook and d.y >= -60.0:
+					continue   # par anticipation : seulement une prise au-dessus (balancier)
+				var sc: float = d.length() + (0.0 if d.y < -60.0 else 2000.0)
+				if sc < bd:
+					bd = sc
+					best = h
+		# [PILOTE AUTO 2.16] pas de prise : un PLAFOND devant et au-dessus
+		# (le grappin tient à tout ce qui n'est pas « no_hook » : plafond de la
+		# crevasse de L'Œuf, plafonds des Chill…)
+		# … seulement en vraie détresse : le vol libre ne retombe sur rien, ou
+		# beaucoup plus bas (sinon il s'accrochait aux toits des courses)
+		var fall := _flight_landing(space) if best == null else {}
+		var distress: bool = best == null and (not fall.ok or fall.get("y", 0.0) > player.global_position.y + 1500.0)
+		if distress and player._velocity.y > -200.0:
+			for ang in [55.0, 40.0, 70.0]:
+				var dir := Vector2(cos(deg_to_rad(ang)) * fwd, -sin(deg_to_rad(ang)))
+				var q := PhysicsRayQueryParameters2D.create(player.global_position, player.global_position + dir * PILOT_HOOK_MAX, player.collision_mask, [player.get_rid()])
+				var r := space.intersect_ray(q)
+				if not r.is_empty() and not r.collider.is_in_group("no_hook") and r.normal.y > 0.3 \
+						and r.position.distance_to(player.global_position) > PILOT_HOOK_MIN:
+					best = r.position
+					break
 		if best != null:
 			_hook_target = best
 			_hook_t = 0.0
-			player.pilot_aim = (best.global_position - player.global_position).normalized()
+			player.pilot_aim = (best - player.global_position).normalized()
 			Input.action_press("hook")
 	elif _hook_target != null:
 		_hook_t += delta
-		var past: float = (player.global_position.x - _hook_target.global_position.x) * fwd if is_instance_valid(_hook_target) else 1e9
-		if past > 900.0 or _hook_t > 2.5 or (past > PILOT_RELEASE_DX and player._velocity.y < -100.0) or player.is_on_ground:
+		var past: float = (player.global_position.x - _hook_target.x) * fwd
+		var land := _flight_landing(space)
+		var beyond: bool = land.ok and (land.x - _hook_target.x) * fwd > -150.0 and land.ny < -0.6
+		if past > 900.0 or _hook_t > 2.5 or (past > PILOT_RELEASE_DX and player._velocity.y < -100.0) or player.is_on_ground \
+				or (player.chain.hooked and beyond and player._velocity.y < 200.0 and _hook_t > 0.25 and not RaceManager.bonus_active):
+			# (pendant le bonus du half-pipe d'arrivée, l'ancienne règle seule : lâcher
+			# « dès que ça retombe au-delà » l'éjectait par-dessus la paroi)
 			Input.action_release("hook")
 			_hook_target = null
 			player.pilot_aim = Vector2.ZERO
 	# --- ne tombe jamais : voir _pilot_guard (appelé par Player.die) ---
+
+
+# =============================================================================
+#  [PILOTE AUTO 2.16] ESCALADE AU GRAPPIN
+# -----------------------------------------------------------------------------
+#  Demande de l'équipe : « apprendre au bot ce qu'il ne sait pas faire » et
+#  « améliorer le bot du mode enfant ». Le pilote 2.0 ne savait que se
+#  balancer au-dessus des trous : sur le chemin de gauche de L'Œuf et dans les
+#  montées des cavernes du Gruyère, il restait coincé et sautait le passage
+#  (course sans record). Maintenant, comme un joueur :
+#   1. QUAND grimper : là où le niveau ne donne pas de sens et que le repère
+#      suivant (focus_point de la caméra) est AU-DESSUS ; ou coincé au sol
+#      depuis CLIMB_STUCK_TIME s avec une prise visible au-dessus ;
+#   2. il vise la prise visible au-dessus la plus utile (la plus proche du
+#      repère s'il y en a un, sinon la plus proche), s'accroche et TIRE ;
+#   3. arrivé à hauteur de la prise, il passe à la suivante plus haut, ou, s'il
+#      n'y en a plus, il lâche et pousse vers le côté où il y a du sol à
+#      hauteur pour s'y poser (plateformes de L'Œuf : la prise est au-dessus de
+#      la colonne d'en face, on monte le long du bord puis on se pose) ;
+#   4. une prise cachée par un mur (collé au pied de la paroi) : il recule
+#      pour la voir (le grappin ne tient qu'aux prises).
+#  Les prises : blocs « poisson » + boules de glace (groupe « grapple_hold »,
+#  posé par les générateurs de L'Œuf, des cavernes et du tuto).
+# =============================================================================
+const CLIMB_STUCK_TIME := 1.2      # s coincé au sol avant de chercher une prise au-dessus
+const CLIMB_RANGE := 1100.0        # portée de visée (corde : 1200 px au plus)
+const CLIMB_HOLD_TIME := 3.0       # s au plus sur une même prise
+const CLIMB_LAND_TIME := 1.5       # s de poussée vers le sol après la dernière prise
+var _climb_target = null           # Vector2 de la prise visée, ou null
+var _climb_t := 0.0
+var _land_dir := 0.0               # côté où se poser après la dernière prise (0 = rien)
+var _land_t := 0.0
+var _stuck_ground_t := 0.0
+var _stuck_sample_t := 0.0
+var _stuck_sample_pos := Vector2.ZERO
+
+
+## Toutes les prises du niveau (positions), relevées une fois par pilote.
+func _all_holds() -> Array:
+	var r := []
+	for f in _holds:
+		if is_instance_valid(f):
+			r.append(f.global_position)
+	for n in get_tree().get_nodes_in_group("grapple_hold"):
+		if is_instance_valid(n):
+			r.append(n.global_position)
+	return r
+
+
+## Prise visible au-dessus de max_y, à portée ; la plus proche du repère `focus`
+## s'il y en a un, sinon la plus proche de Pinpouin. null si aucune.
+func _climb_pick(space: PhysicsDirectSpaceState2D, max_y: float, focus):
+	var pos: Vector2 = player.global_position
+	var best = null
+	var bd := INF
+	for h in _all_holds():
+		var d: Vector2 = h - pos
+		if h.y > max_y or d.length() > CLIMB_RANGE:
+			continue
+		var q := PhysicsRayQueryParameters2D.create(pos, h, player.collision_mask, [player.get_rid()])
+		var r := space.intersect_ray(q)
+		if not r.is_empty() and r.position.distance_to(h) > 260.0:
+			continue   # cachée par un mur (les boules sont un peu encastrées : 260 px de marge)
+		var score: float = d.length() if focus == null else h.distance_to(focus) + d.length() * 0.3
+		if score < bd:
+			bd = score
+			best = h
+	return best
+
+
+## Vrai si l'escalade a pris les commandes à cette image.
+func _climb_update(space: PhysicsDirectSpaceState2D, delta: float, focus, raw_focus = null) -> bool:
+	var pos: Vector2 = player.global_position
+	# coincé = presque pas bougé depuis 0,5 s (la vitesse seule tremble contre un mur)
+	_stuck_sample_t += delta
+	if _stuck_sample_t >= 0.5:
+		var moved: float = pos.distance_to(_stuck_sample_pos)
+		_stuck_ground_t = _stuck_ground_t + _stuck_sample_t if moved < 60.0 else 0.0
+		_stuck_sample_t = 0.0
+		_stuck_sample_pos = pos
+	# --- 3b. après la dernière prise : se poser sur le sol à hauteur ---
+	if _land_t > 0.0:
+		# toujours pendu à la prise : on se balance vers le côté du sol (corde
+		# tenue, sans tirer) et on lâche une fois le sol juste dessous ; en
+		# l'air, on pousse vers ce côté
+		_land_t -= delta
+		Input.action_release("pull")
+		_press_dir(_land_dir)
+		var below := PhysicsRayQueryParameters2D.create(pos, pos + Vector2(0, 700), player.collision_mask, [player.get_rid()])
+		var g := space.intersect_ray(below)
+		var over_ground: bool = not g.is_empty() and g.normal.y < -0.6 and not g.collider.is_in_group("grapple_hold")
+		if not player.chain.hooked or over_ground or _land_t <= 0.0:
+			Input.action_release("hook")
+		else:
+			Input.action_press("hook")
+		if player.is_on_ground:
+			_land_t = 0.0
+		return true
+	# --- 2/3. accroché (ou en train de viser) une prise ---
+	if _climb_target != null:
+		_climb_t += delta
+		var h: Vector2 = _climb_target
+		# « arrivé » : à moins de 200 px sous la prise (la corde ne remonte pas
+		# plus haut ; les plateformes de L'Œuf sont 300 px sous leur prise)
+		if pos.y < h.y + 200.0 or _climb_t > CLIMB_HOLD_TIME or (player.is_on_ground and _climb_t > 0.8 and not player.chain.hooked and not player.chain.flying):
+			Input.action_release("pull")
+			var nxt = _climb_pick(space, h.y - 80.0, focus)
+			_climb_target = nxt
+			_climb_t = 0.0
+			if nxt != null or pos.y >= h.y + 260.0:
+				Input.action_release("hook")   # vers la prise suivante (ou raté : on recommence)
+			else:
+				# plus de prise au-dessus : se poser à côté (corde encore tenue)
+				_land_dir = _ground_side(space, pos)
+				_land_t = CLIMB_LAND_TIME if _land_dir != 0.0 else 0.0
+				if _land_t <= 0.0:
+					Input.action_release("hook")
+			player.pilot_aim = Vector2.ZERO if nxt == null else (nxt - pos).normalized()
+			return nxt != null or _land_t > 0.0
+		player.pilot_aim = (h - pos).normalized()
+		Input.action_press("hook")
+		Input.action_press("pull")
+		Input.action_release("pump")
+		# se balancer vers la prise suivante (zigzag), sinon ne pas pousser
+		var nxt2 = _climb_pick(space, h.y - 80.0, focus)
+		_press_dir(signf(nxt2.x - pos.x) if nxt2 != null else 0.0)
+		return true
+	# --- 1. faut-il grimper ? ---
+	var want := false
+	if focus != null and focus.y < pos.y - 150.0 and absf(focus.x - pos.x) < CLIMB_RANGE:
+		want = true                       # le repère suivant est au-dessus
+	elif _stuck_ground_t > CLIMB_STUCK_TIME:
+		want = true                       # coincé au sol
+	if not want or _hook_target != null:
+		return false
+	var c = _climb_pick(space, pos.y - 120.0, focus)
+	if c == null:
+		# une prise au-dessus mais cachée (collé au pied du mur) : reculer
+		# coincé, rien à portée : aller vers le repère suivant (au pied de la
+		# marche de L'Œuf, le niveau dit « à gauche » mais la montée est à droite)
+		if player.is_on_ground and _stuck_ground_t > CLIMB_STUCK_TIME and raw_focus != null and absf(raw_focus.x - pos.x) > 100.0:
+			_press_dir(signf(raw_focus.x - pos.x))
+			return true
+		if player.is_on_ground and _stuck_ground_t > CLIMB_STUCK_TIME:
+			for h in _all_holds():
+				if h.y < pos.y - 120.0 and absf(h.x - pos.x) < 400.0:
+					_press_dir(-signf(h.x - pos.x))
+					return true
+		return false
+	_climb_target = c
+	_climb_t = 0.0
+	player.pilot_aim = (c - pos).normalized()
+	Input.action_release("hook")   # relâché une image : le prochain appui part bien
+	return true
+
+
+## Appuie sur ▶ (d > 0), ◀ (d < 0) ou rien (d = 0).
+func _press_dir(d: float) -> void:
+	Input.action_release("move_right")
+	Input.action_release("move_left")
+	if d > 0.0:
+		Input.action_press("move_right")
+	elif d < 0.0:
+		Input.action_press("move_left")
+
+
+## Côté (-1 / +1) où il y a un sol à hauteur (de 60 px au-dessus à 450 px sous
+## Pinpouin), le plus proche ; 0 s'il n'y en a pas.
+func _ground_side(space: PhysicsDirectSpaceState2D, pos: Vector2) -> float:
+	for dx in [250.0, 450.0, 700.0]:
+		for side in [-1.0, 1.0]:
+			var a := pos + Vector2(dx * side, -60.0)
+			var q := PhysicsRayQueryParameters2D.create(a, a + Vector2(0, 560), player.collision_mask, [player.get_rid()])
+			var r := space.intersect_ray(q)
+			if not r.is_empty() and r.normal.y < -0.6:
+				return side
+	return 0.0
+
+
+## [PILOTE AUTO 2.16] Vol libre simulé depuis ici (sans corde, pas de 1/30 s,
+## 4 s au plus) : où retombe-t-il ? {ok (un sol, pas une prise), x, ny}
+func _flight_landing(space: PhysicsDirectSpaceState2D) -> Dictionary:
+	var pos: Vector2 = player.global_position
+	var vel: Vector2 = player._velocity
+	var dt := 1.0 / 30.0
+	for k in range(120):
+		var nv := vel + Vector2(0, player.gravity * dt)
+		var np := pos + nv * dt
+		var q := PhysicsRayQueryParameters2D.create(pos, np + Vector2(0, 24), player.collision_mask, [player.get_rid()])
+		var r := space.intersect_ray(q)
+		if not r.is_empty():
+			var hold: bool = str(r.collider.scene_file_path).contains("StaticBody2DFish") or r.collider.is_in_group("grapple_hold")
+			return {"ok": not hold, "x": r.position.x, "y": r.position.y, "ny": r.normal.y}
+		pos = np
+		vel = nv
+	return {"ok": false, "x": 0.0, "y": 0.0, "ny": 0.0}
 
 
 ## Vol simulé (pas de 0,05 s, gravité du pingouin, 3 s au plus) : quand la
@@ -550,7 +808,8 @@ func _pilot_guard() -> bool:
 		if _guard_count >= KID_GAP_DEATHS:
 			course.kid_skip()   # 2e fois au même point : on passe au suivant
 			_guard_count = 0
-			RaceManager.pilot_skipped = true   # course raccourcie : pas de record
+			if course.current_checkpoint() != cp:   # [PILOTE AUTO 2.16] vraiment sauté
+				RaceManager.pilot_skipped = true   # course raccourcie : pas de record
 		var cs = course.respawn_sample(player.global_position)
 		if cs == null:
 			return false

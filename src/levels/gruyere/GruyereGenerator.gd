@@ -704,6 +704,7 @@ const HOLD_TEXTURE := preload("res://sprites/levels/egg/prise.png")
 func _add_small_hold(name: String, center: Vector2) -> void:
 	holds[name] = center
 	var body := StaticBody2D.new()
+	body.add_to_group("grapple_hold")   # [PILOTE AUTO 2.16] le pilote du mode enfant trouve les prises par ce groupe
 	body.collision_layer = 2
 	body.position = center
 	body.z_index = 6
@@ -723,6 +724,13 @@ func _add_small_hold(name: String, center: Vector2) -> void:
 ## plante, Pinpouin peut aussi s'y poser). Clin d'œil au niveau L'Œuf.
 func _add_egg(name: String, center: Vector2) -> void:
 	holds[name] = center
+	# [PILOTE AUTO 2.16] repère invisible au centre de l'œuf (le corps est à
+	# l'origine, son polygone en coordonnées absolues) : le pilote du mode
+	# enfant trouve les prises par le groupe « grapple_hold »
+	var mark := Node2D.new()
+	mark.position = center
+	mark.add_to_group("grapple_hold")
+	add_child(mark)
 	var poly := PackedVector2Array()
 	for i in 32:
 		var t := TAU * i / 32.0

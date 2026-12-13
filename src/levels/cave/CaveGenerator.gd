@@ -1627,6 +1627,7 @@ func _add_stalactites(ch: PackedVector2Array, noise: FastNoiseLite) -> void:
 func _add_hold(name: String, center: Vector2) -> void:
 	var body := StaticBody2D.new()
 	body.name = "Prise_" + name
+	body.add_to_group("grapple_hold")   # [PILOTE AUTO 2.16] le pilote du mode enfant trouve les prises par ce groupe
 	body.collision_layer = 2
 	body.position = center
 	body.z_index = 6

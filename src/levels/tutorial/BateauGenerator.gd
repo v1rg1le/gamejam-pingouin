@@ -1089,6 +1089,7 @@ func _add_chimney(w: Dictionary) -> void:
 # du même bleu que la piste, bordure plus foncée (aucun nouvel asset).
 func _add_hold(center: Vector2) -> void:
 	var body := StaticBody2D.new()
+	body.add_to_group("grapple_hold")   # [PILOTE AUTO 2.16] prises trouvées par ce groupe (bots)
 	body.collision_layer = 2
 	body.position = center
 	var shape := CollisionShape2D.new()
