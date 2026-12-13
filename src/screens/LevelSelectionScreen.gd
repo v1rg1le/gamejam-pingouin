@@ -392,6 +392,7 @@ func _show_page(page: String) -> void:
 	for c in (_ui21.footer_right as Control).get_children():
 		c.queue_free()
 	_cards21.clear()
+	_hub_free()   # [SOLO 2.19] la démo plein écran n'existe que sur le hub
 	var score_mode: bool = Settings.game_mode == Settings.MODE_SCORE
 	match page:
 		"hub":
@@ -440,41 +441,179 @@ func _launch(path: String) -> void:
 
 
 # --- page « hub » ---------------------------------------------------------------
+# [SOLO 2.19] Disposition D choisie par l'équipe (13/12, maquette
+# « solo-D-apercu-plein-ecran ») : à la place des 4 cartes, une RANGÉE DE
+# BOUTONS en bas (même style que l'écran titre : NIVEAUX en jaune, les autres
+# en bleu nuit) et, en fond plein écran, la DÉMO ANIMÉE du mode survolé
+# (souris) ou sélectionné (clavier / manette) : vraie course enregistrée
+# (sprites/ui/demos/hub_*.ogv), avec un fondu enchaîné d'un mode à l'autre.
+# Au-dessus des boutons : le nom du mode en grand et une ligne d'infos.
+# Sans vidéo, la vignette réaliste du mode sert de fond fixe.
+# Les boutons gardent les mêmes actions que les anciennes cartes.
+const HUB_FADE := 0.35                 # s : fondu enchaîné entre deux démos
+var _hub_bg: Control = null            # fond plein écran (démo + dégradé)
+var _hub_video: VideoStreamPlayer = null
+var _hub_still: TextureRect = null     # image fixe (si pas de vidéo)
+var _hub_title: Label = null           # nom du mode en grand
+var _hub_sub: Label = null             # ligne d'infos sous le nom
+var _hub_modes: Array = []             # [{title, sub, demo, thumb}]
+var _hub_index := -1                   # mode affiché
+
+
 func _build_hub(body: Control, score_mode: bool) -> void:
-	var g := _grid(body, 2)
-	# Tutoriel : badge « Commence ici ! » tant qu'il n'a jamais été fini
+	# Tutoriel : « Commence ici ! » tant qu'il n'a jamais été fini
 	var cfg := ConfigFile.new()
 	cfg.load(RaceManager.CONFIG_PATH)
 	var tuto_done: bool = bool(cfg.get_value(TutorialCoach.DONE_SECTION, "done", false))
-	var tuto := Menu21.card("LevelBateau", "Tutoriel", "12 ateliers avec le maître, puis une course", 34)
-	if not tuto_done:
-		tuto.tag_text = "Commence ici !"
-	# [TUTO 2.18] plus de médaille ni de record sur la carte du tuto en Score :
-	# le tuto se joue toujours en Chill (Settings.is_chill)
-	tuto.set_meta("level", Menu21.TUTORIAL)
-	tuto.pressed.connect(_launch.bind(Menu21.TUTORIAL))
-	var races := Menu21.card("LevelGruyere", "Niveaux",
-		"%d courses : chrono, médailles, fantôme" % Menu21.RACES.size() if score_mode else "%d courses avec une arrivée" % Menu21.RACES.size(), 34)
-	races.pressed.connect(_show_page.bind("niveaux"))
-	var free := Menu21.card("LevelChill704", "Défis figures & Sans fin" if score_mode else "Glisse libre & Sans fin",
-		"704, 917, Half-pipe  ·  ∞ Sans fin", 34)
-	free.pressed.connect(_show_page.bind("libre"))
-	var custom := Menu21.card("LevelGruyereSurprise", "Niveaux custom", "Mes niveaux  ·  Communauté", 34)
-	custom.pressed.connect(func():
-		Menu21.custom_return = "res://src/screens/LevelSelectionScreen.tscn"
-		get_tree().change_scene_to_file("res://src/screens/MyLevelsScreen.tscn"))
-	for c in [tuto, races, free, custom]:
-		c.custom_minimum_size = Vector2(300, 170)
-		g.add_child(c)
-		_cards21.append(c)
-	# en Score : combien de courses en or (petit objectif en bas à droite)
-	if score_mode:
-		var gold := 0
-		for r in Menu21.RACES:
-			if RaceManager.get_best_medal(r[0]) >= 3:
-				gold += 1
-		var l := Menu21.hint_label("Score : %d / %d niveaux en or" % [gold, Menu21.RACES.size()], 19, false)
-		(_ui21.footer_right as Control).add_child(l)
+	var gold := 0
+	for r in Menu21.RACES:
+		if RaceManager.get_best_medal(r[0]) >= 3:
+			gold += 1
+	var n_races: int = Menu21.RACES.size()
+	_hub_modes = [
+		{"title": "Niveaux", "button": "▶  NIVEAUX", "kind": "primary", "demo": "hub_niveaux", "thumb": "LevelGruyere",
+			"sub": ("%d courses : chrono, médailles, fantôme  ·  Or %d / %d" % [n_races, gold, n_races]) if score_mode else "%d courses avec une arrivée" % n_races,
+			"go": _show_page.bind("niveaux")},
+		{"title": "Tutoriel", "button": "★  TUTORIEL", "kind": "", "demo": "hub_tutoriel", "thumb": "LevelBateau",
+			"sub": ("Commence ici !  ·  " if not tuto_done else "") + "13 ateliers avec le maître, puis une course",
+			"go": _launch.bind(Menu21.TUTORIAL)},
+		{"title": "Défis figures" if score_mode else "Glisse libre", "button": "∞  " + ("DÉFIS FIGURES" if score_mode else "GLISSE LIBRE"), "kind": "", "demo": "hub_libre", "thumb": "LevelChill704",
+			"sub": "704, 917, Half-pipe  ·  ∞ Sans fin",
+			"go": _show_page.bind("libre")},
+		{"title": "Niveaux custom", "button": "✎  CUSTOM", "kind": "", "demo": "hub_custom", "thumb": "LevelGruyereSurprise",
+			"sub": "Mes niveaux  ·  Communauté  ·  Créer le tien",
+			"go": func():
+				Menu21.custom_return = "res://src/screens/LevelSelectionScreen.tscn"
+				get_tree().change_scene_to_file("res://src/screens/MyLevelsScreen.tscn")},
+	]
+	_hub_build_background()
+	# espace libre : la démo se voit au-dessus du texte
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(spacer)
+	_hub_title = Label.new()
+	_hub_title.add_theme_font_override("font", Menu21.FONT_BOLD)
+	_hub_title.add_theme_font_size_override("font_size", 80)
+	_hub_title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
+	_hub_title.add_theme_constant_override("shadow_offset_y", 3)
+	body.add_child(_hub_title)
+	_hub_sub = Label.new()
+	_hub_sub.add_theme_font_size_override("font_size", 26)
+	_hub_sub.add_theme_color_override("font_color", Color(0.86, 0.89, 0.96))
+	_hub_sub.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	_hub_sub.add_theme_constant_override("shadow_offset_y", 2)
+	body.add_child(_hub_sub)
+	var row := HBoxContainer.new()
+	row.name = "BoutonsSolo"
+	row.add_theme_constant_override("separation", 22)
+	body.add_child(row)
+	for i in _hub_modes.size():
+		var mo: Dictionary = _hub_modes[i]
+		var btn := Menu21.big_button(mo.button, "", mo.kind, Vector2(0, 86), 28)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if i == 1:
+			btn.set_meta("level", Menu21.TUTORIAL)   # focus après le tuto
+		btn.pressed.connect(mo.go)
+		# survol (souris) ou sélection (clavier / manette) : on change la démo
+		btn.focus_entered.connect(_hub_select.bind(i))
+		btn.mouse_entered.connect(_hub_select.bind(i))
+		row.add_child(btn)
+		_cards21.append(btn)
+	_hub_select(0, true)
+
+
+## Fond plein écran du hub : image fixe + vidéo + dégradé sombre (haut et bas)
+## pour que le titre, la bascule et les boutons restent lisibles.
+func _hub_build_background() -> void:
+	_hub_free()
+	_hub_bg = Control.new()
+	_hub_bg.name = "FondDemo"
+	_hub_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hub_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hub_bg.clip_contents = true
+	add_child(_hub_bg)
+	move_child(_hub_bg, 1)                 # juste au-dessus du fond du menu (Fond21)
+	_hub_still = TextureRect.new()
+	_hub_still.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hub_still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hub_still.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_hub_still.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hub_bg.add_child(_hub_still)
+	var shade := TextureRect.new()
+	shade.name = "Degrade"
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.2, 0.45, 0.72, 1.0])
+	g.colors = PackedColorArray([Color(0.05, 0.07, 0.13, 0.62), Color(0.05, 0.07, 0.13, 0.0), Color(0.05, 0.07, 0.13, 0.0),
+		Color(0.05, 0.07, 0.13, 0.75), Color(0.05, 0.07, 0.13, 0.92)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill_from = Vector2(0, 0)
+	gt.fill_to = Vector2(0, 1)
+	gt.width = 4
+	gt.height = 256
+	shade.texture = gt
+	_hub_bg.add_child(shade)
+	_hub_bg.resized.connect(_hub_layout_video)
+
+
+## Affiche le mode i : texte + démo (fondu enchaîné depuis la précédente).
+func _hub_select(i: int, instant := false) -> void:
+	if i == _hub_index or i < 0 or i >= _hub_modes.size() or _hub_bg == null:
+		return
+	_hub_index = i
+	var mo: Dictionary = _hub_modes[i]
+	_hub_title.text = mo.title
+	_hub_sub.text = mo.sub
+	_hub_still.texture = Menu21.thumb(mo.thumb)
+	var path: String = LevelCard.DEMO_DIR + str(mo.demo) + ".ogv"
+	var old := _hub_video
+	_hub_video = null
+	if ResourceLoader.exists(path):
+		var v := VideoStreamPlayer.new()
+		v.stream = load(path)
+		v.loop = true
+		v.volume_db = -80.0
+		v.expand = true
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.modulate.a = 0.0 if not instant else 1.0
+		_hub_bg.add_child(v)
+		_hub_bg.move_child(v, 1)           # au-dessus de l'image fixe, sous le dégradé
+		_hub_video = v
+		_hub_layout_video()
+		v.play()
+		if not instant:
+			var tw := v.create_tween()
+			tw.tween_property(v, "modulate:a", 1.0, HUB_FADE)
+	if old != null and is_instance_valid(old):
+		var tw2 := old.create_tween()
+		tw2.tween_property(old, "modulate:a", 0.0, HUB_FADE)
+		tw2.tween_callback(old.queue_free)
+
+
+## La vidéo (16:9) couvre tout l'écran, recadrée au centre si besoin
+## (téléphones plus allongés, écrans 4:3…).
+func _hub_layout_video() -> void:
+	if _hub_bg == null:
+		return
+	var s: Vector2 = _hub_bg.size
+	var k := maxf(s.x / 16.0, s.y / 9.0)
+	var vs := Vector2(16.0, 9.0) * k
+	for c in _hub_bg.get_children():
+		if c is VideoStreamPlayer:
+			c.size = vs
+			c.position = (s - vs) * 0.5
+
+
+func _hub_free() -> void:
+	if _hub_bg != null and is_instance_valid(_hub_bg):
+		_hub_bg.queue_free()
+	_hub_bg = null
+	_hub_video = null
+	_hub_index = -1
 
 
 # --- page « niveaux » -----------------------------------------------------------

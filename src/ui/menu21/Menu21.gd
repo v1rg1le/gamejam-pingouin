@@ -494,10 +494,12 @@ static func card(thumb_name, title_text: String, sub_text: String = "", title_si
 		c.thumb = thumb_name
 	elif str(thumb_name) != "":
 		c.thumb = thumb(str(thumb_name))
-		# [VIGNETTES 2.17] gros plan qui défile au survol, si le plan existe
+		# [VIGNETTES 2.17] gros plan qui défile au survol, si le plan existe ;
+		# [DÉMO 2.19] vidéo de la vraie course en priorité
 		var key := str(thumb_name)
 		key = key.get_file().get_basename() if key.contains("/") else key
-		if PlanCloseUp.has_plan(key):
+		key = key.trim_suffix("_large")   # grande carte « Sans fin » : même démo
+		if LevelCard.has_demo(key):
 			c.plan_key = key
 	c.title_text = title_text
 	c.sub_text = sub_text
@@ -511,12 +513,9 @@ static func card(thumb_name, title_text: String, sub_text: String = "", title_si
 ## complet d'une scène). null si l'image n'existe pas.
 static func thumb(level: String) -> Texture2D:
 	var key := level.get_file().get_basename() if level.contains("/") else level
-	# [VIGNETTES 2.17] plan « profil complet » du niveau (choix de l'équipe,
-	# 13/12) s'il existe ; sinon l'ancienne vignette (gardée : elle sert aussi
-	# de fond au menu principal, et pour le niveau Infini)
-	var plan := THUMB_DIR + "plans/" + key + ".png"
-	if ResourceLoader.exists(plan):
-		return load(plan)
+	# [VIGNETTES 2.19] retour aux vignettes RÉALISTES (captures du jeu, avec le
+	# fond) : demande de l'équipe (13/12). Les plans « profil complet » des
+	# 2.17-2.18 restent dans sprites/ui/vignettes/plans/ (non utilisés).
 	var p := THUMB_DIR + key + ".png"
 	if ResourceLoader.exists(p):
 		return load(p)

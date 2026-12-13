@@ -69,6 +69,30 @@ var _plan_vp: PlanCloseUp = null      # fenêtre de rendu du gros plan (créée 
 var _plan_tween: Tween = null
 var _plan_wait := -1.0                # > 0 : compte à rebours avant le fondu
 
+# -----------------------------------------------------------------------------
+# [DÉMO 2.19] Au survol : la VRAIE COURSE en vidéo (demande de l'équipe,
+# 13/12 : « remets les vignettes réalistes avec le fond ; quand le joueur passe
+# dessus, un vrai Pinpouin qui montre le niveau, par exemple un bot de l'or »).
+# Vidéos enregistrées hors du jeu (bot des médailles au rythme de l'or, ou
+# pilote automatique pour les niveaux qu'il ne finit pas), ~15 s des meilleurs
+# moments, en boucle : res://sprites/ui/demos/<clé du niveau>.ogv (Theora,
+# lu partout : PC, navigateur, Android). S'il n'y a pas de vidéo pour un
+# niveau, pas d'animation (le gros plan stylisé de la 2.17, PlanCloseUp,
+# n'est plus utilisé : vignettes réalistes demandées).
+# La carte grossit un peu (5 %) et passe en fondu à la vidéo, avec une fine
+# barre de progression en bas.
+# -----------------------------------------------------------------------------
+const DEMO_DIR := "res://sprites/ui/demos/"
+const HOVER_SCALE := 1.05                # la carte grossit un peu au survol
+var _demo: VideoStreamPlayer = null      # lecteur de la vidéo (créé au survol)
+var _demo_badge: Control = null          # fine barre de progression de la vidéo
+var _scale_tween: Tween = null
+
+
+## Y a-t-il une vidéo de démo pour ce niveau ?
+static func has_demo(key: String) -> bool:
+	return key != "" and ResourceLoader.exists(DEMO_DIR + key + ".ogv")
+
 
 func _init() -> void:
 	# un Button sans fond ni texte : c'est la carte qui dessine tout
@@ -175,8 +199,10 @@ func _build() -> void:
 	# [VIGNETTES 2.17] gros plan au survol / au focus
 	focus_entered.connect(_plan_want)
 	mouse_entered.connect(_plan_want)
-	focus_exited.connect(_plan_unwant)
-	mouse_exited.connect(_plan_unwant)
+	# [DÉMO 2.19] vérifié une image plus tard : pendant le signal focus_exited,
+	# has_focus() répond encore « vrai » (la carte gardait sa vidéo)
+	focus_exited.connect(_plan_unwant, CONNECT_DEFERRED)
+	mouse_exited.connect(_plan_unwant, CONNECT_DEFERRED)
 	set_title_size(title_size)
 
 
@@ -357,9 +383,10 @@ func _rebuild_top_right() -> void:
 ## La souris arrive / la carte prend le focus : on lance le compte à rebours
 ## (le gros plan n'apparaît que si on reste un peu sur la carte).
 func _plan_want() -> void:
-	if plan_key == "" or not PlanCloseUp.has_plan(plan_key) or not is_visible_in_tree():
+	_grow(true)   # [DÉMO 2.19] la carte grossit un peu, même sans démo
+	if plan_key == "" or not has_demo(plan_key) or not is_visible_in_tree():
 		return
-	if _plan_vp != null:
+	if _plan_vp != null or _demo != null:
 		_plan_fade_to(1.0, PLAN_FADE_IN)   # on revient pendant l'effacement
 		return
 	_plan_wait = PLAN_DELAY
@@ -371,8 +398,9 @@ func _plan_want() -> void:
 func _plan_unwant() -> void:
 	if has_focus() or is_hovered():
 		return   # (ex. la souris part mais la carte garde le focus manette)
+	_grow(false)
 	_plan_wait = -1.0
-	if _plan_vp != null:
+	if _plan_vp != null or _demo != null:   # [DÉMO 2.19] la vidéo aussi
 		_plan_fade_to(0.0, PLAN_FADE_OUT, true)
 
 
@@ -381,12 +409,18 @@ func _process(delta: float) -> void:
 		_plan_wait -= delta
 		if _plan_wait <= 0.0:
 			_plan_start()
-	if _plan_wait <= 0.0 and _plan_vp == null:
+	# [DÉMO 2.19] barre de progression de la vidéo
+	if _demo != null and _demo_badge != null:
+		_demo_badge.queue_redraw()
+	if _plan_wait <= 0.0 and _plan_vp == null and _demo == null:
 		set_process(false)
 
 
 func _plan_start() -> void:
-	if _plan_vp != null or size.x < 8.0 or not (has_focus() or is_hovered()):
+	if _plan_vp != null or _demo != null or size.x < 8.0 or not (has_focus() or is_hovered()):
+		return
+	if has_demo(plan_key):
+		_demo_start()
 		return
 	_plan_vp = PlanCloseUp.new()
 	_plan_vp.name = "GrosPlanRendu"
@@ -405,7 +439,11 @@ func _plan_fade_to(a: float, d: float, free_after := false) -> void:
 	if _plan_tween != null and _plan_tween.is_valid():
 		_plan_tween.kill()
 	_plan_tween = create_tween()
-	_plan_tween.tween_property(_plan_image, "modulate:a", a, d).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# [DÉMO 2.19] le fondu porte sur la vidéo s'il y en a une, sinon sur le gros plan
+	var target: CanvasItem = _demo if _demo != null else _plan_image
+	if _demo_badge != null:
+		_plan_tween.parallel().tween_property(_demo_badge, "modulate:a", a, d)
+	_plan_tween.tween_property(target, "modulate:a", a, d).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if free_after:
 		_plan_tween.tween_callback(_plan_free)
 
@@ -419,3 +457,69 @@ func _plan_free() -> void:
 	if _plan_vp != null:
 		_plan_vp.queue_free()
 		_plan_vp = null
+	# [DÉMO 2.19] on arrête et on libère la vidéo (rien ne tourne hors survol)
+	if _demo != null:
+		_demo.stop()
+		_demo.queue_free()
+		_demo = null
+	if _demo_badge != null:
+		_demo_badge.queue_free()
+		_demo_badge = null
+
+
+# --- [DÉMO 2.19] vidéo de la vraie course au survol ---------------------------
+## Crée le lecteur vidéo par-dessus l'image (même shader : coins arrondis,
+## dégradé sous le nom), le badge et la barre, puis lance le fondu.
+func _demo_start() -> void:
+	var stream = load(DEMO_DIR + plan_key + ".ogv")
+	if stream == null:
+		return
+	_demo = VideoStreamPlayer.new()
+	_demo.name = "DemoVideo"
+	_demo.stream = stream
+	_demo.loop = true                      # boucle sans fin
+	_demo.volume_db = -80.0                # vidéos muettes (aucun son enregistré)
+	_demo.expand = true                    # remplie toute la carte (recadrée par le shader)
+	_demo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_demo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m: ShaderMaterial = (_image.material as ShaderMaterial).duplicate()
+	m.set_shader_parameter("contain", 0.0)
+	m.set_shader_parameter("tex_size", Vector2(1024, 576))   # taille des vidéos enregistrées
+	_demo.material = m
+	_demo.modulate.a = 0.0
+	add_child(_demo)
+	move_child(_demo, _image.get_index() + 1)   # au-dessus de l'image, sous le nom
+	_demo.play()
+	# badge « ▶ DÉMO » en haut à gauche + barre de progression en bas
+	_demo_badge = Control.new()
+	_demo_badge.name = "DemoBadge"
+	_demo_badge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_demo_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_demo_badge.modulate.a = 0.0
+	_demo_badge.draw.connect(_draw_demo_badge)
+	add_child(_demo_badge)
+	move_child(_demo_badge, _demo.get_index() + 1)
+	_plan_fade_to(1.0, PLAN_FADE_IN)
+	set_process(true)
+
+
+## Fine barre de progression en bas de la carte (pas de badge texte : il
+## cachait les pastilles de difficulté, et la vidéo qui bouge se comprend seule).
+func _draw_demo_badge() -> void:
+	var c := _demo_badge
+	# barre de progression (position dans la boucle)
+	if _demo != null and _demo.get_stream_length() > 0.1:
+		var k := clampf(_demo.stream_position / _demo.get_stream_length(), 0.0, 1.0)
+		var r := Rect2(16, c.size.y - 9, c.size.x - 32, 4)
+		c.draw_rect(r, Color(1, 1, 1, 0.28))
+		c.draw_rect(Rect2(r.position, Vector2(r.size.x * k, r.size.y)), Menu21.YEL)
+
+
+## La carte grossit un peu au survol / au focus (et revient en partant).
+func _grow(on: bool) -> void:
+	pivot_offset = size * 0.5
+	z_index = 1 if on else 0               # passe devant ses voisines
+	if _scale_tween != null and _scale_tween.is_valid():
+		_scale_tween.kill()
+	_scale_tween = create_tween()
+	_scale_tween.tween_property(self, "scale", Vector2.ONE * (HOVER_SCALE if on else 1.0), 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
