@@ -1348,7 +1348,7 @@ func _input(event: InputEvent) -> void:
 		pressed = event.pressed
 	elif event is InputEventKey or event is InputEventJoypadButton:
 		pressed = event.pressed and not event.is_echo() \
-				and not event.is_action("ui_cancel")   # (Échap / Start : le menu pause)
+				and not event.is_action("pause")   # (Échap / Start : le menu pause ; [MANETTE 2.17] action « pause »)
 	if pressed:
 		print("[TUTO] démo passée")
 		_ghost.skip()

@@ -126,6 +126,8 @@ signal player_reached_node(c: int, l: int)
 @export var max_attempts: int = 60
 
 # --- Dimensions -----------------------------------------------------------------
+## [GRAPPIN 2.17] la roche des cavernes retient le grappin (sol, murs, plafonds)
+const CAVE_ROCK_HOOKABLE := true
 const COL_W := 2600.0          # largeur d'une colonne (un couloir ou une salle)
 ## [CAVERNES 1.64] 1250 -> 950 : cavernes moins hautes (demande de l'équipe) ;
 ## avec le dézoom, on voit la galerie du dessus et celle du dessous.
@@ -1472,7 +1474,13 @@ func _build_nodes() -> void:
 	var body := StaticBody2D.new()
 	body.name = "Collisions"
 	body.collision_layer = 2
-	body.add_to_group("no_hook")   # [CAVERNES] le grappin ne s'accroche pas à la roche
+	# [GRAPPIN 2.17] demande de l'équipe : « dans les cavernes j'aimerais pouvoir
+	# grappiner le sol aussi » ; choix : « tout, partout » (sol, murs, plafonds de
+	# toutes les cavernes : Gruyère, Gruyère surprise, cavernes du créateur).
+	# Avant (1.63) : la roche était dans le groupe « no_hook » (le crochet
+	# rebondissait). Remettre CAVE_ROCK_HOOKABLE à false rend l'ancien réglage.
+	if not CAVE_ROCK_HOOKABLE:
+		body.add_to_group("no_hook")   # [CAVERNES 1.63] le grappin ne s'accroche pas à la roche
 	add_child(body)
 	# [1.65] les plafonds accrochables : un corps à part, HORS du groupe
 	# « no_hook » (même calque 2 : le pingouin et le grappin les touchent)

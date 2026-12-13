@@ -53,6 +53,22 @@ var _top_right: HBoxContainer
 var _frame: Control        # cadre dessiné par-dessus tout (blanc / jaune)
 var _built := false
 
+# -----------------------------------------------------------------------------
+# [VIGNETTES 2.17] Gros plan qui défile au survol (demande de l'équipe, 13/12)
+# « fondu sur le gros plan quand on est en train de passer dessus, qui défile
+# peu à peu et boucle si on arrive à la fin ». Voir PlanCloseUp.gd.
+# -----------------------------------------------------------------------------
+## Clé du niveau pour le gros plan ("" = pas de gros plan). Mis par
+## Menu21.card() quand res://sprites/ui/vignettes/plans/<clé>.json existe.
+var plan_key: String = ""
+const PLAN_DELAY := 0.35   # s : on attend un peu (navigation rapide au stick : pas de clignotement)
+const PLAN_FADE_IN := 0.45
+const PLAN_FADE_OUT := 0.25
+var _plan_image: TextureRect = null   # 2e image (même shader), par-dessus la 1re
+var _plan_vp: PlanCloseUp = null      # fenêtre de rendu du gros plan (créée au survol)
+var _plan_tween: Tween = null
+var _plan_wait := -1.0                # > 0 : compte à rebours avant le fondu
+
 
 func _init() -> void:
 	# un Button sans fond ni texte : c'est la carte qui dessine tout
@@ -85,6 +101,18 @@ func _build() -> void:
 	# fond uni quand il n'y a pas d'image (le shader travaille sur une petite
 	# texture bleu nuit créée ici)
 	_image.texture = _plain_texture()
+	# 1 bis. [VIGNETTES 2.17] image du gros plan, invisible tant qu'on ne
+	# survole pas (sa texture est celle du PlanCloseUp, créé au survol)
+	_plan_image = TextureRect.new()
+	_plan_image.name = "GrosPlan"
+	_plan_image.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_plan_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_plan_image.stretch_mode = TextureRect.STRETCH_SCALE
+	_plan_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_plan_image.material = mat.duplicate()
+	_plan_image.modulate.a = 0.0
+	_plan_image.visible = false
+	add_child(_plan_image)
 	# 2. nom + petite ligne, en bas à gauche
 	var bottom := VBoxContainer.new()
 	bottom.name = "Bas"
@@ -144,6 +172,11 @@ func _build() -> void:
 	mouse_exited.connect(_frame.queue_redraw)
 	button_down.connect(_frame.queue_redraw)
 	button_up.connect(_frame.queue_redraw)
+	# [VIGNETTES 2.17] gros plan au survol / au focus
+	focus_entered.connect(_plan_want)
+	mouse_entered.connect(_plan_want)
+	focus_exited.connect(_plan_unwant)
+	mouse_exited.connect(_plan_unwant)
 	set_title_size(title_size)
 
 
@@ -162,6 +195,14 @@ func _on_resized() -> void:
 	var m: ShaderMaterial = _image.material
 	m.set_shader_parameter("size", size)
 	m.set_shader_parameter("radius", corner_radius)
+	if _plan_image != null:
+		var pm: ShaderMaterial = _plan_image.material
+		pm.set_shader_parameter("size", size)
+		pm.set_shader_parameter("radius", corner_radius)
+		if _plan_vp != null:   # la carte a changé de taille pendant le survol : on recrée
+			_plan_free()
+			if has_focus() or is_hovered():
+				_plan_want()
 	_fit_title()
 	_frame.queue_redraw()
 
@@ -218,6 +259,9 @@ func set_thumb(t: Texture2D) -> void:
 	_image.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if t != null and t.get_width() < 300 else CanvasItem.TEXTURE_FILTER_LINEAR
 	var m: ShaderMaterial = _image.material
 	m.set_shader_parameter("tex_size", _image.texture.get_size())
+	# [VIGNETTES 2.17] les plans « profil complet » sont montrés en entier
+	# (contain) : départ et arrivée ne doivent jamais être rognés
+	m.set_shader_parameter("contain", 1.0 if t != null and t.resource_path.contains("/vignettes/plans/") else 0.0)
 
 
 func set_title_text(t: String) -> void:
@@ -245,6 +289,8 @@ func set_title_size(s: int) -> void:
 func set_dimmed(on: bool) -> void:
 	dimmed = on
 	(_image.material as ShaderMaterial).set_shader_parameter("dim", 1.0 if on else 0.0)
+	if _plan_image != null:
+		(_plan_image.material as ShaderMaterial).set_shader_parameter("dim", 1.0 if on else 0.0)
 	modulate = Color(1, 1, 1, 0.75) if on else Color.WHITE
 
 
@@ -305,3 +351,71 @@ func _rebuild_top_right() -> void:
 		l.add_theme_color_override("font_color", Color.WHITE)
 		row.add_child(l)
 	_top_right.add_child(p)
+
+
+# --- [VIGNETTES 2.17] gros plan qui défile au survol --------------------------
+## La souris arrive / la carte prend le focus : on lance le compte à rebours
+## (le gros plan n'apparaît que si on reste un peu sur la carte).
+func _plan_want() -> void:
+	if plan_key == "" or not PlanCloseUp.has_plan(plan_key) or not is_visible_in_tree():
+		return
+	if _plan_vp != null:
+		_plan_fade_to(1.0, PLAN_FADE_IN)   # on revient pendant l'effacement
+		return
+	_plan_wait = PLAN_DELAY
+	set_process(true)
+
+
+## La souris part / le focus s'en va : fondu retour vers le profil complet,
+## puis on libère la fenêtre de rendu (rien ne tourne pour les autres cartes).
+func _plan_unwant() -> void:
+	if has_focus() or is_hovered():
+		return   # (ex. la souris part mais la carte garde le focus manette)
+	_plan_wait = -1.0
+	if _plan_vp != null:
+		_plan_fade_to(0.0, PLAN_FADE_OUT, true)
+
+
+func _process(delta: float) -> void:
+	if _plan_wait > 0.0:
+		_plan_wait -= delta
+		if _plan_wait <= 0.0:
+			_plan_start()
+	if _plan_wait <= 0.0 and _plan_vp == null:
+		set_process(false)
+
+
+func _plan_start() -> void:
+	if _plan_vp != null or size.x < 8.0 or not (has_focus() or is_hovered()):
+		return
+	_plan_vp = PlanCloseUp.new()
+	_plan_vp.name = "GrosPlanRendu"
+	add_child(_plan_vp)
+	_plan_vp.setup(plan_key, Vector2i(size))
+	_plan_image.texture = _plan_vp.get_texture()
+	var pm: ShaderMaterial = _plan_image.material
+	pm.set_shader_parameter("tex_size", Vector2(_plan_vp.size))
+	pm.set_shader_parameter("contain", 0.0)
+	_plan_image.visible = true
+	_plan_image.modulate.a = 0.0
+	_plan_fade_to(1.0, PLAN_FADE_IN)
+
+
+func _plan_fade_to(a: float, d: float, free_after := false) -> void:
+	if _plan_tween != null and _plan_tween.is_valid():
+		_plan_tween.kill()
+	_plan_tween = create_tween()
+	_plan_tween.tween_property(_plan_image, "modulate:a", a, d).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if free_after:
+		_plan_tween.tween_callback(_plan_free)
+
+
+func _plan_free() -> void:
+	if _plan_tween != null and _plan_tween.is_valid():
+		_plan_tween.kill()
+	_plan_image.visible = false
+	_plan_image.modulate.a = 0.0
+	_plan_image.texture = null
+	if _plan_vp != null:
+		_plan_vp.queue_free()
+		_plan_vp = null

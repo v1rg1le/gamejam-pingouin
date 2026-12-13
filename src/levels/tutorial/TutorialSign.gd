@@ -41,7 +41,7 @@ static var _hud_label: Label = null   # bandeau partagé par tous les panneaux
 static var _hud_tween: Tween = null
 
 # Noms des boutons de manette (disposition Xbox, index Godot 4)
-const JOY_BUTTON_NAMES = {0: "A", 1: "B", 2: "X", 3: "Y", 4: "Back", 6: "Start", 9: "LB", 10: "RB",
+const JOY_BUTTON_NAMES = {0: "A", 1: "B", 2: "X", 3: "Y", 4: "Back", 6: "Start", 9: "L1", 10: "R1",   # [MANETTE 2.17] noms demandés par l'équipe (avant : LB / RB)
 	11: "Croix haut", 12: "Croix bas", 13: "Croix gauche", 14: "Croix droite"}
 const JOY_AXIS_NAMES = {4: "LT", 5: "RT"}
 # Noms des boutons tactiles (cf. TouchControls.gd)

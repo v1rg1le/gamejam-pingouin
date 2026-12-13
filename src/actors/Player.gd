@@ -463,6 +463,12 @@ func sled_exit(pos: Vector2, vel: Vector2, mode: String) -> void:
 func _ready():
 	# [PHYSIQUE 1.10] réglages de glisse choisis dans le panneau F2 (s'il y en a)
 	PhysicsTuner.apply_to(self)
+	# [VISÉE 2.17] indicateur de visée du grappin (flèche / pointillés / viseur,
+	# Options → Affichage) : voir AimIndicator.gd
+	var aim := AimIndicator.new()
+	aim.name = "AimIndicator"
+	aim.player = self
+	add_child(aim)
 	# [MIGRATION GODOT 4.7] Reproduire la physique de Godot 3 :
 	# - MOTION_MODE_FLOATING = pas de notion de "sol" moteur (le jeu utilise ses
 	#   propres raycasts), exactement comme move_and_slide(v) sans up_direction en G3.

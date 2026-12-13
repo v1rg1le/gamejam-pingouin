@@ -60,7 +60,11 @@ func _ready() -> void:
 	change_button.set_meta("before_confirm", NetSession.leave)
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("ui_cancel"):
+	# [MANETTE 2.17] Start (action « pause ») ouvre / ferme ; B (ui_cancel à la
+	# manette) ne fait que REFERMER : en jeu, B est le PUMP. Échap, le bouton
+	# pause tactile et le retour Android passent toujours par ui_cancel.
+	var pad_cancel: bool = event is InputEventJoypadButton and event.is_action_pressed("ui_cancel")
+	if event.is_action_pressed("pause") or (event.is_action_pressed("ui_cancel") and (not pad_cancel or paused)):
 		self.paused = not paused  # self eplicite pour que GODOT utilise la fonction set_paused
 		# [MIGRATION GODOT 4.7] SceneTree.set_input_as_handled() n'existe plus :
 		# c'est maintenant le Viewport qui marque l'événement comme traité.

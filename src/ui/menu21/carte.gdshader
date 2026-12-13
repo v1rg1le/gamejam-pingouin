@@ -20,13 +20,24 @@ uniform vec2 tex_size = vec2(640.0, 360.0);  // taille de l'image
 uniform float radius = 18.0;                 // rayon des coins
 uniform float dim = 0.0;                     // 0 = normal, 1 = très sombre
 uniform float shade = 0.85;                  // force du dégradé du bas
+// [VIGNETTES 2.17] 1 = « contain » au lieu de « cover » : l'image entière est
+// montrée (plans « profil complet » : on ne doit pas rogner le départ ni
+// l'arrivée) et les bandes vides prennent le dégradé nuit des plans.
+uniform float contain = 0.0;
 
 void fragment() {
 	// 1. « cover » : part de l'image visible dans chaque direction (<= 1)
 	float k = max(size.x / tex_size.x, size.y / tex_size.y);
+	if (contain > 0.5) {
+		k = min(size.x / tex_size.x, size.y / tex_size.y);
+	}
 	vec2 shown = size / (tex_size * k);
 	vec2 uv = (UV - 0.5) * shown + 0.5;
-	vec4 c = texture(TEXTURE, uv);
+	vec4 c = texture(TEXTURE, clamp(uv, vec2(0.0), vec2(1.0)));
+	if (contain > 0.5 && (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)) {
+		// bande vide : même dégradé nuit que le fond des plans
+		c = vec4(mix(vec3(0.10, 0.14, 0.27), vec3(0.20, 0.28, 0.46), UV.y), 1.0);
+	}
 	// 3. dégradé sombre sur les 45 % du bas (bleu nuit, comme les menus)
 	float t = clamp((UV.y - 0.55) / 0.45, 0.0, 1.0);
 	c.rgb = mix(c.rgb, vec3(0.047, 0.063, 0.118), pow(t, 1.4) * shade);

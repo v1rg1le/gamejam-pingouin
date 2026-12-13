@@ -494,6 +494,11 @@ static func card(thumb_name, title_text: String, sub_text: String = "", title_si
 		c.thumb = thumb_name
 	elif str(thumb_name) != "":
 		c.thumb = thumb(str(thumb_name))
+		# [VIGNETTES 2.17] gros plan qui défile au survol, si le plan existe
+		var key := str(thumb_name)
+		key = key.get_file().get_basename() if key.contains("/") else key
+		if PlanCloseUp.has_plan(key):
+			c.plan_key = key
 	c.title_text = title_text
 	c.sub_text = sub_text
 	c.title_size = title_size
@@ -506,6 +511,12 @@ static func card(thumb_name, title_text: String, sub_text: String = "", title_si
 ## complet d'une scène). null si l'image n'existe pas.
 static func thumb(level: String) -> Texture2D:
 	var key := level.get_file().get_basename() if level.contains("/") else level
+	# [VIGNETTES 2.17] plan « profil complet » du niveau (choix de l'équipe,
+	# 13/12) s'il existe ; sinon l'ancienne vignette (gardée : elle sert aussi
+	# de fond au menu principal, et pour le niveau Infini)
+	var plan := THUMB_DIR + "plans/" + key + ".png"
+	if ResourceLoader.exists(plan):
+		return load(plan)
 	var p := THUMB_DIR + key + ".png"
 	if ResourceLoader.exists(p):
 		return load(p)

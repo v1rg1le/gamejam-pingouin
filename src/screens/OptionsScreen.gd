@@ -612,6 +612,44 @@ func _build_tabs() -> void:
 	_pages["affichage"].add_child(_new_switch("KeepMyBg", "Toujours mon fond", Settings.keep_my_bg,
 		func(v): Settings.set_option("keep_my_bg", v),
 		"Les niveaux du créateur peuvent choisir leur fond et l'heure du ciel.\nActivé : tu gardes toujours tes thèmes ci-dessus et le ciel de jour."))
+	# [VISÉE 2.17] indicateur de visée du grappin (demande de l'équipe : « une
+	# flèche légère avec un arc de cercle qui tourne autour de Pinpouin… on
+	# pourra l'enlever ou avoir plusieurs choix ») : AimIndicator.gd
+	var aim_title: Label = game_box.get_node("MusicTitle").duplicate()
+	aim_title.name = "AimTitle"
+	aim_title.text = "Visée du grappin"
+	var aim_choice := OptionButton.new()
+	aim_choice.name = "AimChoice"
+	aim_choice.custom_minimum_size = Vector2(0, 40)
+	aim_choice.add_item("Flèche", Settings.AIM_ARROW)
+	aim_choice.add_item("Pointillés", Settings.AIM_DOTS)
+	aim_choice.add_item("Viseur", Settings.AIM_RETICLE)
+	aim_choice.add_item("Aucune", Settings.AIM_NONE)
+	aim_choice.select(aim_choice.get_item_index(Settings.aim_indicator))
+	aim_choice.item_selected.connect(func(index): Settings.set_option("aim_indicator", aim_choice.get_item_id(index)))
+	_pages["affichage"].add_child(aim_title)
+	_pages["affichage"].add_child(aim_choice)
+	# [VISÉE 2.17] quand l'afficher (défaut : seulement quand on vise au
+	# joystick) et son opacité (défaut : normale, un peu transparente)
+	var aim_show := OptionButton.new()
+	aim_show.name = "AimShowChoice"
+	aim_show.custom_minimum_size = Vector2(0, 40)
+	aim_show.add_item("Au joystick", Settings.AIM_SHOW_STICK)
+	aim_show.add_item("Toujours", Settings.AIM_SHOW_ALWAYS)
+	aim_show.select(aim_show.get_item_index(Settings.aim_indicator_show))
+	aim_show.item_selected.connect(func(index): Settings.set_option("aim_indicator_show", aim_show.get_item_id(index)))
+	aim_show.tooltip_text = "Au joystick : la visée n'apparaît que quand tu orientes le grappin\nau stick droit (ou en glissant le bouton GRAPPIN sur mobile).\nToujours : elle montre aussi la visée par défaut (avant + haut)."
+	_pages["affichage"].add_child(aim_show)
+	var aim_alpha := OptionButton.new()
+	aim_alpha.name = "AimOpacityChoice"
+	aim_alpha.custom_minimum_size = Vector2(0, 40)
+	var alphas := [[0.45, "Discrète"], [0.75, "Normale"], [1.0, "Bien visible"]]
+	for i in alphas.size():
+		aim_alpha.add_item(alphas[i][1], i)
+		if absf(alphas[i][0] - Settings.aim_indicator_opacity) < 0.05:
+			aim_alpha.select(i)
+	aim_alpha.item_selected.connect(func(index): Settings.set_option("aim_indicator_opacity", alphas[index][0]))
+	_pages["affichage"].add_child(aim_alpha)
 	_move(["MusicTitle", "MusicSlider", "SfxTitle", "SfxSlider"], game_box, _pages["son"])
 	# [SONS DE LÉO 1.94] voix de Pinpouin (hop, aïe, youhou), activées par défaut.
 	# Un « hop » d'essai quand on les rallume, pour entendre ce que ça change.

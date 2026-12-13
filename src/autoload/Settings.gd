@@ -113,6 +113,17 @@ var ui_size: float = 1.0          # [RESPONSIVE 1.14] réglage « Taille de l'in
 # [FLÈCHES 1.16] flèches vers les autres joueurs en multi (choix dans Options)
 enum { ARROWS_ALL, ARROWS_NEIGHBOURS, ARROWS_NONE }
 var player_arrows: int = ARROWS_ALL
+# [VISÉE 2.17] indicateur de visée du grappin autour de Pinpouin (Options →
+# Affichage) : 0 flèche + arc (défaut), 1 pointillés, 2 petit viseur, 3 aucun
+enum { AIM_ARROW, AIM_DOTS, AIM_RETICLE, AIM_NONE }
+var aim_indicator: int = AIM_ARROW
+# [VISÉE 2.17] quand l'afficher : 0 = seulement quand on vise au joystick
+# (stick droit de la manette, ou glissé du bouton GRAPPIN tactile) — défaut,
+# demande de l'équipe ; 1 = toujours (même sans viser : visée par défaut).
+enum { AIM_SHOW_STICK, AIM_SHOW_ALWAYS }
+var aim_indicator_show: int = AIM_SHOW_STICK
+# [VISÉE 2.17] opacité de l'indicateur (0,45 discrète / 0,75 normale / 1 bien visible)
+var aim_indicator_opacity: float = 0.75
 # -----------------------------------------------------------------------------
 # [OPTIONS 1.72] Nouveaux réglages (demandes de l'équipe, 23/11)
 # -----------------------------------------------------------------------------
@@ -238,6 +249,7 @@ func _ready() -> void:
 	# d'ajouter des bandes noires. Les menus se recentrent tout seuls
 	# (ancrages), le HUD reste collé aux bords.
 	get_tree().root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+	_setup_pad_menus()   # [MANETTE 2.17] A valide, B revient, Start = pause
 	_load_options()   # [OPTIONS 1.7]
 	_add_symbol_font_fallback()   # [WEB 1.17]
 	# [RESPONSIVE 1.14] _process doit tourner même en pause (changement de
@@ -245,6 +257,42 @@ func _ready() -> void:
 	# l'échelle des menus.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().root.size_changed.connect(func(): _last_scene_path = "?")
+
+
+# --- [MANETTE 2.17] Menus et pause à la manette ---------------------------------
+# Demande de l'équipe : « configure les touches pour le menu pour une manette :
+# pause, validation des menus etc. ». Dans Godot 4.7, les actions des menus
+# (ui_accept / ui_cancel) n'ont AUCUN bouton de manette par défaut : on ne
+# pouvait que se déplacer dans les menus (croix / stick), sans rien valider ni
+# revenir, et la pause n'avait pas de bouton. Ajouté au lancement :
+#  - A (bouton du bas)   -> ui_accept : valider ;
+#  - B (bouton de droite) -> ui_cancel : revenir / fermer (B reste PUMP en jeu :
+#    MenuPause n'ouvre PAS la pause sur B, il la referme seulement) ;
+#  - Start               -> nouvelle action « pause » (avec Échap) : ouvre /
+#    ferme le menu pause.
+# Ces boutons sont réservés (KeyBindings.RESERVED_PAD) : on ne peut pas les
+# donner à une action du jeu dans Options → Touches (sauf A/B, déjà utilisés
+# par Saut / PUMP en jeu, ce qui ne gêne pas : en jeu aucun bouton de menu
+# n'a le focus).
+func _setup_pad_menus() -> void:
+	_add_pad_button("ui_accept", JOY_BUTTON_A)
+	_add_pad_button("ui_cancel", JOY_BUTTON_B)
+	if not InputMap.has_action("pause"):
+		InputMap.add_action("pause")
+		var esc := InputEventKey.new()
+		esc.physical_keycode = KEY_ESCAPE
+		InputMap.action_add_event("pause", esc)
+	_add_pad_button("pause", JOY_BUTTON_START)
+
+
+func _add_pad_button(action: String, button: int) -> void:
+	for ev in InputMap.action_get_events(action):
+		if ev is InputEventJoypadButton and ev.button_index == button:
+			return
+	var b := InputEventJoypadButton.new()
+	b.button_index = button
+	b.device = -1   # toutes les manettes
+	InputMap.action_add_event(action, b)
 
 
 # --- [OPTIONS 1.7] -------------------------------------------------------------
@@ -272,6 +320,9 @@ func _load_options() -> void:
 		game_mode = clampi(int(cfg.get_value("options", "game_mode", MODE_CHILL)), MODE_CHILL, MODE_SCORE)   # [MODES 1.25]
 		ui_size = clampf(float(cfg.get_value("options", "ui_size", 1.0)), 0.8, 1.5)
 		player_arrows = clampi(int(cfg.get_value("options", "player_arrows", ARROWS_ALL)), ARROWS_ALL, ARROWS_NONE)
+		aim_indicator = clampi(int(cfg.get_value("options", "aim_indicator", AIM_ARROW)), AIM_ARROW, AIM_NONE)   # [VISÉE 2.17]
+		aim_indicator_show = clampi(int(cfg.get_value("options", "aim_indicator_show", AIM_SHOW_STICK)), AIM_SHOW_STICK, AIM_SHOW_ALWAYS)
+		aim_indicator_opacity = clampf(float(cfg.get_value("options", "aim_indicator_opacity", 0.75)), 0.2, 1.0)
 		# [OPTIONS 1.72]
 		fullscreen = bool(cfg.get_value("options", "fullscreen", false))
 		free_zoom = bool(cfg.get_value("options", "free_zoom", false))
