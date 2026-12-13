@@ -1453,8 +1453,9 @@ func sprite_beak_world() -> Vector2:
 #   3. sortie : pose de récupération (wiggle1, puis vol étiré) ;
 #   4. chute : écrasé sur le dos (2 images) avant la boule ;
 #   5. fin de chute : il se déroule (2 images) avant de s'asseoir ;
-#   6. vrille : 2 traînées légères quand ça tourne vite ;
-#   7. toupie redessinée (tourne debout, nageoires tendues) ;
+#   6. traînées : d'abord pendant la vrille, puis (retour équipe) seulement
+#      à grande vitesse, à partir de 130 km/h ;
+#   7. toupie redessinée, puis (retour équipe) remise comme à l'origine ;
 #   8. vol : les deux nageoires battent ensemble (2 images).
 #  Les images ajoutées sont dans sprites/pingouin/anim214/ (faites à partir des
 #  dessins d'origine ; Lorem peut les remplacer avec les mêmes noms).
@@ -1471,10 +1472,17 @@ var _fx_frame := -1              # image de physique du dernier show_fx()
 var _fx_hid_main := false        # c'est nous qui avons caché le dessin normal
 var _trail_sprites := []         # 2 fantômes de la vrille
 var _trail_hist := []            # [texture, Transform2D, flip_h, offset, centered] des dernières images
-var _trail_prev_rot := 0.0
-var _trail_w := 0.0              # vitesse de rotation lissée (rad/s)
-const TRAIL_MIN_SPEED := 5.0     # (rad/s) en dessous, pas de traînées
-const TRAIL_LAG := [2, 4]        # retard des 2 fantômes (images de physique)
+# [ANIMATION 2.14, retour équipe] « enlève les traînées (de la vrille) mais
+# rajoute des traînées uniquement quand Pinpouin va très vite, proche de la
+# vitesse maximum » : à partir de 130 km/h (même échelle que le compteur :
+# 55 px = 1 m), au sol comme en l'air, plus marquées jusqu'à 160 km/h.
+const TRAIL_PX_PER_METER := 55.0
+const TRAIL_MIN_KMH := 130.0     # en dessous, pas de traînées
+const TRAIL_FULL_KMH := 160.0    # opacité maximale à partir d'ici
+# Les 2 fantômes sont collés derrière Pinpouin, à TRAIL_GAP px dans le sens
+# opposé à sa vitesse (au 1er essai : 2 et 4 images de retard, mais à plus de
+# 2 000 px/s ils restaient à 100-200 px derrière, comme un 2e pingouin)
+const TRAIL_GAP := [16.0, 32.0]
 const TRAIL_ALPHA := [0.35, 0.18]
 
 
@@ -1495,13 +1503,14 @@ func _setup_anim214() -> void:
 	fx_sprite.z_index = animated_sprite.z_index
 	add_child(fx_sprite)
 	for i in 2:
+		# fantômes ACCROCHÉS au dessin de Pinpouin (ils le suivent exactement,
+		# même après son déplacement dans l'image), dessinés derrière lui
 		var g := Sprite2D.new()
 		g.name = "Trail%d" % i
-		g.top_level = true
 		g.visible = false
-		g.z_index = animated_sprite.z_index - 1
+		g.show_behind_parent = true
 		g.modulate.a = TRAIL_ALPHA[i]
-		add_child(g)
+		animated_sprite.add_child(g)
 		_trail_sprites.append(g)
 	var sf: SpriteFrames = animated_sprite.sprite_frames
 	if sf == null:
@@ -1511,28 +1520,10 @@ func _setup_anim214() -> void:
 	if sf.has_animation(&"fly") and sf.get_frame_count(&"fly") == 1 and fx_tex.has("fly_flap_2"):
 		sf.add_frame(&"fly", fx_tex["fly_flap_2"])
 		sf.add_frame(&"fly", fx_tex["fly_flap_3"])
-	# 7. toupie : nouvelle animation de dessins, branchée sur la figure
-	# « trick_spin » (ses anciens dessins « spin » restent dans le projet)
-	if not sf.has_animation(&"toupie") and fx_tex.has("toupie_1"):
-		sf.add_animation(&"toupie")
-		sf.set_animation_loop(&"toupie", true)
-		for i in range(1, 9):
-			sf.add_frame(&"toupie", fx_tex["toupie_%d" % i])
-	if anim_player.has_animation(&"trick_spin") and sf.has_animation(&"toupie"):
-		var an: Animation = anim_player.get_animation(&"trick_spin")
-		for tr in an.get_track_count():
-			var path := str(an.track_get_path(tr))
-			if path.ends_with(":animation") and an.track_get_key_count(tr) > 0 \
-					and str(an.track_get_key_value(tr, 0)) != "toupie":
-				an.track_set_key_value(tr, 0, &"toupie")
-			elif path.ends_with(":frame"):
-				# 2 tours pendant la figure : 16 images (face, 3/4, profil, dos…)
-				var k0 = an.track_get_key_value(tr, 0) if an.track_get_key_count(tr) > 0 else 0
-				if an.track_get_key_count(tr) != 16:
-					while an.track_get_key_count(tr) > 0:
-						an.track_remove_key(tr, 0)
-					for i in 16:
-						an.track_insert_key(tr, an.length * float(i) / 16.0, i % 8)
+	# 7. toupie : [ANIMATION 2.14, retour équipe] « la toupie remets-la comme
+	# au tout début, c'est bien mieux » : la figure « trick_spin » garde ses
+	# dessins d'origine (« spin », il roule à plat). Les brouillons
+	# toupie_1-8 restent dans anim214/ mais ne sont plus branchés.
 
 
 ## Affiche l'image de transition `tex_name`, son centre dessiné en `center`
@@ -1590,9 +1581,7 @@ func _update_fx_and_trails(delta: float) -> void:
 	# 6. traînées de la vrille : copie du dessin visible, 2 et 4 images plus tôt
 	if _trail_sprites.is_empty():
 		return
-	var w := absf(angle_difference(_trail_prev_rot, rotation)) / maxf(delta, 0.0001)
-	_trail_prev_rot = rotation
-	_trail_w = lerpf(_trail_w, w, 0.5)
+	var kmh: float = _velocity.length() / TRAIL_PX_PER_METER * 3.6
 	var src: Node2D = fx_sprite if (fx_sprite != null and fx_sprite.visible) else animated_sprite
 	var tex: Texture2D = null
 	var off := Vector2.ZERO
@@ -1607,20 +1596,25 @@ func _update_fx_and_trails(delta: float) -> void:
 	_trail_hist.append([tex, src.global_transform, animated_sprite.flip_h, off, centered])
 	while _trail_hist.size() > 6:
 		_trail_hist.pop_front()
-	var active: bool = _trail_w > TRAIL_MIN_SPEED and src.visible \
-		and _states.current.super_state_name == "IN AIR" and not chain.hooked
+	var active: bool = kmh >= TRAIL_MIN_KMH and src.visible and sled_ride == null
+	# de 40 % (130 km/h) à 100 % (160 km/h) de l'opacité des fantômes
+	var strength: float = clampf(0.4 + 0.6 * (kmh - TRAIL_MIN_KMH) / (TRAIL_FULL_KMH - TRAIL_MIN_KMH), 0.4, 1.0)
+	# (pas pendant une transition : le dessin normal est alors caché)
+	active = active and src == animated_sprite
+	# direction « derrière » dans le repère du dessin (qui tourne avec Pinpouin)
+	var back: Vector2 = (-_velocity.normalized()).rotated(-animated_sprite.global_rotation)
 	for i in 2:
 		var g: Sprite2D = _trail_sprites[i]
-		var lag: int = TRAIL_LAG[i]
-		if not active or _trail_hist.size() <= lag or _trail_hist[-1 - lag][0] == null:
+		if not active or tex == null:
 			g.visible = false
 			continue
-		var h: Array = _trail_hist[-1 - lag]
-		g.texture = h[0]
-		g.global_transform = h[1]
-		g.flip_h = h[2]
-		g.offset = h[3]
-		g.centered = h[4]
+		g.texture = tex
+		g.position = back * TRAIL_GAP[i] * (0.6 + 0.4 * strength)
+		g.rotation = 0.0
+		g.flip_h = animated_sprite.flip_h
+		g.offset = off
+		g.centered = centered
+		g.modulate.a = TRAIL_ALPHA[i] * strength
 		g.visible = true
 
 # [MIGRATION GODOT 4.7] `update()` existe déjà dans CanvasItem en G3 mais plus en G4 ;
@@ -1712,6 +1706,55 @@ func pump_blocked_on_wall() -> bool:
 
 
 # =============================================================================
+#  [PUMP MONTÉE 2.15] Le PUMP n'accélère plus en montée, sauf au grappin
+# -----------------------------------------------------------------------------
+#  Demande de l'équipe : « que le pump n'accélère plus en montée s'il n'a pas
+#  le grappin ; en revanche si on est grappiné on peut encore l'utiliser ».
+#  Choix validés :
+#   - « montée » = pente de plus de PUMP_UPHILL_DEG (5°) qu'il est en train de
+#     MONTER (sens de sa vitesse le long du sol, ou sens où il regarde s'il est
+#     presque arrêté) ; les petites bosses et le quasi-plat restent pompables ;
+#   - au grappin, le PUMP remarche si le crochet est DEVANT lui (dans le sens
+#     de la montée) ou AU-DESSUS : il pompe en tirant vers le crochet ;
+#   - jamais bloqué : la marche (touche Avancer, à petite vitesse) reste
+#     possible, il remonte lentement ;
+#   - retour au joueur : bouton PUMP grisé sur téléphone (TouchControls) et
+#     petit son « vide » quand on pompe pour rien (_update_sounds) ;
+#   - en l'air, le PUMP (descendre plus vite) ne change pas.
+#  La règle des MURS (1.54) reste : au-delà de 75°, crochet au-dessus exigé.
+const PUMP_UPHILL_DEG := 5.0
+
+
+## [PUMP MONTÉE 2.15] Vrai si Pinpouin monte une pente de plus de 5° au sol,
+## sans grappin qui tient devant ou au-dessus de lui.
+func pump_blocked_uphill() -> bool:
+	if not is_on_ground:
+		return false
+	var n := _get_ground_normal()
+	if n == Vector2.ZERO:
+		return false
+	var slope_deg := rad_to_deg(acos(clampf(-n.y, -1.0, 1.0)))
+	if slope_deg < PUMP_UPHILL_DEG:
+		return false
+	var tangent := Vector2(-n.y, n.x)                  # le long du sol, vers la droite
+	var vt := _velocity.dot(tangent)
+	var dir: float = signf(vt) if absf(vt) > 30.0 else float(facing)
+	var move: Vector2 = tangent * dir                  # sens où il avance le long du sol
+	if move.y >= 0.0:
+		return false          # il descend (ou c'est plat) : pump normal
+	if chain.hooked:
+		var to_tip: Vector2 = chain.tip - global_position
+		if to_tip.y < 0.0 or to_tip.dot(move) > 0.0:
+			return false      # crochet au-dessus ou devant : il peut pomper
+	return true
+
+
+## [PUMP MONTÉE 2.15] PUMP sans effet : mur en montée (1.54) ou montée (2.15).
+func pump_blocked() -> bool:
+	return pump_blocked_on_wall() or pump_blocked_uphill()
+
+
+# =============================================================================
 #  [SAUT MUR 1.58] Plus d'escalade en sautant contre un mur
 # -----------------------------------------------------------------------------
 #  Retour de l'équipe (22/11) : collé à une paroi verticale, on pouvait
@@ -1758,7 +1801,7 @@ func pump_power() -> float:
 
 
 func apply_pump_accel(delta: float) -> void:
-	if pump_blocked_on_wall():
+	if pump_blocked():   # [PUMP MONTÉE 2.15] (avant : seulement les murs)
 		return
 	var v: Vector2 = _velocity
 	var speed := v.length()
@@ -1790,7 +1833,7 @@ func apply_pump_accel(delta: float) -> void:
 ## [PUMP MUR 1.54] Impulsion d'un nouvel appui sur PUMP (PumpState 1.10,
 ## inchangée), sauf sur un mur en montée sans grappin.
 func apply_pump_impulse() -> void:
-	if pump_blocked_on_wall():
+	if pump_blocked():   # [PUMP MONTÉE 2.15]
 		return
 	var speed: float = _velocity.length()
 	if speed > 1.0:
@@ -1996,6 +2039,11 @@ func _update_sounds() -> void:
 		_sfx_air_time = 0.0
 	# pump : un « fff » à chaque appui au sol
 	if is_on_ground and Input.is_action_just_pressed("pump") and not Settings.kid_mode:
-		Sfx.play("pump", -5.0)
+		# [PUMP MONTÉE 2.15] en montée sans grappin, le pump ne fait rien :
+		# petit son « vide » (le même, plus grave et très bas)
+		if pump_blocked():
+			Sfx.play("pump", -16.0, 0.55)
+		else:
+			Sfx.play("pump", -5.0)
 	_sfx_was_ground = is_on_ground
 	_sfx_last_vy = _velocity.y

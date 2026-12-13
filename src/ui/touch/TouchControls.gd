@@ -867,6 +867,10 @@ func _draw_v3() -> void:
 		var a := 0.85 if pressed else BUTTON_ALPHA
 		if down and b.id != "pause":
 			a = ghost
+		# [PUMP MONTÉE 2.15] bouton PUMP grisé quand il ne sert à rien (en
+		# montée sans grappin)
+		if b.id == "pump" and _pump_useless():
+			a *= 0.4
 		var c: Vector2 = _pos(b)
 		var label: String = b.label
 		var fill := Color(0.08, 0.13, 0.28, a * 0.7)
@@ -895,6 +899,13 @@ func _draw_v3() -> void:
 		if sub != "":
 			var sw := _font.get_string_size(sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 			_canvas.draw_string(_font, c + Vector2(-sw * 0.5, b.r * 0.5), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, line)
+
+
+## [PUMP MONTÉE 2.15] Vrai si le PUMP n'a aucun effet en ce moment (au sol, en
+## montée sans grappin, ou sur un mur).
+func _pump_useless() -> bool:
+	var player = get_tree().get_first_node_in_group("player")
+	return player != null and player.has_method("pump_blocked") and player.is_on_ground and player.pump_blocked()
 
 
 func _draw_arrow_head(c: Vector2, r: float, ang: float, dir: int, col: Color) -> void:
