@@ -29,7 +29,7 @@ class_name AimIndicator
 #   aim_indicator_show     : AIM_SHOW_STICK (défaut : seulement quand on vise
 #                            au stick droit ou au glissé du bouton GRAPPIN
 #                            tactile) / AIM_SHOW_ALWAYS ;
-#   aim_indicator_opacity  : 0,45 / 0,75 (défaut) / 1.
+#   aim_indicator_opacity  : curseur de 10 à 100 % (2.18 ; défaut 75 %).
 #
 #  Créé par Player._ready() (enfant du joueur, mais top_level : il ne tourne
 #  pas avec Pinpouin). Taille constante à l'écran quel que soit le zoom.

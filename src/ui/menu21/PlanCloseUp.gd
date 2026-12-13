@@ -22,8 +22,12 @@ class_name PlanCloseUp
 #     automatique du mode enfant (un point toutes les path_dt secondes). Le
 #     gros plan suit ce trajet au ralenti, avec un petit Pinpouin dessiné ;
 #   - sinon track : une piste « sol » en x (niveaux sans trajet enregistré).
-#  Le style reprend le brouillon C validé (fond nuit, glace claire, prises
-#  orange, boosts jaunes), sans l'arrière-plan détaillé du jeu.
+#  Style (2.18) : VRAIES COULEURS du jeu (ciel clair, glace bleue enneigée,
+#  roche des cavernes) et REPÈRES DE JEU (prises en blocs de glace, œufs,
+#  boosts, traîneaux-catapultes, arche, drapeaux), sans l'arrière-plan
+#  détaillé du jeu. (2.17 : fond nuit, glace claire, prises orange.)
+#  Le .json porte aussi « catas » et « arches » (format 2), et la sorte de
+#  chaque forme ("ice", "cave", "plafond").
 #
 #  Performances : le terrain est dessiné UNE fois (en coordonnées du monde)
 #  par un Node2D ; seule la Camera2D bouge ensuite. Les triangulations sont
@@ -35,13 +39,27 @@ const VIEW_H_UNITS := 4000.0     # hauteur de monde visible dans la carte (≈ 1
 const PLAY_SPEED := 0.5          # trajet rejoué à mi-vitesse (« peu à peu »)
 const TRACK_SPEED := 700.0       # unités/s quand il n'y a qu'une piste
 const LOOP_FADE := 0.3           # s : fondu au noir pour reboucler au début
-const COL_ICE := Color(0.91, 0.96, 1.0)
-const COL_EDGE := Color(0.50, 0.72, 0.93)
-const COL_HOLD := Color(1.0, 0.62, 0.2)
-const COL_EGG := Color(0.95, 0.95, 1.0)
-const COL_BOOST := Color(1.0, 0.85, 0.1)
-const COL_SKY_TOP := Color(0.10, 0.14, 0.27)
-const COL_SKY_BOTTOM := Color(0.20, 0.28, 0.46)
+# [VIGNETTES 2.18] VRAIES COULEURS DU JEU (demande de l'équipe, 13/12 :
+# « plus de détails : vraies couleurs du jeu + repères de jeu »), relevées sur
+# les captures : ciel clair, glace bleue avec neige, roche des cavernes
+# (mêmes valeurs que CaveGenerator.ROCK_COLOR / RIM_COLOR).
+const COL_ICE := Color("85bce5")          # corps des plateformes de glace
+const COL_SNOW := Color("ebf5fe")         # couche de neige sur les dessus
+const COL_EDGE := Color("3d6aa3")         # fin contour bleu foncé
+const COL_ROCK := Color(0.30, 0.42, 0.58) # roche des cavernes
+const COL_RIM := Color(0.12, 0.24, 0.42)  # bord de la roche
+const COL_HOLD := Color("d6f0ff")         # prise (bloc de glace)
+const COL_HOLD_EDGE := Color("2a62a3")
+const COL_EGG := Color.WHITE              # œuf à grappiner
+const COL_EGG_EDGE := Color("5a7fb0")
+const COL_BOOST := Color("ffd21a")        # boost (chevron jaune)
+const COL_BOOST_EDGE := Color("8a5a00")
+const COL_CATA := Color("e2412f")         # traîneau-catapulte
+const COL_CATA_EDGE := Color("6b1208")
+const COL_ARCH := Color("ff9a1f")         # arche d'arrivée (mode Score)
+const COL_SKY_TOP := Color("b9cff7")
+const COL_SKY_BOTTOM := Color("dfe9fd")
+const COL_HILL := Color(0.66, 0.75, 0.92, 0.30)
 
 static var _cache := {}          # niveau -> données lues + triangulées
 
@@ -110,7 +128,7 @@ func setup(key: String, px_size: Vector2i) -> void:
 static func _load(key: String) -> Dictionary:
 	if _cache.has(key):
 		return _cache[key]
-	var out := {"solids": [], "lines": [], "holds": [], "boosts": [], "path": PackedVector2Array(),
+	var out := {"solids": [], "lines": [], "holds": [], "boosts": [], "catas": [], "arches": [], "path": PackedVector2Array(),
 		"path_dt": 0.133, "track": PackedVector2Array(), "start": null, "fin": null}
 	var f := FileAccess.open(PLAN_DIR + key + ".json", FileAccess.READ)
 	if f == null:
@@ -120,14 +138,26 @@ static func _load(key: String) -> Dictionary:
 	if typeof(j) != TYPE_DICTIONARY:
 		_cache[key] = out
 		return out
-	for flat in j.get("solids", []):
+	# [VIGNETTES 2.18] format 2 : chaque forme a sa sorte ("ice", "cave",
+	# "plafond") ; format 1 (2.17) : simple liste de points = glace
+	for item in j.get("solids", []):
+		var kind := "ice"
+		var flat = item
+		if typeof(item) == TYPE_DICTIONARY:
+			kind = str(item.get("k", "ice"))
+			flat = item.get("p", [])
 		var poly := _pts(flat)
 		# triangulation une fois pour toutes ; si elle échoue (contour qui se
 		# recoupe après simplification), on dessinera seulement le contour
 		var tri := Geometry2D.triangulate_polygon(poly)
-		out.solids.append({"poly": poly, "tri": tri})
-	for flat in j.get("lines", []):
-		out.lines.append(_pts(flat))
+		out.solids.append({"poly": poly, "tri": tri, "kind": kind})
+	for item in j.get("lines", []):
+		if typeof(item) == TYPE_DICTIONARY:
+			out.lines.append({"pts": _pts(item.get("p", [])), "kind": str(item.get("k", "ice"))})
+		else:
+			out.lines.append({"pts": _pts(item), "kind": "ice"})
+	out["catas"] = j.get("catas", [])
+	out["arches"] = j.get("arches", [])
 	out.holds = j.get("holds", [])
 	out.boosts = j.get("boosts", [])
 	if j.get("start") != null:
@@ -208,7 +238,7 @@ func _place(t: float) -> bool:
 	return false
 
 
-## Fond nuit en dégradé + une silhouette de montagnes très simple (un seul
+## Fond (ciel clair du jeu, 2.18) en dégradé + une silhouette de montagnes très simple (un seul
 ## plan, volontairement discret : le terrain doit ressortir)
 func _draw_sky() -> void:
 	var w := float(size.x)
@@ -221,29 +251,73 @@ func _draw_sky() -> void:
 	for i in 9:
 		hills.append(Vector2(i * w / 8.0 + rng.randf_range(-20, 20), h * rng.randf_range(0.35, 0.6)))
 	hills.append(Vector2(w, h))
-	_sky.draw_colored_polygon(hills, Color(1, 1, 1, 0.06))
+	_sky.draw_colored_polygon(hills, COL_HILL)
 
 
 ## Terrain (dessiné une fois, coordonnées du monde ; épaisseurs ÷ zoom pour
-## qu'elles fassent toujours ~3 px à l'écran)
+## qu'elles fassent toujours le même nombre de pixels à l'écran).
+## [VIGNETTES 2.18] vraies couleurs : glace bleue + neige + contour foncé,
+## roche des cavernes, puis les REPÈRES DE JEU par-dessus (prises en blocs de
+## glace, œufs, boosts, traîneaux-catapultes, arche, drapeaux).
 func _draw_world() -> void:
-	var lw := 3.0 / _zoom
+	var px := 1.0 / _zoom      # 1 pixel écran, en unités du monde
 	for s in _d.solids:
 		var poly: PackedVector2Array = s.poly
 		var tri: PackedInt32Array = s.tri
+		var cave: bool = s.kind == "cave"
 		if tri.size() >= 3:
-			_world.draw_polygon(poly, PackedColorArray([COL_ICE]), PackedVector2Array(), null)
+			_world.draw_polygon(poly, PackedColorArray([COL_ROCK if cave else COL_ICE]), PackedVector2Array(), null)
 		var closed := poly.duplicate()
 		closed.append(poly[0])
-		_world.draw_polyline(closed, COL_EDGE, lw, true)
+		if cave:
+			_world.draw_polyline(closed, COL_RIM, 1.5 * px, true)
+		else:
+			_world.draw_polyline(closed, COL_EDGE, 4.0 * px, true)   # contour foncé…
+			_world.draw_polyline(closed, COL_SNOW, 2.0 * px, true)   # …et neige claire dessus
 	for l in _d.lines:
-		_world.draw_polyline(l, COL_EDGE, lw, true)
+		var pts: PackedVector2Array = l.pts
+		match l.kind:
+			"cave":
+				_world.draw_polyline(pts, COL_ROCK, 7.0 * px, true)
+				_world.draw_polyline(pts, COL_RIM, 1.5 * px, true)
+			"plafond":
+				_world.draw_polyline(pts, COL_ROCK, 4.0 * px, true)
+			_:
+				_world.draw_polyline(pts, COL_EDGE, 5.0 * px, true)
+				_world.draw_polyline(pts, COL_ICE, 2.5 * px, true)
+	# --- repères de jeu ---
 	for h in _d.holds:
-		_world.draw_circle(Vector2(h[0], h[1]), 7.0 / _zoom, COL_EGG if int(h[2]) == 1 else COL_HOLD)
-	var b := 7.0 / _zoom
-	for bo in _d.boosts:
+		var c := Vector2(h[0], h[1])
+		if int(h[2]) == 1:   # œuf : ovale blanc
+			_world.draw_set_transform(c, 0.0, Vector2(1.0, 1.25))
+			_world.draw_circle(Vector2.ZERO, 8.0 * px, COL_EGG_EDGE)
+			_world.draw_circle(Vector2.ZERO, 6.5 * px, COL_EGG)
+			_world.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		else:                # bloc de glace : losange
+			var r := 9.0 * px
+			var d := PackedVector2Array([c + Vector2(0, -r), c + Vector2(r, 0), c + Vector2(0, r), c + Vector2(-r, 0)])
+			_world.draw_colored_polygon(d, COL_HOLD)
+			d.append(d[0])
+			_world.draw_polyline(d, COL_HOLD_EDGE, 2.0 * px, true)
+	for bo in _d.boosts:     # chevron jaune posé sur le sol
 		var c := Vector2(bo[0], bo[1])
-		_world.draw_colored_polygon(PackedVector2Array([c + Vector2(-b, -2 * b), c + Vector2(b, -b), c + Vector2(-b, 0)]), COL_BOOST)
+		var b := 8.0 * px
+		var ch := PackedVector2Array([c + Vector2(-b, -2.4 * b), c + Vector2(b, -1.2 * b), c + Vector2(-b, 0), c + Vector2(-0.2 * b, -1.2 * b)])
+		_world.draw_colored_polygon(ch, COL_BOOST)
+		ch.append(ch[0])
+		_world.draw_polyline(ch, COL_BOOST_EDGE, 1.5 * px, true)
+	for ca in _d.catas:      # luge rouge + petite flèche
+		var c := Vector2(ca[0], ca[1])
+		var s := 9.0 * px
+		_world.draw_rect(Rect2(c + Vector2(-1.6 * s, -s), Vector2(3.2 * s, 1.4 * s)), COL_CATA)
+		_world.draw_rect(Rect2(c + Vector2(-1.6 * s, -s), Vector2(3.2 * s, 1.4 * s)), COL_CATA_EDGE, false, 1.5 * px)
+		_world.draw_line(c + Vector2(1.9 * s, -0.3 * s), c + Vector2(2.9 * s, -1.3 * s), COL_CATA_EDGE, 2.5 * px)
+	for ar in _d.arches:     # arche orange
+		var c := Vector2(ar[0], ar[1])
+		var s := 14.0 * px
+		_world.draw_line(c + Vector2(-s, 0), c + Vector2(-s, -s), COL_ARCH, 4.0 * px)
+		_world.draw_line(c + Vector2(s, 0), c + Vector2(s, -s), COL_ARCH, 4.0 * px)
+		_world.draw_arc(c + Vector2(0, -s), s, PI, TAU, 16, COL_ARCH, 4.0 * px, true)
 	if _d.start != null:
 		_flag(_d.start, false)
 	if _d.fin != null:
@@ -253,7 +327,7 @@ func _draw_world() -> void:
 ## Petit drapeau (vert au départ, damier à l'arrivée), taille écran constante
 func _flag(p: Vector2, chk: bool) -> void:
 	var s := 1.6 / _zoom
-	_world.draw_line(p, p + Vector2(0, -26 * s), Color.WHITE, 2.0 * s)
+	_world.draw_line(p, p + Vector2(0, -26 * s), Color(0.12, 0.2, 0.36), 2.0 * s)   # mât foncé (fond clair, 2.18)
 	if chk:
 		for i in 4:
 			for j in 3:

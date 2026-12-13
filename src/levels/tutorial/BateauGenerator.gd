@@ -612,7 +612,8 @@ func build_final() -> float:
 	_segments.append({"x": x2, "sol": sol2})
 	track_length = int(x2 + rest)
 	_tail = {"x": x2 + rest, "y": surface_y(x2 + rest), "slope": 0.0, "seed": "", "off": 0.0}
-	_add_sign(_final_x, "COURSE FINALE\nle chrono part ici ▶")
+	# [TUTO 2.18] le tuto est toujours en Chill : plus de « le chrono part ici »
+	_add_sign(_final_x, "COURSE FINALE ▶" if Settings.is_chill() else "COURSE FINALE\nle chrono part ici ▶")
 	_gate.position = Vector2(finish_x, surface_y(finish_x))   # [TUTO 2.10] l'arche vient ici
 	print("[TUTO] course finale posée : départ x=%d, arrivée x=%d" % [_final_x, finish_x])
 	return _final_x

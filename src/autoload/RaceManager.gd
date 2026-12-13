@@ -595,6 +595,27 @@ var bonus_left := 0.0             # s restantes de bonus
 var _finish_record := {}          # {is_record, previous_best} mémorisés à l'arrivée
 
 
+## [ARRIVÉE 2.18] « Je veux qu'on puisse quitter quand on est proche des
+## arches en appuyant sur une touche » (équipe, 13/12 ; choix : passer le
+## bonus). Après l'arche, pendant les 30 s de figures bonus, Entrée / Back
+## (action `skip_bonus`) ou le bouton « Résultats » du bandeau terminent le
+## bonus tout de suite : mêmes effets que la fin normale (une figure en l'air
+## compte, score calculé, carte de résultat). Le temps et le record, fixés à
+## l'arche, ne changent pas.
+func skip_bonus() -> void:
+	if not bonus_active or get_tree().paused:
+		return
+	print("[COURSE] bonus passé (", snappedf(bonus_left, 0.1), " s restantes)")
+	Sfx.play("bonus_fin")
+	_complete_race()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if bonus_active and event.is_action_pressed("skip_bonus") and not event.is_echo():
+		get_viewport().set_input_as_handled()
+		skip_bonus()
+
+
 ## Vrai si le niveau a un half-pipe (zone de figures) APRÈS la ligne d'arrivée.
 func _has_bonus_half_pipe() -> bool:
 	var gate = get_tree().get_first_node_in_group("finish_gate")

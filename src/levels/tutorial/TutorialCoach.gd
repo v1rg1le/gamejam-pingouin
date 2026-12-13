@@ -792,7 +792,8 @@ func _start_final() -> void:
 	cfg.set_value(DONE_SECTION, "done", true)
 	cfg.save(RaceManager.CONFIG_PATH)
 	var gold := RaceManager.format_time(RaceManager.gold_time) if not Settings.is_chill() else ""
-	var text := "Le chrono est parti ! Pump, sauts, figures, NOSE…\nMontre-moi tout ce que tu as appris."
+	# [TUTO 2.18] toujours en Chill (pas de chrono) : texte sans chrono
+	var text := ("C'est parti ! " if Settings.is_chill() else "Le chrono est parti ! ") + "Pump, sauts, figures, NOSE…\nMontre-moi tout ce que tu as appris."
 	if gold != "":
 		text += "  Or : " + gold
 	bubble.cheer()

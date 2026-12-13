@@ -122,7 +122,7 @@ var aim_indicator: int = AIM_ARROW
 # demande de l'équipe ; 1 = toujours (même sans viser : visée par défaut).
 enum { AIM_SHOW_STICK, AIM_SHOW_ALWAYS }
 var aim_indicator_show: int = AIM_SHOW_STICK
-# [VISÉE 2.17] opacité de l'indicateur (0,45 discrète / 0,75 normale / 1 bien visible)
+# [VISÉE 2.17] opacité de l'indicateur ; [VISÉE 2.18] réglée au curseur, de 0,1 à 1 (défaut 0,75)
 var aim_indicator_opacity: float = 0.75
 # -----------------------------------------------------------------------------
 # [OPTIONS 1.72] Nouveaux réglages (demandes de l'équipe, 23/11)
@@ -283,6 +283,17 @@ func _setup_pad_menus() -> void:
 		esc.physical_keycode = KEY_ESCAPE
 		InputMap.action_add_event("pause", esc)
 	_add_pad_button("pause", JOY_BUTTON_START)
+	# [ARRIVÉE 2.18] « Passer le bonus » après l'arche (mode Score) : Entrée
+	# (et Entrée du pavé numérique) au clavier, Back / Select à la manette
+	# (choix de l'équipe, 13/12 : touches libres pendant la course). Sur
+	# téléphone et à la souris : bouton « Résultats » du bandeau du bonus.
+	if not InputMap.has_action("skip_bonus"):
+		InputMap.add_action("skip_bonus")
+		for k in [KEY_ENTER, KEY_KP_ENTER]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = k
+			InputMap.action_add_event("skip_bonus", ev)
+	_add_pad_button("skip_bonus", JOY_BUTTON_BACK)
 
 
 func _add_pad_button(action: String, button: int) -> void:
@@ -322,7 +333,7 @@ func _load_options() -> void:
 		player_arrows = clampi(int(cfg.get_value("options", "player_arrows", ARROWS_ALL)), ARROWS_ALL, ARROWS_NONE)
 		aim_indicator = clampi(int(cfg.get_value("options", "aim_indicator", AIM_ARROW)), AIM_ARROW, AIM_NONE)   # [VISÉE 2.17]
 		aim_indicator_show = clampi(int(cfg.get_value("options", "aim_indicator_show", AIM_SHOW_STICK)), AIM_SHOW_STICK, AIM_SHOW_ALWAYS)
-		aim_indicator_opacity = clampf(float(cfg.get_value("options", "aim_indicator_opacity", 0.75)), 0.2, 1.0)
+		aim_indicator_opacity = clampf(float(cfg.get_value("options", "aim_indicator_opacity", 0.75)), 0.1, 1.0)
 		# [OPTIONS 1.72]
 		fullscreen = bool(cfg.get_value("options", "fullscreen", false))
 		free_zoom = bool(cfg.get_value("options", "free_zoom", false))
@@ -349,7 +360,21 @@ func _load_options() -> void:
 func is_chill() -> bool:
 	if NetSession.in_race:
 		return NetSession.race_mode == MODE_CHILL
+	# [TUTO 2.18] « Le tuto ne peut pas avoir de score » (équipe, 13/12) : le
+	# tutoriel se joue TOUJOURS en Chill, quel que soit le mode choisi (ni
+	# chrono, ni points, ni médaille, ni record, ni fantôme). Le choix
+	# Chill / Score du joueur n'est pas modifié : il retrouve son mode après.
+	if is_tutorial_scene():
+		return true
 	return game_mode == MODE_CHILL
+
+
+## [TUTO 2.18] Vrai si la scène en cours est le tutoriel (LevelBateau).
+func is_tutorial_scene() -> bool:
+	if not is_inside_tree():
+		return false
+	var sc := get_tree().current_scene
+	return sc != null and sc.scene_file_path.get_file().get_basename() == RaceManager.TUTO_LEVEL
 
 
 ## Change un réglage, l'applique et le mémorise.

@@ -449,8 +449,8 @@ func _build_hub(body: Control, score_mode: bool) -> void:
 	var tuto := Menu21.card("LevelBateau", "Tutoriel", "12 ateliers avec le maître, puis une course", 34)
 	if not tuto_done:
 		tuto.tag_text = "Commence ici !"
-	elif score_mode:
-		_set_race_badge(tuto, Menu21.TUTORIAL)
+	# [TUTO 2.18] plus de médaille ni de record sur la carte du tuto en Score :
+	# le tuto se joue toujours en Chill (Settings.is_chill)
 	tuto.set_meta("level", Menu21.TUTORIAL)
 	tuto.pressed.connect(_launch.bind(Menu21.TUTORIAL))
 	var races := Menu21.card("LevelGruyere", "Niveaux",

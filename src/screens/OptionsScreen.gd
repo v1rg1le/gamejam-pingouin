@@ -640,16 +640,42 @@ func _build_tabs() -> void:
 	aim_show.item_selected.connect(func(index): Settings.set_option("aim_indicator_show", aim_show.get_item_id(index)))
 	aim_show.tooltip_text = "Au joystick : la visée n'apparaît que quand tu orientes le grappin\nau stick droit (ou en glissant le bouton GRAPPIN sur mobile).\nToujours : elle montre aussi la visée par défaut (avant + haut)."
 	_pages["affichage"].add_child(aim_show)
-	var aim_alpha := OptionButton.new()
-	aim_alpha.name = "AimOpacityChoice"
-	aim_alpha.custom_minimum_size = Vector2(0, 40)
-	var alphas := [[0.45, "Discrète"], [0.75, "Normale"], [1.0, "Bien visible"]]
-	for i in alphas.size():
-		aim_alpha.add_item(alphas[i][1], i)
-		if absf(alphas[i][0] - Settings.aim_indicator_opacity) < 0.05:
-			aim_alpha.select(i)
-	aim_alpha.item_selected.connect(func(index): Settings.set_option("aim_indicator_opacity", alphas[index][0]))
-	_pages["affichage"].add_child(aim_alpha)
+	# [VISÉE 2.18] opacité au CURSEUR, de 10 à 100 % (demande de l'équipe,
+	# 13/12 ; remplace les 3 choix Discrète / Normale / Bien visible de la 2.17),
+	# avec un petit aperçu de la flèche à côté (sur un bout de ciel et de neige)
+	var alpha_title: Label = game_box.get_node("MusicTitle").duplicate()
+	alpha_title.name = "AimOpacityTitle"
+	var alpha_row := HBoxContainer.new()
+	alpha_row.name = "AimOpacityRow"
+	alpha_row.add_theme_constant_override("separation", 14)
+	var alpha_slider := HSlider.new()
+	alpha_slider.name = "AimOpacitySlider"
+	alpha_slider.custom_minimum_size = music_slider.custom_minimum_size
+	alpha_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	alpha_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	alpha_slider.min_value = 0.1
+	alpha_slider.max_value = 1.0
+	alpha_slider.step = 0.05
+	alpha_slider.value = Settings.aim_indicator_opacity
+	var preview := Control.new()
+	preview.name = "AimOpacityPreview"
+	preview.custom_minimum_size = Vector2(96, 64)
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview.draw.connect(func(): _draw_aim_preview(preview, alpha_slider.value))
+	alpha_row.add_child(alpha_slider)
+	alpha_row.add_child(preview)
+	var alpha_refresh := func(v: float):
+		alpha_title.text = "Opacité de la visée : %d %%" % int(round(v * 100.0))
+		Settings.aim_indicator_opacity = v   # appliqué tout de suite (aperçu, et en jeu depuis la pause)
+		preview.queue_redraw()
+	alpha_refresh.call(alpha_slider.value)
+	alpha_slider.value_changed.connect(alpha_refresh)
+	# enregistré au relâchement (souris / doigt) ou en quittant le curseur
+	# (clavier / manette), pour ne pas écrire le fichier à chaque cran
+	alpha_slider.drag_ended.connect(func(_c): Settings.set_option("aim_indicator_opacity", alpha_slider.value))
+	alpha_slider.focus_exited.connect(func(): Settings.set_option("aim_indicator_opacity", alpha_slider.value))
+	_pages["affichage"].add_child(alpha_title)
+	_pages["affichage"].add_child(alpha_row)
 	_move(["MusicTitle", "MusicSlider", "SfxTitle", "SfxSlider"], game_box, _pages["son"])
 	# [SONS DE LÉO 1.94] voix de Pinpouin (hop, aïe, youhou), activées par défaut.
 	# Un « hop » d'essai quand on les rallume, pour entendre ce que ça change.
@@ -900,3 +926,39 @@ func _style21() -> void:
 	status_label.add_theme_color_override("font_color", Color(0.75, 1.0, 0.75))
 	if overlay_mode:
 		$Margin/VBox/Bottom/VersionLabel.visible = false
+
+
+## [VISÉE 2.18] Aperçu de la flèche de visée (même dessin qu'AimIndicator.gd :
+## arc aux bouts effacés + chevron, halo bleu nuit) sur un petit bout de ciel
+## et de neige, à l'opacité choisie.
+func _draw_aim_preview(c: Control, alpha: float) -> void:
+	var r := Rect2(Vector2.ZERO, c.size)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color("cbdbfc")
+	sb.set_corner_radius_all(10)
+	c.draw_style_box(sb, r)
+	# un peu de neige en bas, comme sur la piste
+	c.draw_rect(Rect2(4, r.size.y - 18, r.size.x - 8, 14), Color("ebf5fe"))
+	c.draw_rect(Rect2(4, r.size.y - 6, r.size.x - 8, 2), Color("85bce5"))
+	var o := Vector2(24, r.size.y - 18)            # « Pinpouin » (petit rond)
+	c.draw_circle(o, 6.0, Color(0.08, 0.09, 0.14))
+	var dir := Vector2(1, -0.8).normalized()
+	var R := 34.0
+	var halo := Color(0.06, 0.10, 0.22)
+	var pts := PackedVector2Array()
+	var cols_h := PackedColorArray()
+	var cols_l := PackedColorArray()
+	for i in 13:
+		var t := i / 12.0
+		var bell := sin(PI * t)
+		pts.append(o + Vector2.from_angle(dir.angle() - 0.75 + 1.5 * t) * R)
+		cols_h.append(Color(halo, alpha * 0.5 * bell))
+		cols_l.append(Color(1, 1, 1, alpha * 0.9 * bell))
+	c.draw_polyline_colors(pts, cols_h, 5.0, true)
+	c.draw_polyline_colors(pts, cols_l, 2.2, true)
+	var n := dir.orthogonal()
+	var tip := o + dir * (R + 14.0)
+	var back := o + dir * (R + 7.0)
+	var chev := PackedVector2Array([back + n * 6.0, tip, back - n * 6.0])
+	c.draw_polyline(chev, Color(halo, alpha * 0.55), 5.5, true)
+	c.draw_polyline(chev, Color(1, 1, 1, alpha), 3.0, true)

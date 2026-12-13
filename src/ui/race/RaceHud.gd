@@ -283,6 +283,25 @@ func show_bonus(time: float, is_record: bool, previous_best: float, seconds: flo
 		_bonus_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_bonus_bar.draw.connect(_draw_bonus_bar.bind(_bonus_bar))
 		box.add_child(_bonus_bar)
+		# [ARRIVÉE 2.18] bouton « Résultats ▶ » : passe le bonus (RaceManager.
+		# skip_bonus). La touche affichée suit l'appareil : Entrée au clavier,
+		# Back à la manette ; au doigt et à la souris, on touche le bouton.
+		var skip := Button.new()
+		skip.name = "PasserBonus"
+		skip.focus_mode = Control.FOCUS_NONE   # pas de focus : A / Espace restent des sauts
+		skip.add_theme_font_override("font", Menu21.FONT_BOLD)
+		skip.add_theme_font_size_override("font_size", 17)
+		skip.add_theme_color_override("font_color", Color(0.05, 0.07, 0.14))
+		skip.add_theme_color_override("font_hover_color", Color(0.05, 0.07, 0.14))
+		skip.add_theme_color_override("font_pressed_color", Color(0.05, 0.07, 0.14))
+		skip.add_theme_stylebox_override("normal", Menu21._flat(Color(1, 1, 1, 0.92), 16, 0, Color.TRANSPARENT, 16, 6))
+		skip.add_theme_stylebox_override("hover", Menu21._flat(Menu21.YEL, 16, 0, Color.TRANSPARENT, 16, 6))
+		skip.add_theme_stylebox_override("pressed", Menu21._flat(Menu21.YEL, 16, 0, Color.TRANSPARENT, 16, 6))
+		skip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		skip.mouse_filter = Control.MOUSE_FILTER_STOP
+		skip.text = _skip_bonus_text()
+		skip.pressed.connect(RaceManager.skip_bonus)
+		box.add_child(skip)
 		(_ui_root if _ui_root != null else self).add_child(_bonus_panel)
 	var head := "ARRIVÉE  " + RaceManager.format_time(time)
 	if is_record:
@@ -304,6 +323,16 @@ func set_bonus_left(seconds: float) -> void:
 	_bonus_panel.reset_size()
 	# centré en haut, mais jamais sur le chrono et le record (en haut à gauche)
 	_bonus_panel.position = Vector2(maxf((view.x - _bonus_panel.size.x) * 0.5, 330.0), 24.0)
+
+
+## [ARRIVÉE 2.18] Texte du bouton « passer le bonus » selon l'appareil.
+func _skip_bonus_text() -> String:
+	match Settings.controls:
+		Settings.GAMEPAD:
+			return "Résultats ▶   (Back)"
+		Settings.TOUCH:
+			return "Résultats ▶"
+	return "Résultats ▶   (Entrée)"
 
 
 ## [MENUS 2.1] Barre du bonus : piste sombre, partie jaune qui se vide, texte
