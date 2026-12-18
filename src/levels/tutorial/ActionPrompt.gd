@@ -162,6 +162,10 @@ var _hold_ms := 0               # début de l'appui gardé
 var _verb_ms := 0               # apparition du verbe (petit « pop »)
 var _aim_set := Vector2.ZERO    # aide à la visée en cours (Player.pilot_aim posé par le tuto)
 var sustain := false            # le ralenti continue après l'appui, jusqu'au sol (rotation dosée)
+## [DOJO 2.21] Invite « texte seul » (règle d'aide du dojo) : le verbe et la
+## touche près de Pinpouin, SANS ralenti, sans gel et sans geste dessiné.
+## TutorialCoach la demande tant que le joueur n'a pas raté 3 fois l'atelier.
+var text_only := false
 var _scale := SLOW_SCALE        # vitesse du ralenti de cette invite (SLOW_SCALE ou DEEP_SLOW_SCALE)
 var _sustaining := false        # … et c'est en cours
 var _sustain_ms := 0
@@ -241,6 +245,10 @@ func show_prompt(p_action: String, p_text: String, p_mode := "press", p_freeze :
 	step = int(extra.get("step", 0))
 	target_world = extra.get("target", null)
 	sustain = bool(extra.get("sustain", false))
+	text_only = bool(extra.get("text_only", false))   # [DOJO 2.21]
+	if text_only:
+		p_freeze = false   # ni gel ni ralenti
+		sustain = false
 	_scale = DEEP_SLOW_SCALE if bool(extra.get("deep", false)) else SLOW_SCALE
 	if extra.has("scale"):
 		_scale = float(extra.scale)   # [TUTO 2.5] ralenti choisi par le moment (TutorialCoach)
@@ -512,7 +520,8 @@ func _draw_ring() -> void:
 	if target_world != null:
 		g["target"] = player.get_viewport().get_canvas_transform() * target_world
 	if _active:
-		GestureArt.draw(_ring, g, t)
+		if not text_only:   # [DOJO 2.21] texte seul : pas de geste dessiné
+			GestureArt.draw(_ring, g, t)
 		# LE verbe, au-dessus de Pinpouin (petit « pop » à l'apparition)
 		var k := clampf((now - _verb_ms) / 220.0, 0.0, 1.0)
 		var pop := 0.6 + 0.4 * ease(k, 0.35) + 0.08 * sin(k * PI)
@@ -523,7 +532,10 @@ func _draw_ring() -> void:
 		var at := Vector2(clampf(anchor.x, 160.0 * s, vs.x - 160.0 * s), vy)
 		at.y += sin(t * 5.0) * 3.0 * s
 		GestureArt.word(_ring, TutorialSign.resolve_text(_text), at, int(42 * s), GestureArt.GOLD, pop, int(12 * s))
-	elif _hold_after:
+		if text_only and action != "":
+			# [DOJO 2.21] la touche, en petit sous le verbe (le geste n'est pas dessiné)
+			GestureArt.word(_ring, TutorialSign.resolve_text("{%s}" % action), at + Vector2(0, 40.0 * s), int(24 * s), Color(1, 1, 1, 0.95), 1.0, int(8 * s))
+	elif _hold_after and not text_only:   # [DOJO 2.21]
 		g["fill"] = clampf((now - _hold_ms) / 1000.0 / HOLD_GOAL, 0.0, 1.0)
 		GestureArt.draw(_ring, g, t)
 	elif _sustaining:

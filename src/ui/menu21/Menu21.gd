@@ -948,16 +948,24 @@ static func result_card(parent: Control, info: Dictionary) -> PanelContainer:
 ## [scène, nom affiché, difficulté 1-3]. Ajouter un niveau = ajouter une
 ## ligne ici (+ sa vignette dans sprites/ui/vignettes/).
 const RACES := [
+	# [DOJO 2.21] ordre du « skill gating » (validé par l'équipe le 18/12,
+	# mesuré aux bots) : d'abord les courses qui se finissent en glissant
+	# (▶ seul : Nice Slope, Spaghetti ; + PUMP : Flat, Corridor ; luges :
+	# Catapultes), puis celles qui demandent le grappin (Hook, you fool !,
+	# les deux Gruyère), puis celle où il faut grimper (L'Œuf, TIRER).
+	# « Niveau suivant » suit cet ordre ; le tuto mène à Nice Slope.
+	# Ancien ordre (2.4 à 2.20) : Flat, Corridor, Nice Slope, Hook you fool,
+	# Spaghetti, L'Œuf, Gruyère, Gruyère surprise, Catapultes.
+	["res://src/levels/LevelRandomNiceSlope.tscn", "Nice Slope", 1],
+	["res://src/levels/LevelRandomSpaghetti.tscn", "Spaghetti", 2],
 	["res://src/levels/LevelRandomFlat.tscn", "Flat and fun", 1],
 	["res://src/levels/LevelRandomCorridor.tscn", "Corridor", 1],
-	["res://src/levels/LevelRandomNiceSlope.tscn", "Nice Slope", 1],
-	["res://src/levels/LevelRandomGap.tscn", "Hook, you fool !", 2],
-	["res://src/levels/LevelRandomSpaghetti.tscn", "Spaghetti", 2],
-	["res://src/levels/LevelEgg.tscn", "L'Œuf", 3],
-	["res://src/levels/LevelGruyere.tscn", "Le Gruyère de glace", 3],
-	["res://src/levels/LevelGruyereSurprise.tscn", "Gruyère surprise", 3],
 	# [CATAPULTE 2.4] niveau de test des traîneaux-catapultes
 	["res://src/levels/LevelCatapultes.tscn", "Catapultes", 2],
+	["res://src/levels/LevelRandomGap.tscn", "Hook, you fool !", 2],
+	["res://src/levels/LevelGruyere.tscn", "Le Gruyère de glace", 3],
+	["res://src/levels/LevelGruyereSurprise.tscn", "Gruyère surprise", 3],
+	["res://src/levels/LevelEgg.tscn", "L'Œuf", 3],
 ]
 ## Les terrains sans arrivée (glisse libre en Chill, défis figures en Score) :
 ## [scène, nom, petite ligne (ambiance)]

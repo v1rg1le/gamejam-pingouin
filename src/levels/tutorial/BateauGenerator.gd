@@ -266,7 +266,48 @@ var workshop_specs = [
 			{"action": "pull", "when": "hooked", "text": "Tire"},
 			{"action": "hook", "when": "over:1", "text": "Lâche !", "mode": "release"}],
 		"hints": ["Relance !", "Tire !"]},
+	# -------------------------------------------------------------------------
+	# [DOJO 2.21] Nouveaux ateliers de l'ENTRÉE du dojo (le tuto court, plan
+	# validé par l'équipe le 18/12 : « Glisser · PUMP · Saut »). Ajoutés EN
+	# FIN de liste pour ne pas décaler le relief des ateliers d'origine
+	# (_orig_x0 parcourt cette liste dans l'ordre).
+	# BOSSE : une bosse sur la piste, trop haute pour passer sans pomper avant.
+	# Réussi = passé le sommet et redescendu de l'autre côté.
+	{"key": "bump", "len": 8000, "need": 1, "bump": {"at": 2000, "h": 320.0, "w": 2000.0}, "title": "LA BOSSE", "short": "BOSSE",
+		"text": "Pompe pour passer la bosse", "success": "Passé !",
+		"prompts": [{"action": "pump", "when": "before_bump", "text": "Pompe !", "hold": true}],
+		"hints": ["Pompe avant la bosse", "Plus d'élan"]},
+	# PETIT TROU : un trou court (avec un filet = toboggan de secours dessous),
+	# à franchir d'un saut. Réussi = posé de l'autre côté.
+	{"key": "gap", "len": 5600, "need": 1, "gap": {"at": 2400, "len": 420.0}, "title": "LE PETIT TROU", "short": "TROU",
+		"text": "Saute par-dessus le trou", "success": "Hop !",
+		"prompts": [{"action": "jump", "when": "before_gap", "text": "Saute !"}],
+		"hints": ["Saute avant le bord", "Garde ta vitesse"]},
 ]
+
+## [DOJO 2.21] L'ENTRÉE du dojo (le tuto) n'utilise plus que ces ateliers,
+## dans cet ordre : avancer (accueil), PUMP, la bosse, SAUT, le petit trou,
+## puis la course finale. Les 11 autres ateliers restent dans la liste
+## ci-dessus (rien n'est supprimé) : ils serviront aux niveaux des ceintures.
+# [DOJO 2.21] « bump » (LA BOSSE) est codé mais PAS dans l'entrée : mesuré au
+# bot, Pinpouin arrive sur la bosse à ~1 700 px/s même sans pomper (la piste
+# du tuto descend), il faudrait une bosse de ~1 800 px pour qu'il cale ; et le
+# PUMP ne marche plus en montée depuis la 2.15. Gardé pour un autre usage.
+const ENTRY_KEYS := ["pump", "jump", "gap"]
+## [DOJO 2.21] Ateliers posés par CE niveau : ENTRY_KEYS par défaut. Une
+## ceinture du dojo pourra en donner une autre liste (clés de workshop_specs).
+var workshop_keys: Array = ENTRY_KEYS
+
+
+## [DOJO 2.21] Les lignes de workshop_specs utilisées par ce niveau, dans
+## l'ordre de `workshop_keys`.
+func active_specs() -> Array:
+	var out := []
+	for k in workshop_keys:
+		for spec in workshop_specs:
+			if spec.key == k:
+				out.append(spec)
+	return out
 
 # Panneaux du décor : position x sur la piste + texte ({action} = touche réelle).
 # [TUTO 1.41] ce ne sont plus des explications (le maître s'en charge) mais
@@ -368,14 +409,15 @@ func _ready() -> void:
 	# 4. Sans coach : toute la piste, ateliers à la suite (numérotés comme avant)
 	if not lazy:
 		var n := 0
-		for spec in workshop_specs:
+		for spec in active_specs():   # [DOJO 2.21] (avant : workshop_specs, 13 ateliers)
 			n += 1
 			_workshops.append(build_workshop(spec, 0, "ATELIER %d · %s" % [n, spec.title]))
 		build_final()
 	# 5. [TUTO 1.41] le maître ninja et ses ateliers ([TUTO 2.10] il demande
 	# lui-même les ateliers à poser : build_workshop / build_final)
 	var coach = load("res://src/levels/tutorial/TutorialCoach.gd").new()
-	coach.setup(self, _workshops if not lazy else workshop_specs.duplicate(true), _final_x if not lazy else INF)
+	# [DOJO 2.21] le coach reçoit seulement les ateliers de ce niveau (active_specs)
+	coach.setup(self, _workshops if not lazy else active_specs().duplicate(true), _final_x if not lazy else INF)
 	add_child(coach)
 
 
@@ -494,7 +536,7 @@ func _add_solid(poly: PackedVector2Array, top: PackedVector2Array, z: int) -> vo
 func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, from = null) -> Dictionary:
 	var w: Dictionary = {}
 	for k in spec:   # copie de la ligne d'origine (sans les positions d'un atelier déjà posé)
-		if k in ["key", "len", "need", "ramps", "roof", "hole", "cliff", "chimney", "title", "short",
+		if k in ["key", "len", "need", "ramps", "roof", "hole", "cliff", "chimney", "title", "short", "bump", "gap",   # [DOJO 2.21] bump, gap
 				"text", "success", "prompts", "hints", "intro", "done_text"]:
 			w[k] = spec[k].duplicate(true) if spec[k] is Array or spec[k] is Dictionary else spec[k]
 	w.ease = ease
@@ -508,7 +550,33 @@ func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, 
 	var length: float = float(w.len)
 	if w.has("ramps"):
 		length += EASE_RAMP_ROOM * ease   # plus de place pour atterrir
-	if w.has("hole"):
+	if w.has("gap"):
+		# [DOJO 2.21] PETIT TROU : morceau d'avant, trou court (même hauteur des
+		# deux côtés, pas de prise), autre bord, toboggan de secours dessous.
+		# Copie facilitée (essai 2, 3) : trou 40 px plus court par essai (au
+		# bot, à 260 px Pinpouin passait sans sauter : 340 px au plus court).
+		var g_before: float = float(w.gap.at)
+		var g_len: float = maxf(340.0, float(w.gap.len) - 40.0 * ease)
+		_lay(_noise_src(ox0), g_before, link, true)   # (panneau « ! » avant le trou)
+		w.x0 = _tail.x - g_before
+		var gx0: float = _tail.x
+		var g_edge_y: float = _tail.y
+		var gx1: float = gx0 + g_len
+		var g_after: float = maxf(1200.0, float(w.len) - g_before - g_len)
+		# l'autre bord : un morceau de piste (même graine que l'ancienne piste à
+		# cet endroit) posé pour que sa surface commence à la hauteur du bord de
+		# départ, comme l'autre bord du balancier
+		var g_src: Array = _noise_src(ox0 + g_before + g_len)
+		var sol_g = _add_sol(Vector2(gx1, 0), int(g_after) + UNIT_SIZE, bump_height, ground_thickness, g_src[0], float(g_src[1]))
+		sol_g.position.y = g_edge_y - sol_g.map_height * sol_g._noise(0.0)
+		_segments.append({"x": gx1, "sol": sol_g})
+		_tail = {"x": gx1 + g_after, "y": surface_y(gx1 + g_after), "slope": _slope_at(gx1 + g_after),
+			"seed": g_src[0], "off": float(g_src[1]) + g_after}
+		gaps.append({"x": gx0, "len": g_len, "rise": 0.0})
+		w.x1 = _tail.x
+		w.hole_xy = Vector2(gx0, gx1)   # même clé que le balancier : TutorialCoach la lit
+		w.fail_exit = _add_slide(gx0 - 120.0, g_edge_y + SLIDE_DROP, w.x1 + SLIDE_PAST)
+	elif w.has("hole"):
 		# [TUTO 1.41] balancier : morceau d'avant le trou, trou, autre bord
 		var gap_len: float = float(swing_gap_length) - EASE_GAP_SHORT * ease
 		var rise: float = float(swing_gap_rise) - EASE_GAP_RISE * ease
@@ -547,6 +615,11 @@ func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, 
 	var rh: float = ramp_height * (1.0 + EASE_RAMP_UP * ease)
 	for r in w.get("ramps", []):
 		_add_ramp(x0 + float(r), rh)
+	# [DOJO 2.21] bosse de l'atelier LA BOSSE (copie facilitée : 50 px plus basse par essai)
+	if w.has("bump"):
+		w.bump_x0 = x0 + float(w.bump.at)
+		w.bump_x1 = w.bump_x0 + float(w.bump.w)
+		_add_bump(w.bump_x0, float(w.bump.h) - 50.0 * ease, float(w.bump.w))
 	# plafond du grappin
 	if w.has("roof"):
 		w.roof_start = int(x0 + float(w.roof[0]))
@@ -723,6 +796,41 @@ func _add_sol(pos: Vector2, width: int, height: int, thickness: int, seed_text: 
 # glace + bordure texturée tile_ice_up_long1, aucun nouvel asset). Collision
 # en SEGMENTS (contour seul), comme les sols générés : pas de collision
 # « fantôme » sur les arêtes internes (cf. bug vitesse -> 0).
+## [DOJO 2.21] Bosse posée SUR la piste (atelier LA BOSSE de l'entrée du
+## dojo) : profil en cloche (sin²), de hauteur `h`, sur `width` px. Même rendu
+## et même collision que les tremplins (corps bleu glace + bordure de glace,
+## contour lissé C², calque « ground »), aucun nouvel asset.
+func _add_bump(x0: float, h: float, width: float) -> void:
+	var top := PackedVector2Array()
+	var steps := 32
+	for i in steps + 1:
+		var t := float(i) / steps
+		var x := x0 + t * width
+		top.append(Vector2(x, surface_y(x) - h * pow(sin(PI * t), 2.0)))
+	var poly := PackedVector2Array(top)
+	poly.append(Vector2(x0 + width, surface_y(x0 + width) + 60))
+	poly.append(Vector2(x0, surface_y(x0) + 60))
+	var body := StaticBody2D.new()
+	body.collision_layer = 2
+	var col := CollisionPolygon2D.new()
+	col.build_mode = CollisionPolygon2D.BUILD_SEGMENTS   # contour seul (cf. bug vitesse -> 0)
+	col.polygon = SmoothCurve.smooth_closed(poly)
+	body.add_child(col)
+	var fill := Polygon2D.new()
+	fill.color = Color(0.694118, 0.862745, 0.956863, 1)   # même bleu que sol.tscn
+	fill.polygon = poly
+	body.add_child(fill)
+	var edge := Line2D.new()
+	edge.texture = preload("res://sprites/levels/tiles/tile_ice_up_long1.png")
+	edge.texture_mode = Line2D.LINE_TEXTURE_TILE
+	edge.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	edge.width = 64.0
+	edge.position = Vector2(0, 28)
+	edge.points = top
+	body.add_child(edge)
+	add_child(body)
+
+
 func _add_ramp(x0: float, height := -1.0) -> void:
 	# [TUTO 2.10] hauteur propre à ce tremplin (copie facilitée : plus haut)
 	var rh: float = ramp_height if height <= 0.0 else height

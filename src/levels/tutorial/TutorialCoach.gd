@@ -140,7 +140,16 @@ var _start_prompt_done := false       # invite « avance » de l'accueil
 #  Course finale : « 3, 2, 1… GO ! » en approchant de la ligne, puis
 #  « Ninja diplômé ! » à l'arrivée.
 # =============================================================================
-const PROMPT_ATTEMPTS := 2            # [TUTO 2.5] ralenti + geste dessiné pendant les 2 premiers essais
+const PROMPT_ATTEMPTS := 2            # [TUTO 2.5] ralenti + geste dessiné pendant les 2 premiers essais ([DOJO 2.21] plus utilisé)
+## [DOJO 2.21] Règle d'aide du dojo (décision de l'équipe, 18/12) : au moment du
+## geste, SEULEMENT le texte (le verbe + la touche), sans ralenti ni geste
+## dessiné, et pas de démo du fantôme en entrant dans un atelier. Après
+## DEMO_AFTER_FAILS ratés dans l'atelier, le Maître MONTRE : démo du fantôme
+## (si l'atelier en a une) au début de l'essai suivant, puis ralenti + geste
+## dessiné au moment du geste (l'aide d'avant).
+const DEMO_AFTER_FAILS := 3
+const BUMP_BACK_SPEED := 40.0         # [DOJO 2.21] px/s vers l'arrière sur la bosse = pas assez d'élan
+const BUMP_BACK_TIME := 0.3           # [DOJO 2.21] … pendant ce temps (s)
 const MISS_GRACE := 0.1               # [TUTO 2.5] s (temps du jeu) : moment passé -> l'invite s'efface
 const ENCORE_TIME := 0.9              # [TUTO 2.5] s : « Encore ! » seul, avant la démo au ralenti
 const GO_TIME := 0.8                  # [TUTO 2.5] s : « À toi ! » (la caméra revient au joueur)
@@ -462,6 +471,34 @@ func _watch(delta: float) -> void:
 						_loop_back()
 			else:
 				_stuck_t = 0.0
+		"bump":
+			# [DOJO 2.21] LA BOSSE : réussi = passé le sommet, posé de l'autre
+			# côté et en avançant. Raté = Pinpouin redescend en arrière sur la
+			# bosse (pas assez d'élan) : il est remis avant la bosse.
+			var bx: float = _player.global_position.x
+			if bx > float(w.bump_x1) + 80.0 and _player.is_on_ground and _player._velocity.x > 0.0:
+				_success()
+				return
+			if bx > float(w.bump_x0) - 300.0 and bx < float(w.bump_x1) and _player._velocity.x < -BUMP_BACK_SPEED:
+				_stuck_t += delta
+				if _stuck_t >= BUMP_BACK_TIME:
+					_stuck_t = 0.0
+					_fail("still")
+					_respawn_before_bump()
+			else:
+				_stuck_t = 0.0
+		"gap":
+			# [DOJO 2.21] PETIT TROU : comme le balancier sans grappin : réussi =
+			# posé (ou en l'air) au-dessus de l'autre bord ; tombé dans le trou =
+			# le toboggan de secours l'emmène vers la copie (essai suivant)
+			var gx: float = _player.global_position.x
+			if _retry == null and gx > float(w.hole_xy.y) + 60.0 and _player.global_position.y < generator.surface_y(gx) + 30.0:
+				_success()
+				return
+			if generator.lazy and _retry == null and gx > float(w.hole_xy.x) - 100.0 and gx < float(w.hole_xy.y) \
+					and _player.global_position.y > generator.surface_y(float(w.hole_xy.x) - 1.0) + 250.0:
+				_retry_now("fall", true)
+				return
 		"swing":
 			# passé de l'autre côté du trou (au sol, ou encore en l'air AU-DESSUS
 			# de l'autre bord). Attention : en tombant dans le trou, le pingouin
@@ -668,8 +705,16 @@ func _enter(i: int) -> void:
 	stage.set_tracker(i, workshops.size(), w.title, _done_flags)
 	_update_skip()
 	print("[TUTO] atelier ", i + 1, " : ", w.key)
-	if not record_mode:
+	# [DOJO 2.21] plus de démo du fantôme en entrant : le texte suffit ; la démo
+	# vient seulement après DEMO_AFTER_FAILS ratés (voir _begin_retry)
+	if not record_mode and _full_help():
 		_begin_demo(false, 0.0)
+
+
+## [DOJO 2.21] Vrai quand le joueur a raté assez de fois cet atelier pour que
+## le Maître montre le geste (démo + ralenti + geste dessiné).
+func _full_help() -> bool:
+	return _fails >= DEMO_AFTER_FAILS
 
 
 func _success() -> void:
@@ -702,7 +747,9 @@ func _fail(reason: String) -> void:
 	# [TUTO 1.55] choix de l'équipe : invites seulement à la 1re tentative
 	# [TUTO 2.5] … et à la 2e : le ralenti et le geste dessiné ont remplacé
 	# le texte, on les garde un essai de plus (PROMPT_ATTEMPTS)
-	_prompts_on = _fails < PROMPT_ATTEMPTS
+	# [DOJO 2.21] les invites restent à chaque essai (texte seul, puis aide
+	# complète après DEMO_AFTER_FAILS ratés) ; avant : coupées après 2 essais
+	_prompts_on = true
 	prompt.cancel()
 	var w: Dictionary = workshops[_index]
 	var hints: Array = w.hints
@@ -894,6 +941,8 @@ func _update_prompts(delta := 0.0) -> void:
 	if ease > 0:
 		var base: float = float(extra.get("scale", ActionPrompt.DEEP_SLOW_SCALE if extra.deep else ActionPrompt.SLOW_SCALE))
 		extra["scale"] = base * (1.0 - EASE_SLOW * ease)
+	# [DOJO 2.21] texte seul (ni ralenti, ni geste dessiné) avant DEMO_AFTER_FAILS ratés
+	extra["text_only"] = not _full_help()
 	prompt.show_prompt(p.action, p.text, mode, p.get("freeze", true), extra)
 
 
@@ -991,6 +1040,8 @@ func _already_done(p: Dictionary) -> bool:
 					if _player.global_position.x > lip and _player.global_position.x - lip < 900.0:
 						return true
 				return false
+			if when == "before_gap":
+				return not ground   # [DOJO 2.21] déjà en l'air avant le trou
 			return _jumped or st == _player._states.jumping         # atelier saut : déjà sauté
 		"trix":
 			return st == _player._states.trixing
@@ -1101,6 +1152,12 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 			return ground and pos.x > w.x0 + 400.0
 		"ground_descent":
 			return ground and pos.x > w.x0 + 400.0 and vel.y > 20.0
+		"before_bump":
+			# [DOJO 2.21] LA BOSSE : au sol, dans les 1 400 px avant le pied de la bosse
+			return ground and w.has("bump_x0") and pos.x < float(w.bump_x0) and float(w.bump_x0) - pos.x < 1400.0
+		"before_gap":
+			# [DOJO 2.21] PETIT TROU : au sol, juste avant le bord
+			return ground and w.has("hole_xy") and pos.x < float(w.hole_xy.x) and float(w.hole_xy.x) - pos.x < LIP_WINDOW + 120.0
 		"lip":
 			# au sol, juste avant le bord d'un tremplin de l'atelier
 			if not ground:
@@ -1452,6 +1509,12 @@ func _begin_retry() -> void:
 	_prompts_on = true
 	_entry_speed = clampf(_player._velocity.length(), LOOP_SPEED_MIN, LOOP_SPEED_MAX)
 	var w: Dictionary = workshops[_index]
+	# [DOJO 2.21] après DEMO_AFTER_FAILS ratés : le Maître montre le geste
+	# (démo du fantôme, plus lente) avant « À toi ! »
+	if _full_help() and not record_mode:
+		_begin_demo(true, 0.0)
+		print("[TUTO] essai ", _attempt + 1, " de l'atelier ", w.key, " (démo du Maître)")
+		return
 	stage.big(String(w.get("intro", "À toi !")), "essai %d" % (_attempt + 1), GO_TIME + 0.5)
 	print("[TUTO] essai ", _attempt + 1, " de l'atelier ", w.key)
 
@@ -1476,6 +1539,25 @@ func _face_near(w: Dictionary, x: float) -> int:
 		if x > float(w.cliff_faces[i]) - 300.0:
 			k = i
 	return k
+
+
+## [DOJO 2.21] LA BOSSE ratée (Pinpouin redescend en arrière) : remis 1 600 px
+## avant le pied de la bosse, avec l'élan d'entrée de l'atelier ; nouvel essai
+## (sans copie : la bosse est devant lui), invites depuis le début.
+func _respawn_before_bump() -> void:
+	var w: Dictionary = workshops[_index]
+	var x: float = maxf(float(w.x0) + 150.0, float(w.bump_x0) - 1600.0)
+	_attempt += 1
+	_attempt_failed = false
+	_stuck_t = 0.0
+	_miss_t = 0.0
+	_prompts_on = true
+	_prompt_i = 0
+	prompt.cancel()
+	_player.teleport_to(Vector2(x, generator.surface_y(x) - 40.0), Vector2(_entry_speed, 0.0))
+	print("[TUTO] remise avant la bosse (essai ", _attempt + 1, ")")
+	if _full_help() and not record_mode:
+		_begin_demo(true, 0.0)   # le Maître montre, après DEMO_AFTER_FAILS ratés
 
 
 ## Bloqué au pied du mur `face` (falaises, cheminée) : petite remise en place

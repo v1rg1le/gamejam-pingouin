@@ -485,7 +485,7 @@ func _build_hub(body: Control, score_mode: bool) -> void:
 			"sub": ("%d courses : chrono, médailles, fantôme  ·  Or %d / %d" % [n_races, gold, n_races]) if score_mode else "%d courses avec une arrivée" % n_races,
 			"go": _show_page.bind("niveaux")},
 		{"title": "Tutoriel", "button": "★  TUTORIEL", "kind": "", "demo": "hub_tutoriel", "thumb": "LevelBateau",
-			"sub": ("Commence ici !  ·  " if not tuto_done else "") + "13 ateliers avec le maître, puis une course",
+			"sub": ("Commence ici !  ·  " if not tuto_done else "") + "3 ateliers avec le Maître, puis une course",   # [DOJO 2.21] tuto court (PUMP, saut, petit trou) ; avant : 13 ateliers
 			"go": _launch.bind(Menu21.TUTORIAL)},
 		{"title": "Défis figures" if score_mode else "Glisse libre", "button": "∞  " + ("DÉFIS FIGURES" if score_mode else "GLISSE LIBRE"), "kind": "", "demo": "hub_libre", "thumb": "LevelChill704",
 			"sub": "704, 917, Half-pipe  ·  ∞ Sans fin",
