@@ -26,22 +26,22 @@ const SECTION = "physique"
 # [nom de la variable de Player.gd, libellé, min, max, pas]
 const PARAMS = [
 	["running_speed", "Vitesse en courant (avancer)", 200.0, 1200.0, 10.0],
-	["pump_accel", "Pump : accélération (plat)", 0.0, 2000.0, 10.0],
-	["pump_slope_bonus", "Pump : bonus en descente", 0.0, 4.0, 0.05],
-	["pump_uphill_factor", "Pump : efficacité en montée", 0.0, 1.0, 0.05],
-	["pump_impulse", "Pump : impulsion à l'appui", 0.0, 400.0, 5.0],
-	["pump_max_speed", "Pump : vitesse d'équilibre sur le plat (1.68)", 500.0, 3000.0, 25.0],
+	["pump_accel", "Pump : accélération (plat)", 0.0, 2000.0, 10.0],
+	["pump_slope_bonus", "Pump : bonus en descente", 0.0, 4.0, 0.05],
+	["pump_uphill_factor", "Pump : efficacité en montée", 0.0, 1.0, 0.05],
+	["pump_impulse", "Pump : impulsion à l'appui", 0.0, 400.0, 5.0],
+	["pump_max_speed", "Pump : vitesse d'équilibre sur le plat (1.68)", 500.0, 3000.0, 25.0],
 	# [PHYSIQUE RÉELLE 1.49] 1 = résistance de l'air + frottement (nouveau),
 	# 0 = anciens plafonds doux (les 3 réglages « ancien » ci-dessous)
 	["realistic_physics", "Physique réelle (1) / ancienne (0)", 0.0, 1.0, 1.0],
-	["drag_terminal_speed", "Air : vitesse limite sur 10° de pente", 600.0, 3000.0, 25.0],
+	["drag_terminal_speed", "Air : vitesse limite sur 10° de pente", 600.0, 3000.0, 25.0],
 	["ground_friction", "Frottement de glisse au sol (μ)", 0.0, 0.3, 0.005],
 	["ground_max_speed", "(ancien) Vitesse max au sol", 800.0, 3000.0, 25.0],
 	["air_max_speed", "(ancien) Vitesse max en l'air", 800.0, 3000.0, 25.0],
 	["over_speed_drag", "(ancien) Frottement au-dessus du max", 0.0, 3.0, 0.05],
 	["landing_speed_keep", "Vitesse gardée à l'atterrissage", 0.0, 1.0, 0.05],
 	# [GRAPPIN SANS FREIN 1.53] garder la vitesse à l'accroche (1 = défaut depuis 1.96, 0 = ancien grappin)
-	["hook_keep_speed", "Grappin : garder la vitesse à l'accroche (1/0)", 0.0, 1.0, 1.0],
+	["hook_keep_speed", "Grappin : garder la vitesse à l'accroche (1/0)", 0.0, 1.0, 1.0],
 	["air_pump_gravity", "Gravité en pumpant en l'air (×)", 1.0, 4.0, 0.1],   # [PUMP EN L'AIR 1.27]
 	["trick_boost_base", "Boost d'une figure réussie (px/s)", 0.0, 600.0, 10.0],   # [BOOST FIGURE 1.30]
 	["trick_boost_per_combo", "Boost en plus par figure du combo", 0.0, 300.0, 10.0],
@@ -126,7 +126,7 @@ func _process(_delta: float) -> void:
 	_history.append(speed)
 	if _history.size() > HISTORY_LEN:
 		_history = _history.slice(_history.size() - HISTORY_LEN)
-	_speed_label.text = "Vitesse : %d px/s   (%s)" % [speed, "au sol" if player.is_on_ground else "en l'air"]
+	_speed_label.text = "Vitesse : %d px/s   (%s)" % [speed, "au sol" if player.is_on_ground else "en l'air"]
 	var pts := PackedVector2Array()
 	for i in _history.size():
 		pts.append(Vector2(GRAPH_SIZE.x * i / float(HISTORY_LEN), GRAPH_SIZE.y * (1.0 - minf(_history[i], GRAPH_MAX) / GRAPH_MAX)))
@@ -164,12 +164,12 @@ func _reset_defaults() -> void:
 
 func _copy() -> void:
 	var player = _player()
-	var lines := PackedStringArray(["Réglages physique Pinpouin v%s :" % ProjectSettings.get_setting("application/config/version", "?")])
+	var lines := PackedStringArray(["Réglages physique Pinpouin v%s :" % ProjectSettings.get_setting("application/config/version", "?")])
 	for p in PARAMS:
 		var v = player.get(p[0]) if player != null and is_instance_valid(player) else values.get(p[0], _defaults.get(p[0], 0.0))
 		lines.append("%s = %s" % [p[0], _fmt(float(v))])
 	DisplayServer.clipboard_set("\n".join(lines))
-	_speed_label.text = "Réglages copiés dans le presse-papiers !"
+	_speed_label.text = "Réglages copiés dans le presse-papiers !"
 
 
 func _refresh_sliders(player) -> void:

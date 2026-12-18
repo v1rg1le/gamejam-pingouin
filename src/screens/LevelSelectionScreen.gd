@@ -155,7 +155,7 @@ func _build_mode_switch() -> void:
 	row.name = "ModeRow"
 	row.add_theme_constant_override("separation", 22)
 	var title := Label.new()
-	title.text = "MODE :"
+	title.text = "MODE :"
 	title.add_theme_font_override("font", preload("res://assets/font/Roboto-Medium.ttf"))
 	title.add_theme_font_size_override("font_size", 26)
 	title.add_theme_color_override("font_color", Color.WHITE)
@@ -227,7 +227,9 @@ func _refresh_mode() -> void:
 	ghost_folder_button.visible = false
 	# [MENUS 1.61] colonne de droite : défi chronométré en Score, glisse libre en Chill
 	right_header.text = "Défis figures" if score_mode else "Glisse libre"
-	right_sub.text = "Un max de points dans le temps imparti" if score_mode else "Pas d'arrivée : glisse et figures sans fin"
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°52-53
+	#   avant : « right_sub.text = "Un max de points dans le temps imparti" if score_mode else "Pas d'arr… »
+	right_sub.text = "Le plus de points en un temps donné" if score_mode else "Pas d'arrivée : glisse et fais des figures"
 	# [MENU UNIQUE 1.37] les boutons sont maintenant dans la grille « Grid »
 	# (séparateurs « · » resserrés et boutons élargis à 380 px dans la scène :
 	# sur deux colonnes, la médaille au bout du bouton mordait sur « pts »)
@@ -329,7 +331,9 @@ func _add_quit_button() -> void:
 func _on_quit_pressed(b: Button) -> void:
 	if not _quit_armed:
 		_quit_armed = true
-		b.text = "  Sûr ? Clique encore  "
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°45
+		#   avant : « b.text = "  Sûr ? Clique encore  " »
+		b.text = "  Sûr ? Appuie encore  "
 		b.add_theme_color_override("font_color", Color(0.75, 0.15, 0.05))
 		b.add_theme_color_override("font_hover_color", Color(0.75, 0.15, 0.05))
 		b.add_theme_color_override("font_focus_color", Color(0.75, 0.15, 0.05))
@@ -396,16 +400,22 @@ func _show_page(page: String) -> void:
 	var score_mode: bool = Settings.game_mode == Settings.MODE_SCORE
 	match page:
 		"hub":
-			Menu21.set_header(_ui21, "Solo", "Que veux-tu faire ?")
+			Menu21.set_header(_ui21, "Solo", "Que veux-tu faire ?")
 			_build_hub(body, score_mode)
 		"niveaux":
-			Menu21.set_header(_ui21, "Niveaux", "Courses avec une arrivée")
+			# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°54
+			#   avant : « Menu21.set_header(_ui21, "Niveaux", "Courses avec une arrivée") »
+			Menu21.set_header(_ui21, "Niveaux", "Des courses avec une arrivée")
 			_build_races(body, score_mode)
 		"libre":
 			if score_mode:
-				Menu21.set_header(_ui21, "Défis figures", "Le plus de points dans le temps imparti")
+				# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°52
+				#   avant : « Menu21.set_header(_ui21, "Défis figures", "Le plus de points dans le temps imparti") »
+				Menu21.set_header(_ui21, "Défis figures", "Le plus de points en un temps donné")
 			else:
-				Menu21.set_header(_ui21, "Glisse libre", "Pas d'arrivée : glisse et figures sans fin")
+				# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°53
+				#   avant : « Menu21.set_header(_ui21, "Glisse libre", "Pas d'arrivée : glisse et figures sans fin") »
+				Menu21.set_header(_ui21, "Glisse libre", "Pas d'arrivée : glisse et fais des figures")
 			_build_free(body, score_mode)
 	_focus_first.call_deferred()
 
@@ -472,15 +482,17 @@ func _build_hub(body: Control, score_mode: bool) -> void:
 	var n_races: int = Menu21.RACES.size()
 	_hub_modes = [
 		{"title": "Niveaux", "button": "▶  NIVEAUX", "kind": "primary", "demo": "hub_niveaux", "thumb": "LevelGruyere",
-			"sub": ("%d courses : chrono, médailles, fantôme  ·  Or %d / %d" % [n_races, gold, n_races]) if score_mode else "%d courses avec une arrivée" % n_races,
+			"sub": ("%d courses : chrono, médailles, fantôme  ·  Or %d / %d" % [n_races, gold, n_races]) if score_mode else "%d courses avec une arrivée" % n_races,
 			"go": _show_page.bind("niveaux")},
 		{"title": "Tutoriel", "button": "★  TUTORIEL", "kind": "", "demo": "hub_tutoriel", "thumb": "LevelBateau",
-			"sub": ("Commence ici !  ·  " if not tuto_done else "") + "13 ateliers avec le maître, puis une course",
+			"sub": ("Commence ici !  ·  " if not tuto_done else "") + "13 ateliers avec le maître, puis une course",
 			"go": _launch.bind(Menu21.TUTORIAL)},
 		{"title": "Défis figures" if score_mode else "Glisse libre", "button": "∞  " + ("DÉFIS FIGURES" if score_mode else "GLISSE LIBRE"), "kind": "", "demo": "hub_libre", "thumb": "LevelChill704",
 			"sub": "704, 917, Half-pipe  ·  ∞ Sans fin",
 			"go": _show_page.bind("libre")},
-		{"title": "Niveaux custom", "button": "✎  CUSTOM", "kind": "", "demo": "hub_custom", "thumb": "LevelGruyereSurprise",
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°57
+		#   avant : « {"title": "Niveaux custom", "button": "✎  CUSTOM" »
+		{"title": "Niveaux des joueurs", "button": "✎  CRÉATIONS", "kind": "", "demo": "hub_custom", "thumb": "LevelGruyereSurprise",
 			"sub": "Mes niveaux  ·  Communauté  ·  Créer le tien",
 			"go": func():
 				Menu21.custom_return = "res://src/screens/LevelSelectionScreen.tscn"
@@ -668,7 +680,7 @@ func _build_free(body: Control, score_mode: bool) -> void:
 		_cards21.append(c)
 	# la grande carte « Sans fin » (il est infini : il mérite la place)
 	var endless := Menu21.card("LevelEndless_large", "∞  Sans fin  ∞",
-		"Va le plus loin possible : 3 vies, médailles à 1 / 3 / 5 km" if score_mode else "Un terrain qui ne finit jamais, sans vies", 32)
+		"Va le plus loin possible : 3 vies, médailles à 1 / 3 / 5 km" if score_mode else "Un terrain qui ne finit jamais, sans vies", 32)
 	endless.custom_minimum_size = Vector2(300, 110)
 	endless.size_flags_stretch_ratio = 1.0
 	if score_mode:

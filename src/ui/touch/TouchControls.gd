@@ -570,7 +570,9 @@ func _draw_buttons() -> void:
 		for k in seg:
 			if k % 2 == 0:
 				_canvas.draw_arc(hook_pos, PULL_DISTANCE, TAU * k / seg, TAU * (k + 1) / seg, 4, ring_col, 3.0, true)
-		var t := "TIRE !" if _pulling else "glisse loin = TIRER"
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°47
+		#   avant : « else "glisse loin = TIRER" »
+		var t := "TIRE !" if _pulling else "glisse loin : TIRER"
 		var tw := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		_canvas.draw_string(_font, hook_pos + Vector2(-tw * 0.5, -PULL_DISTANCE - 10), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ring_col)
 	# flèche de visée du grappin pendant le glissé (orange quand on tire)
@@ -858,7 +860,9 @@ func _draw_v3() -> void:
 			_draw_arrow_head(c, rr, -PI * 0.58, 1, col)
 			_draw_arrow_head(c, rr, -PI * 0.42, -1, col)
 			if _spin_dir != 0:
-				var t := "VRILLE !" if _ctx != "balance" else "PENCHE"
+				# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°46 : au grappin, c'est le balancement (même mot que le tuto), pas une rotation
+				#   avant : « else "PENCHE" »
+				var t := "VRILLE !" if _ctx != "balance" else "BALANCE"
 				var tw := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
 				_canvas.draw_string(_font, c + Vector2(-tw * 0.5, -rr - 14), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, col)
 	# boutons

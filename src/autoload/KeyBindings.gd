@@ -36,8 +36,8 @@ const SLOTS := 2   # cases par appareil (clavier / manette) et par action
 
 ## Actions qu'on peut changer : [action, nom affiché, petite explication]
 const ACTIONS := [
-	["move_right", "Avancer", "Manette : aussi le stick gauche"],
-	["move_left", "Reculer", "Manette : aussi le stick gauche"],
+	["move_right", "Avancer", "Manette : aussi le stick gauche"],
+	["move_left", "Reculer", "Manette : aussi le stick gauche"],
 	["jump", "Saut", ""],
 	["pump", "PUMP", "Prendre de la vitesse"],
 	["trix", "Figure", "En l'air"],

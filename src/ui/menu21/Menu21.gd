@@ -772,7 +772,7 @@ static func dialog(layer_parent: Control, title_text: String, text: String = "",
 static func confirm_quit(layer_parent: Control) -> void:
 	if layer_parent.get_node_or_null("Fenetre21") != null:
 		return
-	var d := dialog(layer_parent, "Quitter Pinpouin ?", "Tes records et tes niveaux sont enregistrés.", 520)
+	var d := dialog(layer_parent, "Quitter Pinpouin ?", "Tes records et tes niveaux sont enregistrés.", 520)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 18)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -951,7 +951,7 @@ const RACES := [
 	["res://src/levels/LevelRandomFlat.tscn", "Flat and fun", 1],
 	["res://src/levels/LevelRandomCorridor.tscn", "Corridor", 1],
 	["res://src/levels/LevelRandomNiceSlope.tscn", "Nice Slope", 1],
-	["res://src/levels/LevelRandomGap.tscn", "Hook, you fool !", 2],
+	["res://src/levels/LevelRandomGap.tscn", "Hook, you fool !", 2],
 	["res://src/levels/LevelRandomSpaghetti.tscn", "Spaghetti", 2],
 	["res://src/levels/LevelEgg.tscn", "L'Œuf", 3],
 	["res://src/levels/LevelGruyere.tscn", "Le Gruyère de glace", 3],

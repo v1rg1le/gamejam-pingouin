@@ -180,9 +180,15 @@ func _draw_big(f: Dictionary, t: float, k: float, s: float, vs: Vector2) -> void
 		pop = 1.0 + 0.02 * sin(t * 6.0)
 	var a := 1.0 - ease(clampf((k - 0.75) * 4.0, 0.0, 1.0), 1.0)
 	var at := Vector2(vs.x * 0.5, vs.y * 0.34)
-	GestureArt.word(_canvas, f.text, at, int(78 * s), Color(f.color, a), pop, int(18 * s))
+	# [TEXTES 2.20] le grand mot et le petit mot dessous tiennent dans 90 % de
+	# la largeur de l'écran (une phrase plus longue est écrite plus petit) ;
+	# 1.12 = grossissement maximal du « pop » d'apparition
+	var big_sz := GestureArt.fit_size(f.text, int(78 * s), vs.x * 0.9 / 1.12)
+	GestureArt.word(_canvas, f.text, at, big_sz, Color(f.color, a), pop, int(18 * s * big_sz / (78.0 * s)))
 	if f.sub != "":
-		GestureArt.word(_canvas, TutorialSign.resolve_text(f.sub), at + Vector2(0, 74.0 * s), int(34 * s), Color(1, 1, 1, a), 1.0, int(10 * s))
+		var sub_text := TutorialSign.resolve_text(f.sub)
+		var sub_sz := GestureArt.fit_size(sub_text, int(34 * s), vs.x * 0.9)
+		GestureArt.word(_canvas, sub_text, at + Vector2(0, 74.0 * s), sub_sz, Color(1, 1, 1, a), 1.0, int(10 * s))
 
 
 func _draw_burst(f: Dictionary, t: float, k: float, s: float, vs: Vector2) -> void:
@@ -192,7 +198,13 @@ func _draw_burst(f: Dictionary, t: float, k: float, s: float, vs: Vector2) -> vo
 		origin = node.get_global_transform_with_canvas().origin
 	# au-dessus de Pinpouin… ou dessous s'il est trop haut (le repère est en haut)
 	var above := origin.y - 140.0 * s
-	var at := Vector2(clampf(origin.x, 200.0 * s, vs.x - 200.0 * s), above if above > 150.0 * s else origin.y + 120.0 * s)
+	# [TEXTES 2.20] taille ajustée pour tenir dans 90 % de l'écran (1.25 = pop
+	# maximal), puis le mot est gardé entier à l'écran : la marge suit sa
+	# largeur réelle (avant : 200 px fixes, trop peu pour une phrase)
+	var burst_sz := GestureArt.fit_size(f.text, int(64 * s), vs.x * 0.9 / 1.25)
+	var half_w: float = GestureArt.font().get_string_size(f.text, HORIZONTAL_ALIGNMENT_LEFT, -1, burst_sz).x * 0.5 * 1.25 + 20.0 * s
+	half_w = minf(maxf(half_w, 200.0 * s), vs.x * 0.5)
+	var at := Vector2(clampf(origin.x, half_w, vs.x - half_w), above if above > 150.0 * s else origin.y + 120.0 * s)
 	at.y -= ease(k, 0.5) * 50.0 * s
 	var pop: float = lerpf(0.5, 1.25, ease(clampf(t / 0.22, 0.0, 1.0), 0.3))
 	if t > 0.22:
@@ -202,7 +214,7 @@ func _draw_burst(f: Dictionary, t: float, k: float, s: float, vs: Vector2) -> vo
 	for st in f.data:
 		var d: Vector2 = Vector2(cos(st.a), sin(st.a)) * st.v * s * ease(clampf(t / 0.8, 0.0, 1.0), 0.4)
 		_star(at + d, 9.0 * s * (1.0 - k), Color(f.color, a))
-	GestureArt.word(_canvas, f.text, at, int(64 * s), Color(f.color, a), pop, int(16 * s))
+	GestureArt.word(_canvas, f.text, at, burst_sz, Color(f.color, a), pop, int(16 * s * burst_sz / (64.0 * s)))
 
 
 func _star(c: Vector2, r: float, col: Color) -> void:

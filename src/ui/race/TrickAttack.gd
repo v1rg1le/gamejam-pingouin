@@ -171,16 +171,16 @@ func _update_labels() -> void:
 	_time_label.add_theme_color_override("font_color", Color(1, 0.45, 0.35) if time_left <= 10.0 else Color.WHITE)
 	var pts := _points()
 	_points_label.text = "%d pts" % pts
-	var text := ("Record  %d pts" % best) if best >= 0 else "Premier essai !"
+	var text := ("Record  %d pts" % best) if best >= 0 else "Premier essai !"
 	# prochaine médaille à décrocher
 	var have := medal_for(level_key, pts)
 	if medal_points(level_key).is_empty():
 		# [RÈGLES 1.90] défi du créateur pas encore validé
-		text += "   ·   Validation : tes points deviendront l'or" if DrawnLevel.validating else ""
+		text += "   ·   Validation : tes points deviendront l'or" if DrawnLevel.validating else ""
 	elif have < 3:
 		text += "   ·   %s à %d pts" % [MEDAL_NAMES[have + 1].capitalize(), medal_points(level_key)[have]]
 	else:
-		text += "   ·   OR !"
+		text += "   ·   OR !"
 	_best_label.text = text
 
 
@@ -217,7 +217,7 @@ func _finish() -> void:
 		RaceManager.last_score = {"speed": 0, "tricks": pts, "score": pts, "is_best_score": false, "best_score": -1}
 		NetSession.report_finish(DrawnLevel.tricks_time(), pts)
 		_update_labels()
-		_best_label.text = "Temps écoulé ! %d pts — on attend les autres…" % pts
+		_best_label.text = "Temps écoulé ! %d pts — on attend les autres…" % pts
 		if is_instance_valid(player):
 			player.process_mode = Node.PROCESS_MODE_DISABLED
 		RaceManager.emit_signal("race_completed")
@@ -250,5 +250,5 @@ func _show_over_panel(pts: int, medal: int, record: bool) -> void:
 		buttons.append(["Niveau suivant", "light", func(): get_tree().change_scene_to_file(next)])
 	buttons.append(["Menu", "", func(): get_tree().change_scene_to_file(back)])
 	Menu21.result_card(_ui_root, {
-		"title": "TEMPS ÉCOULÉ !", "highlight": "NOUVEAU RECORD !" if record and pts > 0 else "",
+		"title": "TEMPS ÉCOULÉ !", "highlight": "NOUVEAU RECORD !" if record and pts > 0 else "",
 		"medal": medal, "big": "%d pts" % pts, "lines": lines, "buttons": buttons})

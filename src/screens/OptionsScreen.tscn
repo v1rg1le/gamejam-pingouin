@@ -109,7 +109,7 @@ theme_override_colors/font_hover_color = Color(1, 1, 1, 1)
 theme_override_colors/font_hover_pressed_color = Color(1, 1, 1, 1)
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
-text = "Tuto : ralentir le jeu sur les gestes"
+text = "Tuto : ralentir le jeu sur les gestes"
 
 [node name="GhostEnabled" type="CheckButton" parent="Margin/VBox/Columns/GamePanel/VBox"]
 theme_override_colors/font_color = Color(0.168627, 0.227451, 0.34902, 1)
@@ -165,7 +165,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(1, 1, 1, 0.85)
 theme_override_font_sizes/font_size = 15
 autowrap_mode = 3
-text = "Copie ton record, envoie-le par message à un ami : il le colle dans son jeu et court contre toi."
+text = "Copie ton record, envoie-le par message à un ami : il le colle dans son jeu et court contre toi."
 
 [node name="GhostList" type="VBoxContainer" parent="Margin/VBox/Columns/GhostPanel/VBox"]
 layout_mode = 2

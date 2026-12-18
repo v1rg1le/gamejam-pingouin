@@ -207,7 +207,7 @@ func _upnp_task() -> void:
 		_upnp_done.call_deferred(null, "", "Impossible de connaître l'adresse Internet de ta box.")
 		return
 	if _is_private_ip(public_ip) or public_ip.begins_with("100."):
-		_upnp_done.call_deferred(null, "", "Ta connexion partage son adresse Internet avec d'autres abonnés (4G ou « CGNAT ») : impossible d'héberger d'ici.")
+		_upnp_done.call_deferred(null, "", "Ta connexion partage son adresse Internet avec d'autres abonnés (4G ou « CGNAT ») : impossible d'héberger d'ici.")
 		return
 	# ENet utilise l'UDP ; durée 0 = jusqu'à ce qu'on le referme
 	err = upnp.add_port_mapping(GAME_PORT, GAME_PORT, "Pinpouin Le Ninja", "UDP", 0)
@@ -374,7 +374,7 @@ func _on_connection_failed() -> void:
 	if online:
 		# [INTERNET 1.6] cas le plus fréquent : code mal recopié, ou l'hôte n'a
 		# pas (encore) ouvert sa partie sur Internet
-		emit_signal("session_ended", "Connexion impossible : vérifie le code, et que l'hôte a bien cliqué « Ouvrir sur Internet ».")
+		emit_signal("session_ended", "Connexion impossible : vérifie le code, et que l'hôte a bien cliqué « Ouvrir sur Internet ».")
 	else:
 		emit_signal("session_ended", "Connexion impossible à cette partie.")
 
@@ -410,7 +410,9 @@ func _rpc_register(p_name: String, version: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if version != _version() or in_race:
 		# version différente ou course déjà lancée : on refuse poliment
-		_rpc_refused.rpc_id(id, "Version différente (hôte : %s)." % _version() if version != _version() else "Course déjà en cours, réessaie après.")
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°66-67
+		#   avant : « "Version différente (hôte : %s)." % _version() if version != _version() else "Course dé… »
+		_rpc_refused.rpc_id(id, "Ton jeu n'a pas la même version que l'hôte (%s). Mettez-vous à jour." % _version() if version != _version() else "Une course est en cours : réessaie à la fin.")
 		await get_tree().create_timer(0.3).timeout
 		_peer.disconnect_peer(id)
 		return
@@ -480,7 +482,7 @@ func _rpc_start_drawn(size: int, bytes: PackedByteArray, seed_value: int, mode: 
 	# l'ouvrir, en lecture seule ; il retrouvera le sien en revenant au salon
 	var d := DrawnLevel.unpack_payload(size, bytes)
 	if d.is_empty():
-		pending_message = "Le niveau envoyé par l'hôte est illisible (versions du jeu différentes ?)."
+		pending_message = "Le niveau envoyé par l'hôte est illisible (versions du jeu différentes ?)."
 		leave()
 		get_tree().change_scene_to_file(LOBBY_SCENE)
 		return

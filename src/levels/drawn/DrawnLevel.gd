@@ -918,42 +918,53 @@ static func has_ghost(entry: Dictionary) -> bool:
 	return RaceManager.get_best_time(race_path_of(entry)) >= 0.0
 
 
+## [TEXTES 2.20] n°74 (relecture des textes, décision de l'équipe 18/12) :
+## les 13 messages techniques d'un code de niveau abîmé (« Code abîmé (trait
+## illisible). », « Code incomplet (texte coupé ?). »…) deviennent UNE phrase
+## qui dit au joueur quoi faire. Le détail technique n'est pas perdu : il part
+## dans le journal (print), pour nous aider si un joueur signale un code.
+const CODE_BROKEN_TEXT := "Ce code ne marche pas. Demande à ton ami de le recopier en entier."
+static func _code_broken(detail: String) -> String:
+	print("[CODE NIVEAU] refusé : ", detail)
+	return CODE_BROKEN_TEXT
+
+
 ## Lit un code collé. Renvoie {ok: true, data: {...}} ou {ok: false, msg: "..."}.
 static func decode_code(text: String) -> Dictionary:
 	text = text.strip_edges()
 	var start := text.find(CODE_PREFIX)
 	if start < 0:
 		if text.contains("PINPOUIN-FANTOME"):
-			return {"ok": false, "msg": "C'est un code de FANTÔME : colle-le dans Options > échange de fantômes."}
+			return {"ok": false, "msg": "C'est un code de FANTÔME : colle-le dans Options > échange de fantômes."}
 		return {"ok": false, "msg": "Ce texte n'est pas un code de niveau Pinpouin."}
 	var rest := text.substr(start + CODE_PREFIX.length())
 	var end := rest.find(":FIN")
 	if end < 0:
-		return {"ok": false, "msg": "Code incomplet : il a été coupé (il doit finir par :FIN)."}
+		return {"ok": false, "msg": _code_broken("Code incomplet : il a été coupé (il doit finir par :FIN).")}
 	rest = rest.substr(0, end)
 	for ws in [" ", "\n", "\r", "\t"]:   # retours à la ligne ajoutés par les messageries
 		rest = rest.replace(ws, "")
 	var sep := rest.find(":")
 	if sep < 0:
-		return {"ok": false, "msg": "Code incomplet (texte coupé ?)."}
+		return {"ok": false, "msg": _code_broken("Code incomplet (texte coupé ?).")}
 	var size := int(rest.substr(0, sep))
 	var b64 := rest.substr(sep + 1)
 	if RegEx.create_from_string("^[A-Za-z0-9+/]+=*$").search(b64) == null:
-		return {"ok": false, "msg": "Code abîmé (caractères en trop ?)."}
+		return {"ok": false, "msg": _code_broken("Code abîmé (caractères en trop ?).")}
 	var packed := Marshalls.base64_to_raw(b64)
 	if size <= 0 or size > 8_000_000 or packed.is_empty():
-		return {"ok": false, "msg": "Code incomplet (texte coupé ?)."}
+		return {"ok": false, "msg": _code_broken("Code incomplet (texte coupé ?).")}
 	var raw := packed.decompress(size, FileAccess.COMPRESSION_ZSTD)
 	if raw.size() != size:
-		return {"ok": false, "msg": "Code abîmé (texte coupé ?)."}
+		return {"ok": false, "msg": _code_broken("Code abîmé (texte coupé ?).")}
 	var data = bytes_to_var(raw)   # sans objets : pas de code exécutable
 	if typeof(data) != TYPE_DICTIONARY or int(data.get("v", 0)) < CODE_VERSION or int(data.get("v", 0)) > CODE_VERSION_PACKED:
-		return {"ok": false, "msg": "Code d'une autre version du jeu, ou abîmé."}
+		return {"ok": false, "msg": _code_broken("Code d'une autre version du jeu, ou abîmé.")}
 	# [PARTAGE v2 1.91] code v3 : traits en écarts entiers, remis en nombres
 	if int(data.get("v", 0)) == CODE_VERSION_PACKED:
 		var st = unpack_strokes(data.get("pk", null))
 		if st == null:
-			return {"ok": false, "msg": "Code abîmé (dessin illisible)."}
+			return {"ok": false, "msg": _code_broken("Code abîmé (dessin illisible).")}
 		data["strokes"] = st
 		data.erase("pk")
 	var err := _validate(data)
@@ -965,7 +976,7 @@ static func decode_code(text: String) -> Dictionary:
 ## Vérifie un niveau reçu (tailles, nombres). "" si tout va bien.
 static func _validate(data: Dictionary) -> String:
 	if not (data.get("strokes") is Array) or not (data.get("hooks") is Array):
-		return "Code abîmé (dessin illisible)."
+		return _code_broken("Code abîmé (dessin illisible).")
 	var strokes_in: Array = data.strokes
 	# [COPIES DU JEU 1.92] un niveau sans trait est accepté s'il a des blocs
 	# (tout en grotte depuis la 1.87, copies de L'Œuf / du Gruyère) : avant, son
@@ -980,36 +991,36 @@ static func _validate(data: Dictionary) -> String:
 	var n := 0
 	for flat in strokes_in:
 		if not (flat is Array) or (flat as Array).size() < 4 or (flat as Array).size() % 2 != 0:
-			return "Code abîmé (trait illisible)."
+			return _code_broken("Code abîmé (trait illisible).")
 		n += (flat as Array).size() / 2
 		for v in flat:
 			if not (typeof(v) in [TYPE_FLOAT, TYPE_INT]) or not is_finite(float(v)) or absf(float(v)) > COORD_MAX:
-				return "Code abîmé (nombres invalides)."
+				return _code_broken("Code abîmé (nombres invalides).")
 	if n > MAX_POINTS or (data.hooks as Array).size() > 500:
 		return "Ce niveau est trop grand."
 	for h in data.hooks:
 		# [CRÉATEUR v2 1.80] [x, y] ou [x, y, angle, taille]
 		if not (h is Array) or not ((h as Array).size() in [2, 4]):
-			return "Code abîmé (bloc de grappin illisible)."
+			return _code_broken("Code abîmé (bloc de grappin illisible).")
 		for v in h:
 			if not (typeof(v) in [TYPE_FLOAT, TYPE_INT]) or not is_finite(float(v)) or absf(float(v)) > COORD_MAX:
-				return "Code abîmé (bloc de grappin illisible)."
+				return _code_broken("Code abîmé (bloc de grappin illisible).")
 	if data.has("objects") and (not (data.objects is Array) or (data.objects as Array).size() > 2000):
-		return "Code abîmé (objets illisibles)."
+		return _code_broken("Code abîmé (objets illisibles).")
 	# [OBJETS 1.81] chaque objet : type connu, nombres finis
 	for o in data.get("objects", []):
 		if not (o is Dictionary) or not (str(o.get("t", "")) in VALID_TYPES):
-			return "Code abîmé (objet inconnu)."
+			return _code_broken("Code abîmé (objet inconnu).")
 		for k in ["x", "y", "r", "s"]:
 			var v = o.get(k, 0.0)
 			if not (typeof(v) in [TYPE_FLOAT, TYPE_INT]) or not is_finite(float(v)) or absf(float(v)) > COORD_MAX:
-				return "Code abîmé (objet illisible)."
+				return _code_broken("Code abîmé (objet illisible).")
 		if not (o.get("p", {}) is Dictionary):
-			return "Code abîmé (objet illisible)."
+			return _code_broken("Code abîmé (objet illisible).")
 	# [RÈGLES 1.90] règles et ambiance : des dictionnaires (valeurs nettoyées à la lecture)
 	for k in ["rules", "ambiance"]:
 		if data.has(k) and not (data[k] is Dictionary):
-			return "Code abîmé (règles illisibles)."
+			return _code_broken("Code abîmé (règles illisibles).")
 	return ""
 
 
@@ -1027,7 +1038,7 @@ static func import_level(data: Dictionary) -> String:
 	var h := content_hash()
 	for e in list_levels():
 		if e.hash == h:
-			var msg := "Tu as déjà ce niveau : « %s »." % e.name
+			var msg := "Tu as déjà ce niveau : « %s »." % e.name
 			if data.has("ghost") and _store_ghost(data.ghost, race_path_of(e)):
 				msg += "\nSon fantôme a été ajouté."
 			_back_to(keep)
@@ -1062,9 +1073,9 @@ static func import_level(data: Dictionary) -> String:
 			if f != null:
 				f.store_string(JSON.stringify(fd))
 				f.close()
-	var msg := "Niveau ajouté : « %s »%s." % [final_name, (" par " + current_author) if current_author != "" else ""]
+	var msg := "Niveau ajouté : « %s »%s." % [final_name, (" par " + current_author) if current_author != "" else ""]
 	if data.has("ghost") and _store_ghost(data.ghost, race_path()):
-		msg += "\nAvec son fantôme : à toi de le battre (mode Score) !"
+		msg += "\nAvec son fantôme : à toi de le battre (mode Score) !"
 	_back_to(keep)
 	return msg
 

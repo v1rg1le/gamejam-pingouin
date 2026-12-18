@@ -305,7 +305,7 @@ func show_bonus(time: float, is_record: bool, previous_best: float, seconds: flo
 		(_ui_root if _ui_root != null else self).add_child(_bonus_panel)
 	var head := "ARRIVÉE  " + RaceManager.format_time(time)
 	if is_record:
-		head += "  ·  NOUVEAU RECORD !"
+		head += "  ·  NOUVEAU RECORD !"
 	set_meta("bonus_head", head)
 	if is_record:
 		set_best(time)
@@ -346,7 +346,7 @@ func _draw_bonus_bar(bar: Control) -> void:
 	if _bonus_ratio > 0.0:
 		var fill := Menu21._flat(Menu21.YEL, 13, 0, Color.TRANSPARENT, 0, 0)
 		bar.draw_style_box(fill, Rect2(r.position, Vector2(maxf(26.0, r.size.x * _bonus_ratio), r.size.y)))
-	var txt := "BONUS : %d s  —  tes figures comptent encore" % int(bar.get_meta("secs", 0))
+	var txt := "BONUS : %d s  —  tes figures comptent encore" % int(bar.get_meta("secs", 0))
 	var f: Font = Menu21.FONT_BOLD
 	var w: float = f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	bar.draw_string_outline(f, Vector2((r.size.x - w) * 0.5, 19), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 4, Color(0.05, 0.07, 0.14))
@@ -394,9 +394,9 @@ func show_countdown(remaining: float) -> void:
 		if ceili(remaining) != _last_count:   # [BRUITAGES 1.34] « tic » à chaque chiffre
 			_last_count = ceili(remaining)
 			Sfx.play("decompte_bip", 0.0, 1.0)
-		_best_label.text = "Prêt ?"
+		_best_label.text = "Prêt ?"
 	elif _go_timer <= 0.0:
-		_countdown_label.text = "GO !"
+		_countdown_label.text = "GO !"
 		_go_timer = 0.8
 		Sfx.play("decompte_go", 0.0, 1.0)   # [BRUITAGES 1.34]
 		set_best(RaceManager.get_best_time(RaceManager.level_path))
@@ -421,12 +421,12 @@ func set_ranking(ranking: Array) -> void:
 
 func show_result(time: float, is_record: bool, previous_best: float, score := {}) -> void:
 	if is_record:
-		_result_label.text = "NOUVEAU RECORD !\n" + RaceManager.format_time(time)
+		_result_label.text = "NOUVEAU RECORD !\n" + RaceManager.format_time(time)
 		if previous_best >= 0.0:
 			_result_label.text += "  (-%.2f s)" % (previous_best - time)
 		set_best(time)
 	else:
-		_result_label.text = "Temps : " + RaceManager.format_time(time) + "\nRecord : " + RaceManager.format_time(previous_best)
+		_result_label.text = "Temps : " + RaceManager.format_time(time) + "\nRecord : " + RaceManager.format_time(previous_best)
 	_result_label.text += _score_text(score)   # [SCORE 1.5]
 	_result_panel.visible = true
 	_result_panel.reset_size()
@@ -442,15 +442,19 @@ func _score_text(score: Dictionary) -> String:
 	# [MODES 1.25] la médaille (remplace le rappel du « temps de référence »)
 	if score.has("medal"):
 		if score.medal > 0:
-			t += "\nMÉDAILLE %s%s" % [RaceManager.MEDAL_NAMES[score.medal], "  (nouvelle !)" if score.get("new_medal", false) else ""]
+			t += "\nMÉDAILLE %s%s" % [RaceManager.MEDAL_NAMES[score.medal], "  (nouvelle !)" if score.get("new_medal", false) else ""]
 		else:
-			t += "\nPas de médaille  (bronze : %s)" % RaceManager.format_time(score.gold_time * RaceManager.BRONZE_FACTOR)
+			# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°42
+			#   avant : « "\nPas de médaille  (bronze : %s)" »
+			t += "\nPas de médaille. Bronze en %s" % RaceManager.format_time(score.gold_time * RaceManager.BRONZE_FACTOR)
 		if score.medal < 3:
-			t += "\nOr : %s" % RaceManager.format_time(score.gold_time)
+			t += "\nOr : %s" % RaceManager.format_time(score.gold_time)
 	if score.is_best_score and score.best_score >= 0:
-		t += "\nMeilleur score !"   # (pas affiché la toute 1re fois)
+		t += "\nMeilleur score !"   # (pas affiché la toute 1re fois)
 	elif not score.is_best_score and score.best_score >= 0:
-		t += "\n(meilleur : %d)" % score.best_score
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°43
+		#   avant : « "\n(meilleur : %d)" »
+		t += "\nTon meilleur : %d" % score.best_score
 	return t
 
 
@@ -474,7 +478,7 @@ func show_trick_popup(text: String, color: Color) -> void:
 
 ## [MULTI] Résultat d'une course en réseau : la place avant tout.
 func show_multi_result(time: float, rank: int, total: int, score := {}) -> void:
-	var place := "1re place !" if rank == 1 else "%de place" % rank
+	var place := "1re place !" if rank == 1 else "%de place" % rank
 	_result_label.text = place + "\n" + RaceManager.format_time(time) + _score_text(score)
 	# d'autres joueurs encore en course ? (le classement se complète en haut à droite)
 	var finished := 0
@@ -520,9 +524,13 @@ func show_chill_finish(free_ride: bool) -> void:
 		# Manu : il ne répondait pas) ; pour partir, on passe par le menu pause
 		# (Échap, bouton pause tactile ou manette), qui marche partout.
 		(_ui_root if _ui_root != null else self).add_child(_chill_panel)
-	var text := "BRAVO !  Arrivé"
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°40
+	#   avant : « var text := "BRAVO !  Arrivé" »
+	var text := "ARRIVÉ !"
 	if free_ride:
-		text += "\nReste faire des figures autant que tu veux"
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°41
+		#   avant : « text += "\nReste faire des figures autant que tu veux" »
+		text += "\nLe half-pipe est à toi."
 		# [MENUS 2.1] « (pour partir : menu pause) » remplacé par deux vrais
 		# boutons, sous le bandeau (voir _chill_buttons21)
 		if not NetSession.in_race:
@@ -532,7 +540,9 @@ func show_chill_finish(free_ride: bool) -> void:
 		for entry in NetSession.ranking():
 			if entry[1] >= 0.0:
 				arrived += 1
-		text += "\n%d / %d arrivés  ·  retour au salon ensemble" % [arrived, NetSession.players.size()]
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°44
+		#   avant : « "\n%d / %d arrivés  ·  retour au salon ensemble" »
+		text += "\n%d / %d arrivés · retour au salon à la fin" % [arrived, NetSession.players.size()]
 	_chill_label.text = text
 	_chill_panel.reset_size()
 	var view: Vector2 = _ui_root.size if _ui_root != null else get_viewport().get_visible_rect().size
@@ -675,11 +685,11 @@ func show_end_card21(back_path: String) -> void:
 		lines.append(["   vitesse + figures", "%d + %d" % [int(sc.get("speed", 0)), int(sc.get("tricks", 0))]])
 	var highlight := ""
 	if rec.get("is_record", false):
-		highlight = "NOUVEAU RECORD !"
+		highlight = "NOUVEAU RECORD !"
 	elif sc.get("new_medal", false):
-		highlight = "NOUVELLE MÉDAILLE !"
+		highlight = "NOUVELLE MÉDAILLE !"
 	elif sc.get("is_best_score", false) and int(sc.get("best_score", -1)) >= 0:
-		highlight = "MEILLEUR SCORE !"
+		highlight = "MEILLEUR SCORE !"
 	var buttons := [["Rejouer", "primary", func(): get_tree().reload_current_scene()]]
 	var next := Menu21.next_level(RaceManager.level_path)
 	if next != "":

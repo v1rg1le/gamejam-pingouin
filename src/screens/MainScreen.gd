@@ -142,7 +142,7 @@ func _build_title21() -> void:
 	# « Reprendre » : le dernier niveau du jeu lancé (s'il y en a un)
 	var last: String = Settings.last_level
 	if last != "" and ResourceLoader.exists(last) and Menu21.level_name(last) != "":
-		var txt := "↻  Reprendre : " + Menu21.level_name(last)
+		var txt := "↻  Reprendre : " + Menu21.level_name(last)
 		var info := "Chill" if Settings.game_mode == Settings.MODE_CHILL else "Score"
 		if Settings.game_mode == Settings.MODE_SCORE:
 			var best: float = RaceManager.get_best_time(last)

@@ -100,12 +100,12 @@ func _physics_process(_delta: float) -> void:
 
 	# 4. Atterrissage pendant une figure : pingouin sonné, points perdus
 	if st == sm.staggered and _prev_state != sm.staggered:
-		_lose("Raté !")
+		_lose("Raté !")
 		_reset_spin()
 	# [ROULADE 1.50] une figure ratée part maintenant en roulade (CrashState)
 	# avant d'être étourdi : on perd les points TOUT DE SUITE, au contact
 	if st == sm.crashing and _prev_state == sm.trixing:
-		_lose("Raté !")
+		_lose("Raté !")
 		_reset_spin()
 
 	# 5. Vrilles : rotation cumulée en l'air (hors grappin, qui fait tourner
@@ -145,11 +145,11 @@ func _on_landed(style: String) -> void:
 	# s'affiche. Les points viennent du manual / nose manual / Beak ride
 	# qu'on tient ensuite (_check_manual). (Avant : +50, dans le combo.)
 	if style == "nose":
-		emit_signal("announce", "BEAK !")
+		emit_signal("announce", "BEAK !")
 	elif style == "feet":
-		emit_signal("announce", "FEET RIDE !")   # [FEET 2.11] (ex-TAIL)
+		emit_signal("announce", "FEET RIDE !")   # [FEET 2.11] (ex-TAIL)
 	elif style == "crash":
-		_lose("Chute !")
+		_lose("Chute !")
 		_reset_spin()
 
 
@@ -182,7 +182,7 @@ func _check_manual() -> void:
 	_manual_shown = -1
 	emit_signal("pending_changed", "")
 	if how == "lost" and secs >= LandingStyle.MANUAL_MIN_TIME:
-		emit_signal("points_lost", "Trop penché !")   # [NOSE MANUAL 1.98] couché sur le ventre
+		emit_signal("points_lost", "Trop penché !")   # [NOSE MANUAL 1.98] couché sur le ventre
 	if how == "crash" or how == "lost" or secs < LandingStyle.MANUAL_MIN_TIME:
 		return
 	_bank_manual(MANUAL_NAMES.get(kind, "BACK FOOT"), secs)
@@ -200,7 +200,7 @@ func _bank_manual(label_name: String, secs: float) -> void:
 	# généré) à la place du son de figure réussie, pour bien distinguer
 	# l'équilibre tenu d'une figure en l'air
 	Sfx.play("manual_gagne", -4.0)
-	emit_signal("points_banked", pts, total, "+%d  %s !" % [pts, label_name])
+	emit_signal("points_banked", pts, total, "+%d  %s !" % [pts, label_name])
 
 
 ## [MANUAL 1.97] Points d'un manual de `secs` secondes (arrondis à 5).
@@ -229,17 +229,19 @@ func bank() -> void:
 	# [ATTERRISSAGES 1.40] « NOSE ! » quand le saut finit sur le bec
 	for item in _pending:
 		if item[0] == "Nose":
-			label += "  NOSE !"
+			# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°37, nom BEAK depuis la 1.99 (le nom interne "Nose" reste, lu par le tuto)
+			#   avant : « label += "  NOSE !" »
+			label += "  BEAK !"
 			break
 		if item[0] == "Tail":   # [TAIL 1.50]
-			label += "  FEET RIDE !"   # [FEET 2.11]
+			label += "  FEET RIDE !"   # [FEET 2.11]
 			break
 	for item in _pending:
 		if str(item[0]).begins_with("Manual"):   # [MANUAL 1.97]
-			label += "  BACK FOOT !"   # [FEET 2.11]
+			label += "  BACK FOOT !"   # [FEET 2.11]
 			break
 		if str(item[0]).begins_with("Nose manual"):   # [NOSE MANUAL 1.98]
-			label += "  FRONT FOOT !"   # [FEET 2.11]
+			label += "  FRONT FOOT !"   # [FEET 2.11]
 			break
 	_pending.clear()
 	# [BRUITAGES 1.34] « ding » de figure réussie ; un combo monte d'un cran par figure

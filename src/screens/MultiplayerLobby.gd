@@ -28,7 +28,7 @@ const RACES = [
 	["Flat and fun", "res://src/levels/LevelRandomFlat.tscn"],
 	["Corridor", "res://src/levels/LevelRandomCorridor.tscn"],
 	["Nice Slope", "res://src/levels/LevelRandomNiceSlope.tscn"],
-	["Hook, you fool !", "res://src/levels/LevelRandomGap.tscn"],
+	["Hook, you fool !", "res://src/levels/LevelRandomGap.tscn"],
 	["Spaghetti", "res://src/levels/LevelRandomSpaghetti.tscn"],
 	["L'Œuf", "res://src/levels/LevelEgg.tscn"],   # [MENUS 1.61] nouveau niveau, ajouté ici aussi
 	["Le Gruyère de glace", "res://src/levels/LevelGruyere.tscn"],   # [GRUYÈRE 1.62] maquette de la partie 1, à tester
@@ -105,7 +105,7 @@ func _ready() -> void:
 		for e in group[1]:
 			var label: String = str(e.name)
 			if e.type == "free":
-				label += "  (glisse libre : 3 min de figures)"
+				label += "  (glisse libre : 3 min de figures)"
 			elif e.type == "tricks":
 				label += "  (défi figures)"
 			level_option.add_item(label)
@@ -144,11 +144,11 @@ func _ready() -> void:
 		_refresh())
 	copy_button.pressed.connect(func():
 		DisplayServer.clipboard_set(NetSession.internet_code)
-		status_label.text = "Code copié : envoie-le à tes amis !")
+		status_label.text = "Code copié : envoie-le à tes amis !")
 	NetSession.internet_opened.connect(func(_code): _refresh())
 	NetSession.internet_failed.connect(func(reason):
 		internet_label.text = ""
-		status_label.text = reason + "\nSolutions : active l'UPnP dans les réglages de ta box, ou demande à un ami de créer la partie."
+		status_label.text = reason + "\nSolutions : active l'UPnP dans les réglages de ta box, ou demande à un ami de créer la partie."
 		_refresh())
 
 	NetSession.players_changed.connect(_refresh)
@@ -211,7 +211,9 @@ func _join(ip: String) -> void:
 		# [INTERNET 1.6] pas une adresse IP : c'est peut-être un code de partie
 		var from_code := NetSession.code_to_ip(ip)
 		if from_code == "":
-			status_label.text = "Code invalide : vérifie les 8 signes (ex. K7QM-2XPA), ou tape une adresse comme 192.168.1.12"
+			# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°65
+			#   avant : « "Code invalide : vérifie les 8 signes (ex. K7QM-2XPA), ou tape une adresse comme 192.16… »
+			status_label.text = "Code invalide : vérifie les 8 caractères (ex. K7QM-2XPA)."
 			return
 		ip = from_code
 	if NetSession.join(ip) != OK:
@@ -241,11 +243,11 @@ func _refresh() -> void:
 
 	if NetSession.is_host():
 		var ips: Array = NetSession.local_ips()
-		ip_label.text = "Partie ouverte ! Sur le même Wi-Fi, les autres la verront dans « Rejoindre ».\nAdresse : " + (", ".join(ips) if not ips.is_empty() else "inconnue")
+		ip_label.text = "Partie ouverte ! Sur le même Wi-Fi, les autres la verront dans « Rejoindre ».\nAdresse : " + (", ".join(ips) if not ips.is_empty() else "inconnue")
 		if NetSession.internet_code != "":   # [INTERNET 1.6]
-			ip_label.text += "\nAmis ailleurs : envoie-leur ce code."
+			ip_label.text += "\nAmis ailleurs : envoie-leur ce code."
 	elif joined:
-		ip_label.text = "Connecté ! L'hôte choisit la course et la lance."
+		ip_label.text = "Connecté ! L'hôte choisit la course et la lance."
 	elif _connecting:
 		ip_label.text = "Connexion…"
 	else:
@@ -254,7 +256,7 @@ func _refresh() -> void:
 	# Joueurs + classement de la dernière course
 	var lines := PackedStringArray()
 	if joined:
-		lines.append("Joueurs (%d) :" % NetSession.players.size())
+		lines.append("Joueurs (%d) :" % NetSession.players.size())
 		for id in NetSession.players:
 			var mark := "  ★ " if id == 1 else "  • "   # ★ = l'hôte
 			lines.append(mark + str(NetSession.players[id].name) + ("  (toi)" if id == NetSession.my_id() else ""))
@@ -269,7 +271,7 @@ func _refresh() -> void:
 	internet_button.disabled = NetSession.internet_busy
 	copy_button.visible = NetSession.is_host() and NetSession.internet_code != ""
 	if NetSession.is_host() and NetSession.internet_code != "":
-		internet_label.text = "Code :  " + NetSession.internet_code
+		internet_label.text = "Code :  " + NetSession.internet_code
 	elif not NetSession.internet_busy:
 		internet_label.text = ""
 	internet_label.get_parent().visible = internet_label.text != ""
@@ -294,7 +296,7 @@ func _refresh_hosts() -> void:
 		b.pressed.connect(_join.bind(ip))
 		hosts_list.add_child(b)
 		n += 1
-	search_label.text = "Recherche des parties sur le Wi-Fi…" if n == 0 else "Parties trouvées :"
+	search_label.text = "Recherche des parties sur le Wi-Fi…" if n == 0 else "Parties trouvées :"
 	_fill_hosts21()   # [MENUS 2.1]
 
 
@@ -320,7 +322,7 @@ func _build_results_table() -> void:
 	_results_box.name = "ResultsBox"
 	_results_box.add_theme_constant_override("separation", 6)
 	var title := Label.new()
-	title.text = "Dernière course :"
+	title.text = "Dernière course :"
 	title.add_theme_font_size_override("font_size", 20)
 	title.add_theme_color_override("font_color", Color.WHITE)
 	_results_box.add_child(title)
@@ -519,7 +521,7 @@ func _page_home21(body: Control) -> void:
 	# ton nom, en haut à droite (le même champ qu'avant, juste déplacé)
 	var name_row := HBoxContainer.new()
 	name_row.add_theme_constant_override("separation", 10)
-	var nl := Menu21.hint_label("Ton nom :", 19, false)
+	var nl := Menu21.hint_label("Ton nom :", 19, false)
 	nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	name_row.add_child(nl)
 	var ne := LineEdit.new()
@@ -632,7 +634,7 @@ func _fill_hosts21() -> void:
 		_hosts_box21.add_child(line)
 		first = false
 	var wait := Menu21.hint_label("On cherche…  (les parties apparaissent toutes seules)" if NetSession.found_hosts.is_empty()
-		else "Une partie qui n'apparaît pas ? Demande son code à l'hôte (à droite).", 16)
+		else "Une partie qui n'apparaît pas ? Demande son code à l'hôte (à droite).", 16)
 	_hosts_box21.add_child(wait)
 
 
@@ -661,7 +663,7 @@ func _page_lobby21(body: Control) -> void:
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lc.add_child(sp)
-	lc.add_child(Menu21.hint_label("Flèches vers les autres joueurs :", 15, false))
+	lc.add_child(Menu21.hint_label("Flèches vers les autres joueurs :", 15, false))
 	lc.add_child(Menu21.segmented(["Toutes", "Voisins", "Aucune"], Settings.player_arrows,
 		func(i): Settings.set_option("player_arrows", [Settings.ARROWS_ALL, Settings.ARROWS_NEIGHBOURS, Settings.ARROWS_NONE][i])))
 	# --- à droite
@@ -824,7 +826,7 @@ func _fill_invite21() -> void:
 		c.queue_free()
 	if not NetSession.is_host():
 		return
-	_invite_box21.add_child(Menu21.hint_label("Sur le même Wi-Fi, tes amis voient ta partie dans « Rejoindre ».", 15))
+	_invite_box21.add_child(Menu21.hint_label("Sur le même Wi-Fi, tes amis voient ta partie dans « Rejoindre ».", 15))
 	if NetSession.internet_code != "":
 		var code := Label.new()
 		code.text = NetSession.internet_code

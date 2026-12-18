@@ -28,7 +28,7 @@ extends Control
 @export var community: bool = false
 
 const CONFIRM_DELAY := 3.0               # secondes pour confirmer une suppression
-const CONFIRM_TEXT := "Sûr ?"
+const CONFIRM_TEXT := "Sûr ?"
 
 var _layer: CanvasLayer
 var _list: Container   # [MENUS 2.1] grille de cartes (avant : VBoxContainer de lignes)
@@ -102,7 +102,9 @@ func _build() -> void:
 	add_child(_layer)
 	_root = root
 	Menu21.background(root)
-	var ui := Menu21.screen(root, "Niveaux custom", "Tes niveaux dessinés. Record, médaille et fantôme en mode Score." if not community
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°57
+	#   avant : « Menu21.screen(root, "Niveaux custom", »
+	var ui := Menu21.screen(root, "Niveaux des joueurs", "Tes niveaux dessinés. Record, médaille et fantôme en mode Score." if not community
 		else "Les meilleurs niveaux dessinés par les joueurs, et ceux du jeu à copier.")
 	(ui.root as MarginContainer).set_anchors_preset(Control.PRESET_FULL_RECT)
 	# onglets en haut à droite : l'onglet ouvert en jaune
@@ -141,7 +143,9 @@ func _build() -> void:
 	_fill_list()
 	Menu21.nav_bar(ui.footer_left, _go_back)
 	if community:
-		var info := Menu21.hint_label("Envoie tes meilleurs niveaux à l'équipe (bouton Partager) : les plus cool arrivent ici !", 16)
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°69
+		#   avant : « "Envoie tes meilleurs niveaux à l'équipe (bouton Partager) : les plus cool arrivent ici !" »
+		var info := Menu21.hint_label("Envoie tes meilleurs niveaux à l'équipe (Partager) : les plus beaux arrivent ici !", 16)
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.custom_minimum_size.x = 420
 		(ui.footer_right as Control).add_child(info)
@@ -248,7 +252,7 @@ func _open_actions21(entry: Dictionary) -> void:
 		# [PARTAGE v2 1.91] « Copier pour modifier » : une copie à toi dans
 		# « Mes niveaux », ouverte dans le créateur (l'auteur reste cité)
 		var cp := Menu21.button("Copier pour modifier", "light", 0, 54, 20)
-		cp.tooltip_text = "Une copie de ce niveau dans « Mes niveaux », à modifier comme tu veux (l'auteur d'origine reste cité)."
+		cp.tooltip_text = "Une copie de ce niveau dans « Mes niveaux », à modifier comme tu veux (l'auteur d'origine reste cité)."
 		cp.pressed.connect(func(): _on_copy_official(slug))
 		col.add_child(cp)
 	else:
@@ -305,7 +309,7 @@ func _fill_game_levels() -> void:
 		card.name = "Copier_" + str(g.slug)
 		card.custom_minimum_size = Vector2(190, 110)
 		card.size_flags_vertical = Control.SIZE_FILL
-		card.tooltip_text = "Une copie de ce niveau du jeu dans « Mes niveaux », à modifier comme tu veux (le niveau du jeu ne change pas)."
+		card.tooltip_text = "Une copie de ce niveau du jeu dans « Mes niveaux », à modifier comme tu veux (le niveau du jeu ne change pas)."
 		var slug: String = g.slug
 		card.pressed.connect(func(): _on_copy_game(slug))
 		grid.add_child(card)
@@ -443,11 +447,11 @@ func _label(parent: Node, text: String, size: int = 17) -> Label:
 
 ## « Partager » : nom de créateur, code (avec ou sans fantôme), fichier
 func _open_share(entry: Dictionary) -> void:
-	var col := _open_popup("Partager « %s »" % entry.name)
+	var col := _open_popup("Partager « %s »" % entry.name)
 	var own: bool = str(entry.get("author", "")) == ""
 	var author_edit := LineEdit.new()
 	if own:
-		_label(col, "Ton nom de créateur (affiché avec ton niveau) :")
+		_label(col, "Ton nom de créateur (affiché avec ton niveau) :")
 		author_edit.text = DrawnLevel.author_name()
 		author_edit.placeholder_text = "prénom ou pseudo"
 		author_edit.max_length = DrawnLevel.NAME_MAX
@@ -456,15 +460,15 @@ func _open_share(entry: Dictionary) -> void:
 		_light_text(author_edit)
 		col.add_child(author_edit)
 	else:
-		_label(col, "Niveau de %s : il garde son auteur." % entry.author)
+		_label(col, "Niveau de %s : il garde son auteur." % entry.author)
 	var save_author := func():
 		if own and author_edit.text.strip_edges() != "":
 			DrawnLevel.set_author_name(author_edit.text)
 	# [VALIDATION 1.81] un niveau à toi se partage une fois VALIDÉ (fini du
 	# départ à l'arrivée avec « ✔ Valider » dans l'éditeur) : décision de l'équipe
 	if own and not DrawnLevel.entry_validated(entry):
-		_label(col, "Pour partager ce défi, fais-le d'abord avec « ✔ Valider » dans l'éditeur : tes points deviendront l'or du niveau." if str(entry.get("type", "course")) == "tricks"
-			else "Pour partager ce niveau, finis-le d'abord avec « ✔ Valider » dans l'éditeur : ton temps deviendra l'or du niveau.")
+		_label(col, "Pour partager ce défi, fais-le d'abord avec « ✔ Valider » dans l'éditeur : tes points deviendront l'or du niveau." if str(entry.get("type", "course")) == "tricks"
+			else "Pour partager ce niveau, finis-le d'abord avec « ✔ Valider » dans l'éditeur : ton temps deviendra l'or du niveau.")
 		_button("Fermer", col, 0).pressed.connect(_close_popup)
 		return
 	# [MENUS 2.1] (maquette 23) une seule grosse action « Copier le code » ;
@@ -489,10 +493,10 @@ func _open_share(entry: Dictionary) -> void:
 			if path == "":
 				_popup_msg.text = "Impossible d'écrire le fichier."
 			elif Settings.is_web:
-				_popup_msg.text = "Fichier téléchargé : " + path
+				_popup_msg.text = "Fichier téléchargé : " + path
 			else:
 				OS.shell_open(ProjectSettings.globalize_path(DrawnLevel.EXPORT_DIR))
-				_popup_msg.text = "Fichier enregistré : " + ProjectSettings.globalize_path(path))
+				_popup_msg.text = "Fichier enregistré : " + ProjectSettings.globalize_path(path))
 		col.add_child(b3)
 	col.add_child(_popup_msg)
 	var close := Menu21.button("Fermer", "", 0, 50, 18)
@@ -507,7 +511,7 @@ func _copy_code(code: String, with_ghost: bool) -> void:
 		_popup_msg.text = "Ce niveau n'est pas encore enregistré."
 		return
 	DisplayServer.clipboard_set(code)
-	_popup_msg.text = "Code copié (%d Ko%s) ! Colle-le dans un message ; ton ami le colle dans « Ajouter un code »." % [
+	_popup_msg.text = "Code copié (%d Ko%s) ! Colle-le dans un message ; ton ami le colle dans « Ajouter un code »." % [
 		maxi(1, code.length() / 1024), ", avec ton fantôme" if with_ghost else ""]
 
 
@@ -517,7 +521,7 @@ func _copy_code(code: String, with_ghost: bool) -> void:
 ## principal (jaune), « Coller » à côté.
 func _open_import() -> void:
 	var col := _open_popup("Ajouter un niveau reçu")
-	_label(col, "Colle le code reçu de ton ami (il commence par PINPOUIN-NIVEAU) :")
+	_label(col, "Colle le code reçu de ton ami (il commence par PINPOUIN-NIVEAU) :")
 	var box := TextEdit.new()
 	box.custom_minimum_size = Vector2(0, 110)
 	box.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
@@ -541,7 +545,7 @@ func _open_import() -> void:
 			var d: Dictionary = res.data
 			var who := str(d.get("author", ""))
 			var kind := str(d.get("rules", {}).get("type", "course")) if d.get("rules", {}) is Dictionary else "course"
-			preview.text = "✔  « %s »%s  ·  %s" % [str(d.get("name", "Niveau reçu")), (" par " + who) if who != "" else "", types.get(kind, kind)]
+			preview.text = "✔  « %s »%s  ·  %s" % [str(d.get("name", "Niveau reçu")), (" par " + who) if who != "" else "", types.get(kind, kind)]
 			preview.add_theme_color_override("font_color", Color(0.67, 0.94, 0.7))
 		else:
 			preview.text = "✖  " + str(res.msg)

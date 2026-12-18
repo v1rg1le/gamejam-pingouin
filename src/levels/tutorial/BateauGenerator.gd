@@ -161,78 +161,88 @@ var fish_res = preload("res://src/levels/parts/StaticBody2DFish.tscn")   # [TUTO
 #  la remplace) : 12000 -> 6500 px, comme CHUTE et COMBO.
 var workshop_specs = [
 	{"key": "pump", "len": 6500, "need": 1, "title": "PUMP", "short": "PUMP",
-		"text": "Pompe en descente", "success": "Vitesse !",
-		"prompts": [{"action": "pump", "when": "ground_descent", "text": "Pompe !", "hold": true, "after": "Lâche en montée"}],
-		"hints": ["Dans la pente !", "Lâche en montée"]},
+		"text": "Pompe en descente", "success": "Vitesse !",
+		"prompts": [{"action": "pump", "when": "ground_descent", "text": "Pompe !", "hold": true, "after": "Lâche en montée"}],
+		"hints": ["Dans la pente !", "Lâche en montée"]},
 	{"key": "jump", "len": 7000, "need": 1, "title": "SAUT", "short": "SAUT",
-		"text": "Saute", "success": "Propre !",
-		"prompts": [{"action": "jump", "when": "ground", "text": "Saute !"}],
-		"hints": ["Au sol !"]},
+		"text": "Saute", "success": "Propre !",
+		"prompts": [{"action": "jump", "when": "ground", "text": "Saute !"}],
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°12 (version de l'équipe)
+		#   avant : « "hints": ["Au sol !"] »
+		"hints": ["Prends ton envol !"]},
 	# [TUTO 2.5] TAIL : retomber sur les pattes, bec relevé (petit tour arrière)
 	{"key": "tail", "len": 6500, "need": 1, "ramps": [800], "title": "FEET RIDE", "short": "FEET RIDE",
-		"text": "Bec en l'air", "success": "FEET RIDE !",
-		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°15, le but ; « Bec en l'air » reste l'invite au ralenti
+		#   avant : « "text": "Bec en l'air", "success": "FEET RIDE !" »
+		"text": "Retombe sur les pattes", "success": "FEET RIDE !",
+		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_trigo", "when": "land_soon", "text": "Bec en l'air", "hold": true}],
 		"hints": ["Garde jusqu'au sol", "Puis lâche"]},
 	# [TUTO 2.5] MANUAL : après une TAIL, tenir l'équilibre en arrière par petits coups
 	{"key": "manual", "len": 6500, "need": 1, "ramps": [800], "title": "BACK FOOT", "short": "BACK FOOT",
-		"text": "Tiens bon", "success": "BACK FOOT !",
-		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
+		"text": "Tiens bon", "success": "BACK FOOT !",
+		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_trigo", "when": "land_soon", "text": "Bec en l'air", "hold": true},
 			{"action": "rotate_trigo", "when": "on_feet", "text": "Tiens bon", "after": "Petits coups"}],
-		"hints": ["Petits coups", "Pas trop !"]},
+		"hints": ["Petits coups", "Pas trop !"]},
 	{"key": "nose", "len": 6500, "need": 1, "ramps": [800], "title": "BEAK", "short": "BEAK",
-		"text": "Bec en avant", "success": "BEAK !",
-		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°16
+		#   avant : « "text": "Bec en avant", "success": "BEAK !" »
+		"text": "Retombe sur le bec", "success": "BEAK !",
+		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_horaire", "when": "land_soon", "text": "Bec en avant", "hold": true}],
-		"hints": ["Garde jusqu'au sol", "Pas trop !"]},
+		"hints": ["Garde jusqu'au sol", "Pas trop !"]},
 	{"key": "crash", "len": 6500, "need": 1, "ramps": [800], "title": "LA CHUTE", "short": "CHUTE",
-		"text": "Trop loin", "success": "Aïe ! Compris ?",
-		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°11 (version de l'équipe, raccourcie)
+		#   avant : « "success": "Aïe ! Compris ?" »
+		"text": "Trop loin", "success": "La gravité gagne toujours.",
+		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_trigo", "when": "land_crash", "text": "Trop loin…", "hold": true}],
 		"hints": ["Tourne plus longtemps"]},
 	{"key": "figure", "len": 6500, "need": 1, "ramps": [800], "title": "FIGURES", "short": "FIGURE",
 		"text": "Figure", "success": "+100",
-		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
-			{"action": "trix", "when": "takeoff", "text": "Figure !"}],
+		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
+			{"action": "trix", "when": "takeoff", "text": "Figure !"}],
 		"hints": ["Dès le décollage", "Une seule"]},
 	{"key": "combo", "len": 6500, "need": 1, "ramps": [800], "title": "COMBO", "short": "COMBO",
-		"text": "Figure puis vrille", "success": "COMBO ×2 !",
-		"prompts": [{"action": "pump", "when": "ground_descent", "text": "Pompe !", "hold": true},
-			{"action": "jump", "when": "lip", "text": "Saute !"},
+		"text": "Figure puis vrille", "success": "COMBO ×2 !",
+		"prompts": [{"action": "pump", "when": "ground_descent", "text": "Pompe !", "hold": true},
+			{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "trix", "when": "takeoff", "text": "Figure…"},
-			{"action": "rotate_horaire", "when": "in_trick", "text": "…vrille !", "hold": true}],
+			{"action": "rotate_horaire", "when": "in_trick", "text": "…vrille !", "hold": true}],
 		"hints": ["Plus d'élan", "Vrille tout de suite", "Un tour complet"]},
 	{"key": "hook", "len": 6000, "need": 1, "roof": [400, 5000], "title": "GRAPPIN", "short": "GRAPPIN",
-		"text": "Accroche, tire", "success": "Ninja !",
+		"text": "Accroche, tire", "success": "Ninja !",
 		"prompts": [{"action": "hook", "when": "under_roof", "text": "Accroche", "hold": true, "step": 1},
 			{"action": "pull", "when": "hooked", "text": "Tire", "step": 2}],
-		"hints": ["Garde-le !", "Vise le plafond"]},
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°13 (version de l'équipe)
+		#   avant : « "hints": ["Garde-le !", "Vise le plafond"] »
+		"hints": ["Reste appuyé pour rester accroché", "Vise le plafond"]},
 	{"key": "swing", "len": 5200, "need": 1, "hole": 1600, "title": "BALANCIER", "short": "BALANCIER",
-		"text": "Accroche, lâche", "success": "Envolé !",
-		"prompts": [{"action": "pump", "when": "ground_descent", "text": "Pompe !", "hold": true},
+		"text": "Accroche, lâche", "success": "Envolé !",
+		"prompts": [{"action": "pump", "when": "ground_descent", "text": "Pompe !", "hold": true},
 			{"action": "hook", "when": "aim:swing", "text": "Accroche", "hold": true, "step": 1},
-			{"action": "hook", "when": "swing_release", "text": "Lâche !", "mode": "release", "step": 2}],
+			{"action": "hook", "when": "swing_release", "text": "Lâche !", "mode": "release", "step": 2}],
 		"hints": ["Plus d'élan", "Lâche en montant"]},
 	# [TUTO 1.55] FALAISE : un mur vertical de 500 px, une prise au-dessus du
 	# bord. On s'accroche, on tire ({pull}) pour se hisser, on lâche au-dessus.
 	{"key": "cliff", "len": 6500, "need": 1, "cliff": {"at": 2600, "steps": [500]}, "title": "FALAISE", "short": "FALAISE",
-		"text": "Accroche, tire, lâche", "success": "Au sommet !",
+		"text": "Accroche, tire, lâche", "success": "Au sommet !",
 		"prompts": [{"action": "hook", "when": "aim:hold1", "text": "Accroche", "hold": true, "step": 1},
 			{"action": "pull", "when": "hooked", "text": "Tire", "step": 2},
-			{"action": "hook", "when": "over:1", "text": "Lâche !", "mode": "release", "step": 3}],
-		"hints": ["Tire !", "Lâche en haut"]},
+			{"action": "hook", "when": "over:1", "text": "Lâche !", "mode": "release", "step": 3}],
+		"hints": ["Tire !", "Lâche en haut"]},
 	# [TUTO 1.55] GRANDE FALAISE : deux murs de 500 px en escalier, avec un
 	# palier entre les deux : on refait le geste deux fois de suite.
 	{"key": "cliff2", "len": 8800, "need": 1, "cliff": {"at": 2800, "steps": [500, 500], "ledge": 1000}, "title": "GRANDE FALAISE", "short": "SOMMET",
-		"text": "Deux fois", "success": "Au sommet !", "intro": "Deux fois !",
+		"text": "Deux fois", "success": "Au sommet !", "intro": "Deux fois !",
 		"prompts": [{"action": "hook", "when": "aim:hold1", "text": "Accroche", "hold": true, "step": 1},
 			{"action": "pull", "when": "hooked", "text": "Tire", "step": 2},
-			{"action": "hook", "when": "over:1", "text": "Lâche !", "mode": "release", "step": 3},
+			{"action": "hook", "when": "over:1", "text": "Lâche !", "mode": "release", "step": 3},
 			{"action": "hook", "when": "aim:hold2", "text": "Accroche", "hold": true, "step": 1},
 			{"action": "pull", "when": "hooked", "text": "Tire", "step": 2},
-			{"action": "hook", "when": "over:2", "text": "Lâche !", "mode": "release", "step": 3}],
-		"hints": ["Tire !", "Lâche en haut"]},
+			{"action": "hook", "when": "over:2", "text": "Lâche !", "mode": "release", "step": 3}],
+		"hints": ["Tire !", "Lâche en haut"]},
 	# [TUTO 1.55d] CHEMINÉE (dernier atelier, demande de l'équipe) : un couloir
 	# vertical entre un rocher (à gauche, on passe dessous) et un grand massif
 	# (à droite). On grimpe en zigzag : prise de droite, de gauche, de droite,
@@ -240,7 +250,9 @@ var workshop_specs = [
 	# l'équipe), on se pose sur le replat et on redescend vers la course.
 	# [TUTO 2.5] se balancer : le joystick / la flèche est dessiné (pas de mot « ← »).
 	{"key": "chimney", "len": 11500, "need": 1, "chimney": {"at": 2600, "width": 600, "tunnel": 340}, "title": "CHEMINÉE", "short": "CHEMINÉE",
-		"text": "Zigzag", "success": "Tout en haut !",
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°14 (version de l'équipe)
+		#   avant : « "text": "Zigzag" »
+		"text": "Aucun sommet n'est hors de portée : grimpe !", "success": "Tout en haut !",
 		"prompts": [{"action": "hook", "when": "aim:c1", "text": "Accroche", "hold": true},
 			{"action": "pull", "when": "hooked", "text": "Tire"},
 			{"action": "move_left", "when": "turn:c2", "text": "Balance", "freeze": false},
@@ -252,8 +264,8 @@ var workshop_specs = [
 			{"action": "move_right", "when": "turn:c5", "text": "Balance", "freeze": false},
 			{"action": "hook", "when": "aim_swing:c5", "text": "Relance", "mode": "repress"},
 			{"action": "pull", "when": "hooked", "text": "Tire"},
-			{"action": "hook", "when": "over:1", "text": "Lâche !", "mode": "release"}],
-		"hints": ["Relance !", "Tire !"]},
+			{"action": "hook", "when": "over:1", "text": "Lâche !", "mode": "release"}],
+		"hints": ["Relance !", "Tire !"]},
 ]
 
 # Panneaux du décor : position x sur la piste + texte ({action} = touche réelle).
@@ -613,7 +625,9 @@ func build_final() -> float:
 	track_length = int(x2 + rest)
 	_tail = {"x": x2 + rest, "y": surface_y(x2 + rest), "slope": 0.0, "seed": "", "off": 0.0}
 	# [TUTO 2.18] le tuto est toujours en Chill : plus de « le chrono part ici »
-	_add_sign(_final_x, "COURSE FINALE ▶" if Settings.is_chill() else "COURSE FINALE\nle chrono part ici ▶")
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°17, tuto toujours sans chrono
+	#   avant : « "COURSE FINALE ▶" if Settings.is_chill() else "COURSE FINALE\nle chrono part ici ▶" »
+	_add_sign(_final_x, "COURSE FINALE ▶")
 	_gate.position = Vector2(finish_x, surface_y(finish_x))   # [TUTO 2.10] l'arche vient ici
 	print("[TUTO] course finale posée : départ x=%d, arrivée x=%d" % [_final_x, finish_x])
 	return _final_x

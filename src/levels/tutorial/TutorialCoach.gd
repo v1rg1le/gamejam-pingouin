@@ -78,7 +78,9 @@ const LOOP_SPEED_MIN := 700.0         # px/s : élan minimum après un retour au
 const LOOP_SPEED_MAX := 1300.0        # px/s : élan maximum
 const WELCOME_DELAY := 0.4           # s avant l'accueil du maître (Pinpouin se pose)
 const DONE_SECTION := "tutorial"      # user://pinpouin.cfg : tuto déjà fini une fois ?
-const BRAVO := ["Bien joué !", "Parfait !", "Tu progresses vite !", "Très beau !", "Bravo, petit ninja !"]
+# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°9, ton sage et pince-sans-rire du Maître
+#   avant : « ["Bien joué !", "Parfait !", "Tu progresses vite !", "Très beau !", "Bravo, petit ninja… »
+const BRAVO := ["Bien.", "Propre.", "Pas mal du tout.", "Tu apprends vite.", "Hm. Joli."]
 
 var generator = null                  # BateauGenerator (piste, positions des ateliers)
 var workshops: Array = []             # [{key, title, short, x0, x1, need, text, hints, ...}]
@@ -524,7 +526,7 @@ func _on_landed(style: String) -> void:
 	# tenant encore le bec en l'air -> « Lâche ! » (sinon Pinpouin bascule en
 	# arrière ; au MANUAL, c'est l'invite « Tiens bon » qui suit) ; sur le bec à l'atelier BEAK -> « Tiens bon » (Beak ride)
 	if style == "feet" and Input.is_action_pressed("rotate_trigo") and key == "tail":
-		prompt.linger("Lâche !")
+		prompt.linger("Lâche !")
 	elif style == "nose" and key == "nose":
 		prompt.linger("Tiens bon")
 	# [TUTO 2.5] ateliers à tremplins : un saut raté (atterri, mais pas comme
@@ -570,7 +572,7 @@ func _on_banked(_points: int, _total: int, _label: String) -> void:
 
 func _on_lost(label: String) -> void:
 	# figure pas finie avant le sol (« Raté ! ») ; les chutes passent par _on_landed
-	if label == "Raté !" and _index >= 0 and not _completed and not _final_started:
+	if label == "Raté !" and _index >= 0 and not _completed and not _final_started:
 		_fail("trick")
 
 
@@ -619,8 +621,12 @@ func _welcome() -> void:
 	# (avant : « LE MAÎTRE NINJA »)
 	# [TUTO 2.5] plus de phrase d'accueil : le geste « Avance » (joystick ou
 	# touche dessinés) suffit. Le texte reste mémorisé par la bulle réduite.
-	var text := "Salut, c'est moi, Pinpouin ! Viens, je t'apprends la glisse ninja."
-	bubble.say("PINPOUIN", text)   # [TUTO 1.55] plus de pause de lecture ici
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°2, pose la prémisse
+	#   avant : « "Salut, c'est moi, Pinpouin ! Viens, je t'apprends la glisse ninja." »
+	var text := "Alors, Pinpouin. Tu veux devenir ninja des glaces ?"
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°1, le Maître parle, Pinpouin est l'élève (avant : choix 1.55b)
+	#   avant : « bubble.say("PINPOUIN", text) »
+	bubble.say("LE MAÎTRE", text)   # [TUTO 1.55] plus de pause de lecture ici
 	counter.set_goal("", 0)
 	stage.set_tracker(-1, workshops.size(), "", _done_flags)
 	stage.hide_tracker()
@@ -630,7 +636,7 @@ func _welcome() -> void:
 		_start_prompt_done = true
 		prompt.show_prompt("move_right", "Avance", "press", true, {"hold": true})
 	else:
-		stage.big("C'est parti !", "", 1.0)
+		stage.big("C'est parti !", "", 1.0)
 
 
 func _enter(i: int) -> void:
@@ -703,7 +709,15 @@ func _fail(reason: String) -> void:
 	var hint: String = hints[_hint_i % hints.size()]
 	_hint_i += 1
 	# [TUTO 2.5] 1 à 3 mots : un grand mot (selon la raison) et un petit mot d'aide dessous
-	var head: String = {"loop": "Encore !", "crash": "Aïe !", "trick": "Pas finie !", "fall": "Plouf !", "wall": "Bloqué !", "still": "Plus d'élan !"}.get(reason, "Encore !")
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°10 (version de l'équipe)
+	#   avant : « "trick": "Pas finie !" »
+	var head: String = {"loop": "Encore !", "crash": "Aïe !", "trick": "Essaie encore, jeune Pinpouin !", "fall": "Plouf !", "wall": "Bloqué !", "still": "Plus d'élan !"}.get(reason, "Encore !")
+	# [TEXTES 2.20] n°10 (décision de l'équipe 18/12) : le grand mot d'une
+	# figure pas finie est devenu « Essaie encore, jeune Pinpouin ! », qui ne dit
+	# plus CE qui a raté. Le petit mot dessous le dit donc à la place de l'aide
+	# habituelle de l'atelier : « Finis la figure ».
+	if reason == "trick":
+		hint = "Finis la figure"
 	bubble.say("ATELIER %d / %d · %s" % [_index + 1, workshops.size(), w.title], head + "  " + hint)
 	stage.big(head, hint, ENCORE_TIME + 0.4, TutoStage.ORANGE)
 	_update_skip()
@@ -793,9 +807,11 @@ func _start_final() -> void:
 	cfg.save(RaceManager.CONFIG_PATH)
 	var gold := RaceManager.format_time(RaceManager.gold_time) if not Settings.is_chill() else ""
 	# [TUTO 2.18] toujours en Chill (pas de chrono) : texte sans chrono
-	var text := ("C'est parti ! " if Settings.is_chill() else "Le chrono est parti ! ") + "Pump, sauts, figures, NOSE…\nMontre-moi tout ce que tu as appris."
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°5-6, plus de NOSE ni de chrono (tuto toujours en Chill depuis la 2.18)
+	#   avant : « ("C'est parti ! " if Settings.is_chill() else "Le chrono est parti ! ") + "Pump, sauts,… »
+	var text := "C'est parti ! Montre-moi ce que tu as appris."
 	if gold != "":
-		text += "  Or : " + gold
+		text += "  Or : " + gold
 	bubble.cheer()
 	bubble.set_top(0.0 if Settings.is_chill() else 92.0)   # sous le chrono (sauf en Chill : pas de chrono)
 	bubble.say("COURSE FINALE", text)
@@ -803,7 +819,7 @@ func _start_final() -> void:
 	# [TUTO 2.5] « GO ! » en grand (après « 3, 2, 1… »), le temps de l'or dessous ;
 	# le repère des ateliers laisse la place au chrono
 	stage.hide_tracker()
-	stage.big("GO !", ("Or " + gold) if gold != "" else "", 1.1, TutoStage.GREEN)
+	stage.big("GO !", ("Or " + gold) if gold != "" else "", 1.1, TutoStage.GREEN)
 	# la bulle laisse la place au chrono au bout de quelques secondes
 	_final_hide_at = 4.0
 
@@ -1010,7 +1026,9 @@ func _on_prompt_done() -> void:
 	# [TUTO 1.55b] choix de l'équipe : après l'action, la bulle redit le
 	# geste en cours en UNE phrase courte (`after` de l'invite), qui
 	# s'efface ensuite comme les autres textes
-	var title := "PINPOUIN"
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°1
+	#   avant : « var title := "PINPOUIN" »
+	var title := "LE MAÎTRE"
 	var after := ""
 	if _index >= 0 and not _final_started:
 		var w: Dictionary = workshops[_index]
@@ -1019,8 +1037,10 @@ func _on_prompt_done() -> void:
 			after = list[_prompt_i].get("after", "")
 		title = "ATELIER %d / %d · %s" % [_index + 1, workshops.size(), w.title]
 	elif _index < 0:
-		after = "Garde {move_right} enfoncé : on y va !"   # invite « avance » de l'accueil
-		stage.burst("C'est parti !", _player)   # [TUTO 2.5] accueil réussi
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°4
+		#   avant : « "Garde {move_right} enfoncé : on y va !" »
+		after = "Tiens {move_right} pour avancer."   # invite « avance » de l'accueil
+		stage.burst("C'est parti !", _player)   # [TUTO 2.5] accueil réussi
 		after = ""
 	if after != "" and not _completed:
 		bubble.say(title, after)
@@ -1262,7 +1282,7 @@ func _launch_ghost() -> void:
 	_demo_k = 0
 	_demo_phase = "watch"
 	stage.set_demo(true)
-	stage.big("Regarde !", "", 1.1)
+	stage.big("Regarde !", "", 1.1)
 
 
 ## Le fantôme appuie : on allume le bouton et on montre le verbe de l'invite
@@ -1307,7 +1327,7 @@ func _go_phase() -> void:
 	_demo_phase = "go"
 	stage.set_demo(false)
 	var w: Dictionary = workshops[_index]
-	stage.big(String(w.get("intro", "À toi !")), "", GO_TIME + 0.3)
+	stage.big(String(w.get("intro", "À toi !")), "", GO_TIME + 0.3)
 	if _ghost != null and is_instance_valid(_ghost) and _player != null:
 		_ghost.return_camera(_player.camera.get_screen_center_position(), GO_TIME * 0.6)
 	get_tree().create_timer(GO_TIME, false).timeout.connect(_end_demo)
@@ -1379,7 +1399,7 @@ func _update_countdown(px: float) -> void:
 ## [TUTO 2.5] Arrivée de la course finale : diplôme !
 func _on_race_finished(_time: float, _is_record: bool, _previous_best: float) -> void:
 	if _final_started and stage != null:
-		stage.big("Ninja diplômé !", "", 2.4, TutoStage.GREEN)
+		stage.big("Ninja diplômé !", "", 2.4, TutoStage.GREEN)
 
 
 # =============================================================================
@@ -1432,7 +1452,7 @@ func _begin_retry() -> void:
 	_prompts_on = true
 	_entry_speed = clampf(_player._velocity.length(), LOOP_SPEED_MIN, LOOP_SPEED_MAX)
 	var w: Dictionary = workshops[_index]
-	stage.big(String(w.get("intro", "À toi !")), "essai %d" % (_attempt + 1), GO_TIME + 0.5)
+	stage.big(String(w.get("intro", "À toi !")), "essai %d" % (_attempt + 1), GO_TIME + 0.5)
 	print("[TUTO] essai ", _attempt + 1, " de l'atelier ", w.key)
 
 

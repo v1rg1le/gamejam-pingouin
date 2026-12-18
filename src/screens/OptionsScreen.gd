@@ -50,7 +50,7 @@ const RACES = [
 	["Flat and fun", "res://src/levels/LevelRandomFlat.tscn"],
 	["Corridor", "res://src/levels/LevelRandomCorridor.tscn"],
 	["Nice Slope", "res://src/levels/LevelRandomNiceSlope.tscn"],
-	["Hook, you fool !", "res://src/levels/LevelRandomGap.tscn"],
+	["Hook, you fool !", "res://src/levels/LevelRandomGap.tscn"],
 	["Spaghetti", "res://src/levels/LevelRandomSpaghetti.tscn"],
 	["L'Œuf", "res://src/levels/LevelEgg.tscn"],   # [MENUS 1.61] nouveau niveau, ajouté ici aussi
 	["Le Gruyère de glace", "res://src/levels/LevelGruyere.tscn"],   # [GRUYÈRE 1.62] maquette de la partie 1, à tester
@@ -90,7 +90,9 @@ func _ready() -> void:
 	# interrupteurs (copie du bouton « Aide en début de niveau »), juste après lui
 	var wink: CheckButton = help_on_start.duplicate(Node.DUPLICATE_GROUPS | Node.DUPLICATE_SCRIPTS)   # sans copier ses signaux
 	wink.name = "MasterWink"
-	wink.text = "Clin d'œil du maître ninja"
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°20
+	#   avant : « "Clin d'œil du maître ninja" »
+	wink.text = "Clin d'œil du Maître"
 	help_on_start.get_parent().add_child(wink)
 	help_on_start.get_parent().move_child(wink, help_on_start.get_index() + 1)
 	wink.button_pressed = Settings.master_wink
@@ -98,8 +100,12 @@ func _ready() -> void:
 	# [MODE ENFANT 1.23] même style, juste au-dessus de l'aide (le plus visible)
 	var kid: CheckButton = help_on_start.duplicate(Node.DUPLICATE_GROUPS | Node.DUPLICATE_SCRIPTS)
 	kid.name = "KidMode"
-	kid.text = "Mode enfant (avance tout seul + aide)"
-	kid.tooltip_text = "Pinpouin avance tout seul au sol, reçoit un coup de pouce dans les creux,\nles boutons ▶ et PUMP clignotent quand il n'avance plus et les boutons tactiles\nsont plus faciles à toucher. Pas en multijoueur."
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°58
+	#   avant : « kid.text = "Mode enfant (avance tout seul + aide)" »
+	kid.text = "Mode enfant"
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°59
+	#   avant : « "Pinpouin avance tout seul au sol, reçoit un coup de pouce dans les creux,\nles boutons… »
+	kid.tooltip_text = "Pinpouin avance tout seul et ne tombe jamais.\n▶ et PUMP clignotent quand il faut les toucher.\nBoutons plus gros. Pas en multijoueur."
 	help_on_start.get_parent().add_child(kid)
 	help_on_start.get_parent().move_child(kid, help_on_start.get_index())
 	kid.button_pressed = Settings.kid_mode
@@ -107,8 +113,10 @@ func _ready() -> void:
 	# [PILOTE AUTO 2.0] juste sous le mode enfant (qu'il complète)
 	var pilot: CheckButton = help_on_start.duplicate(Node.DUPLICATE_GROUPS | Node.DUPLICATE_SCRIPTS)
 	pilot.name = "KidAutopilot"
-	pilot.text = "Mode enfant : pilote automatique"
-	pilot.tooltip_text = "Si l'enfant ne touche plus à rien pendant 3 secondes, un pilote\nprend le relais : il avance, saute, s'accroche au grappin et ne tombe jamais.\nIl rend la main dès qu'on touche l'écran, une touche ou la manette."
+	pilot.text = "Mode enfant : pilote automatique"
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°60
+	#   avant : « "Si l'enfant ne touche plus à rien pendant 3 secondes, un pilote\nprend le relais : il … »
+	pilot.tooltip_text = "Après 3 s sans toucher, un pilote joue à sa place.\nIl rend la main dès qu'on touche à quelque chose."
 	help_on_start.get_parent().add_child(pilot)
 	help_on_start.get_parent().move_child(pilot, kid.get_index() + 1)
 	pilot.button_pressed = Settings.kid_autopilot
@@ -121,7 +129,9 @@ func _ready() -> void:
 	var speed: CheckButton = help_on_start.duplicate(Node.DUPLICATE_GROUPS | Node.DUPLICATE_SCRIPTS)
 	speed.name = "ShowSpeed"
 	speed.text = "Afficher la vitesse de Pinpouin"
-	speed.tooltip_text = "Compteur en haut à droite : km/h, px/s et une jauge.\nLa jauge devient orange quand Pinpouin dépasse la vitesse max\n(au sol ou en l'air) et que le jeu le freine doucement.\nTouche F3 en jeu pour l'allumer / l'éteindre."
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°64
+	#   avant : « "Compteur en haut à droite : km/h, px/s et une jauge.\nLa jauge devient orange quand Pi… »
+	speed.tooltip_text = "Compteur en haut à droite. La jauge devient orange\nquand Pinpouin va trop vite et que le jeu le freine.\nF3 l'allume ou l'éteint en jeu."
 	physics_panel.get_parent().add_child(speed)
 	physics_panel.get_parent().move_child(speed, physics_panel.get_index() + 1)
 	speed.button_pressed = Settings.show_speed
@@ -171,7 +181,7 @@ func _fill_ghost_list() -> void:
 		n += 1
 	if n == 0:
 		var l := Label.new()
-		l.text = "Pas encore de record : termine une course !"
+		l.text = "Pas encore de record : termine une course !"
 		l.add_theme_font_size_override("font_size", 16)
 		l.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
 		ghost_list.add_child(l)
@@ -183,13 +193,13 @@ func _on_copy(level_path: String, race_name: String) -> void:
 		status_label.text = "Pas de fantôme pour cette course."
 		return
 	DisplayServer.clipboard_set(text)
-	status_label.text = "Fantôme « %s » copié (%d Ko de texte) : colle-le dans un message pour ton ami." % [race_name, ceili(text.length() / 1024.0)]
+	status_label.text = "Fantôme « %s » copié (%d Ko de texte) : colle-le dans un message pour ton ami." % [race_name, ceili(text.length() / 1024.0)]
 
 
 func _on_paste() -> void:
 	var text := DisplayServer.clipboard_get()
 	if text.strip_edges() == "":
-		status_label.text = "Le presse-papiers est vide : copie d'abord le message de ton ami."
+		status_label.text = "Le presse-papiers est vide : copie d'abord le message de ton ami."
 		return
 	status_label.text = RaceManager.import_ghost_text(text)
 	_fill_ghost_list()
@@ -219,7 +229,7 @@ var _listen_ms := 0
 
 
 func _build_keys_page(page: VBoxContainer) -> void:
-	page.add_child(_hint("Touche une case puis appuie sur la nouvelle touche. Échap : annuler · Suppr : vider la case."))
+	page.add_child(_hint("Touche une case puis appuie sur la nouvelle touche. Échap : annuler · Suppr : vider la case."))
 	# en-tête des colonnes
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
@@ -264,10 +274,14 @@ func _build_keys_page(page: VBoxContainer) -> void:
 				row.add_child(b)
 				_key_buttons.append({"button": b, "action": String(a[0]), "pad": pad, "index": i})
 		page.add_child(row)
-	page.add_child(_hint("Fixes : Échap / Start (pause et retour), Tab / Back (passer un atelier du tuto), F2, F3, F11. Manette : viser au stick droit, avancer aussi au stick gauche."))
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°62
+	#   avant : « "Fixes : Échap / Start (pause et retour), Tab / Back (passer un atelier du tuto), F2, F… »
+	page.add_child(_hint("Touches fixes : Échap / Start (pause, retour), Tab / Back (passer), F2, F3, F11. Manette : viser au stick droit."))
 	var reset := Button.new()
 	reset.name = "KeysReset"
-	reset.text = "Tout remettre comme avant"
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°61
+	#   avant : « reset.text = "Tout remettre comme avant" »
+	reset.text = "Remettre les touches d'origine"
 	reset.custom_minimum_size = Vector2(0, 50)
 	reset.add_theme_font_size_override("font_size", 18)
 	reset.pressed.connect(func():
@@ -311,7 +325,7 @@ func _start_listen(b: Button, action: String, pad: bool, index: int) -> void:
 	b.add_theme_stylebox_override("normal", Menu21._flat(Menu21.YEL, 12, 0, Color.TRANSPARENT, 8, 6))
 	b.add_theme_color_override("font_color", Menu21.INK)
 	status_label.text = ("Appuie sur un bouton de la manette" if pad else "Appuie sur une touche (ou un bouton de la souris)") \
-		+ " pour « %s »." % _action_label(action)
+		+ " pour « %s »." % _action_label(action)
 
 
 func _hits_other_button(_pos: Vector2) -> bool:
@@ -388,16 +402,16 @@ func _input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
 		return   # (la molette sert au zoom libre)
 	if KeyBindings.is_reserved(event):
-		status_label.text = "« %s » est réservée au jeu (pause, retour, plein écran…). Choisis-en une autre." % KeyBindings.event_name(event)
+		status_label.text = "« %s » est réservée au jeu (pause, retour, plein écran…). Choisis-en une autre." % KeyBindings.event_name(event)
 		return
 	var ev := KeyBindings.clean(event)
 	_listen = {}
 	var swapped := KeyBindings.assign(action, pad, index, ev)
 	_refresh_keys()
 	if swapped != "":
-		status_label.text = "« %s » est maintenant pour %s (échangée avec %s)." % [KeyBindings.event_name(ev), _action_label(action), swapped]
+		status_label.text = "« %s » est maintenant pour %s (échangée avec %s)." % [KeyBindings.event_name(ev), _action_label(action), swapped]
 	else:
-		status_label.text = "« %s » : %s." % [KeyBindings.event_name(ev), _action_label(action)]
+		status_label.text = "« %s » : %s." % [KeyBindings.event_name(ev), _action_label(action)]
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -468,7 +482,7 @@ func _add_ui_size_slider() -> void:
 	box.add_child(title)
 	box.add_child(slider)
 	var refresh := func(v: float):
-		title.text = "Taille de l'interface : %d %%" % int(round(v * 100.0))
+		title.text = "Taille de l'interface : %d %%" % int(round(v * 100.0))
 	refresh.call(slider.value)
 	slider.value_changed.connect(refresh)
 	slider.drag_ended.connect(func(_changed): Settings.set_option("ui_size", slider.value))
@@ -516,14 +530,14 @@ func _build_tabs() -> void:
 	var free_zoom := _new_switch("FreeZoom", "Zoom libre", Settings.free_zoom,
 		func(v): Settings.set_option("free_zoom", v),
 		"S'ajoute au zoom automatique de la caméra.")
-	var zoom_help := _hint("Souris : molette (clic molette = zoom auto).\nManette : tenir le stick droit enfoncé (R3) et le pousser\nvers le haut ou le bas (clic court sur R3 = zoom auto).\nTéléphone : pincer à deux doigts dans la zone de jeu.")
+	var zoom_help := _hint("Souris : molette (clic molette = zoom auto).\nManette : tenir le stick droit enfoncé (R3) et le pousser\nvers le haut ou le bas (clic court sur R3 = zoom auto).\nTéléphone : pincer à deux doigts dans la zone de jeu.")
 	var coefs := _new_switch("ShowCoefs", "Afficher l'air et le frottement sous la vitesse", Settings.show_coefs,
 		func(v): Settings.set_option("show_coefs", v),
 		"Coefficients de la résistance de l'air (k) et du frottement de la glace (μ),\navec le freinage en cours. En gras quand le jeu l'applique.")
 	# [SORTIE 1.93] compteur d'images par seconde, pour les tests sur téléphone
 	var fps := _new_switch("ShowFps", "Afficher les images par seconde", Settings.show_fps,
 		func(v): Settings.set_option("show_fps", v),
-		"En haut à gauche, partout dans le jeu. 60 i/s = parfait ;\nen dessous de 30, ça saccade : note le niveau et l'endroit.")
+		"En haut à gauche, partout dans le jeu. 60 i/s = parfait ;\nen dessous de 30, ça saccade : note le niveau et l'endroit.")
 	var trick_title: Label = game_box.get_node("MusicTitle").duplicate()
 	trick_title.name = "TrickTitle"
 	trick_title.text = "Touche FIGURE"
@@ -597,21 +611,21 @@ func _build_tabs() -> void:
 	# [GLACE 1.77] style des plateformes (glace / d'origine)
 	_pages["affichage"].add_child(_new_switch("GroundStyle", "Plateformes en glace", Settings.ground_style == 1,
 		func(v): Settings.set_option("ground_style", 1 if v else 0),
-		"Une seule glace pour toutes les plateformes, avec un dessus clair.\nCoupé : les deux bleus et la bordure de cristaux d'origine.\nS'applique au prochain niveau lancé."))
+		"Une seule glace pour toutes les plateformes, avec un dessus clair.\nCoupé : les deux bleus et la bordure de cristaux d'origine.\nS'applique au prochain niveau lancé."))
 	# [FOND 1.76] le fond glisse pendant les grands sauts et les chutes
 	_pages["affichage"].add_child(_new_switch("BgFollowJumps", "Le fond suit les sauts et les chutes", Settings.bg_follow_jumps,
 		func(v): Settings.set_option("bg_follow_jumps", v),
-		"En haut d'un grand saut, on voit le ciel ; en bas d'une chute, le bas du glacier.\nCoupé : le fond reste fixe à l'écran."))
+		"En haut d'un grand saut, on voit le ciel ; en bas d'une chute, le bas du glacier.\nCoupé : le fond reste fixe à l'écran."))
 	# [FOND 1.75] thèmes du fond : bas du glacier et ciel lointain
-	_add_theme_choice(_pages["affichage"], game_box, "BgGlacier", "Fond : bas du glacier",
+	_add_theme_choice(_pages["affichage"], game_box, "BgGlacier", "Fond : bas du glacier",
 		Settings.BG_GLACIER_THEMES, Settings.bg_glacier_theme, "bg_glacier_theme")
-	_add_theme_choice(_pages["affichage"], game_box, "BgSky", "Fond : ciel lointain (au-dessus des nuages)",
+	_add_theme_choice(_pages["affichage"], game_box, "BgSky", "Fond : ciel lointain (au-dessus des nuages)",
 		Settings.BG_SKY_THEMES, Settings.bg_sky_theme, "bg_sky_theme")
 	# [RÈGLES 1.90] les niveaux du créateur peuvent imposer leur fond et leur
 	# ciel (choix de l'équipe) : ce réglage garde toujours ceux du joueur
 	_pages["affichage"].add_child(_new_switch("KeepMyBg", "Toujours mon fond", Settings.keep_my_bg,
 		func(v): Settings.set_option("keep_my_bg", v),
-		"Les niveaux du créateur peuvent choisir leur fond et l'heure du ciel.\nActivé : tu gardes toujours tes thèmes ci-dessus et le ciel de jour."))
+		"Les niveaux du créateur peuvent choisir leur fond et l'heure du ciel.\nActivé : tu gardes toujours tes thèmes ci-dessus et le ciel de jour."))
 	# [VISÉE 2.17] indicateur de visée du grappin (demande de l'équipe : « une
 	# flèche légère avec un arc de cercle qui tourne autour de Pinpouin… on
 	# pourra l'enlever ou avoir plusieurs choix ») : AimIndicator.gd
@@ -638,7 +652,7 @@ func _build_tabs() -> void:
 	aim_show.add_item("Toujours", Settings.AIM_SHOW_ALWAYS)
 	aim_show.select(aim_show.get_item_index(Settings.aim_indicator_show))
 	aim_show.item_selected.connect(func(index): Settings.set_option("aim_indicator_show", aim_show.get_item_id(index)))
-	aim_show.tooltip_text = "Au joystick : la visée n'apparaît que quand tu orientes le grappin\nau stick droit (ou en glissant le bouton GRAPPIN sur mobile).\nToujours : elle montre aussi la visée par défaut (avant + haut)."
+	aim_show.tooltip_text = "Au joystick : la visée n'apparaît que quand tu orientes le grappin\nau stick droit (ou en glissant le bouton GRAPPIN sur mobile).\nToujours : elle montre aussi la visée par défaut (avant + haut)."
 	_pages["affichage"].add_child(aim_show)
 	# [VISÉE 2.18] opacité au CURSEUR, de 10 à 100 % (demande de l'équipe,
 	# 13/12 ; remplace les 3 choix Discrète / Normale / Bien visible de la 2.17),
@@ -665,7 +679,7 @@ func _build_tabs() -> void:
 	alpha_row.add_child(alpha_slider)
 	alpha_row.add_child(preview)
 	var alpha_refresh := func(v: float):
-		alpha_title.text = "Opacité de la visée : %d %%" % int(round(v * 100.0))
+		alpha_title.text = "Opacité de la visée : %d %%" % int(round(v * 100.0))
 		Settings.aim_indicator_opacity = v   # appliqué tout de suite (aperçu, et en jeu depuis la pause)
 		preview.queue_redraw()
 	alpha_refresh.call(alpha_slider.value)
@@ -685,7 +699,7 @@ func _build_tabs() -> void:
 			Sfx.voice("voix_hop")
 	_pages["son"].add_child(_new_switch("PinpouinVoices", "Voix de Pinpouin", Settings.pinpouin_voices,
 		on_voices,
-		"« Hop » sur les gros sauts, « aïe » quand il tombe sur le dos,\n« youhou » sur les records, l'or et les gros combos.\nCoupé : Pinpouin ne parle plus, les bruitages restent."))
+		"« Hop » sur les gros sauts, « aïe » quand il tombe sur le dos,\n« youhou » sur les records, l'or et les gros combos.\nCoupé : Pinpouin ne parle plus, les bruitages restent."))
 	_move(["GhostHelp", "GhostList", "PasteButton", "FolderButton"], ghost_box, _pages["fantomes"])
 	_pages["dev"].add_child(_hint("Pour régler et tester le jeu. Tout est coupé par défaut."))
 	_move(["PhysicsPanel", "ShowSpeed"], game_box, _pages["dev"])
@@ -805,18 +819,18 @@ func _hint(text: String) -> Label:
 ## restent : elles s'affichent toujours au survol de la souris).
 var SHORT_HINTS := {   # [TACTILE 2.2] (var : complété par code)
 	"KidMode": "Avance tout seul, coup de pouce dans les creux, jamais de chute",
-	"KidAutopilot": "En mode enfant : prend le relais après 3 s sans toucher",
+	"KidAutopilot": "En mode enfant : prend le relais après 3 s sans toucher",
 	"HelpOnStart": "Rappel des commandes avant de partir",
 	"MasterWink": "Après une figure réussie",
 	"TutorialPause": "Ralenti et geste dessiné au bon moment",   # [TUTO 2.5] (avant : « Le jeu s'arrête et montre le bon bouton »)
-	"GhostEnabled": "Mode Score : ton meilleur temps glisse avec toi",
+	"GhostEnabled": "Mode Score : ton meilleur temps glisse avec toi",
 	"Fullscreen": "Le jeu occupe tout l'écran",
 	"FreeZoom": "Molette, stick droit ou pincer à deux doigts",
 	"PhysicsPanel": "Pour régler la glisse en direct",
 	"ShowSpeed": "Compteur en haut à droite",
-	"ShowFps": "En haut à gauche ; moins de 30 = ça saccade",
+	"ShowFps": "En haut à gauche ; moins de 30 = ça saccade",
 	"ShowCoefs": "Résistance de l'air (k) et frottement de la glace (μ)",
-	"GroundStyle": "Coupé : rendu d'origine",
+	"GroundStyle": "Coupé : rendu d'origine",
 	"BgFollowJumps": "En haut d'un grand saut, on voit le ciel",
 	"KeepMyBg": "Même dans les niveaux du créateur",
 	"PinpouinVoices": "Hop, aïe, youhou…",
@@ -859,16 +873,16 @@ func _style21() -> void:
 	# [TACTILE 2.2] choix du schéma des commandes tactiles (onglet Jeu)
 	var classic := _new_switch("TouchClassic", "Commandes tactiles classiques", Settings.touch_classic,
 		func(v): Settings.set_option("touch_classic", v),
-		"Les 9 boutons d'avant (◀ ▶ ↺ ↻, SAUT, PUMP, GRAPPIN, FIGURE). Coupé : joystick + 2 boutons qui changent selon le moment.")
+		"Les 9 boutons d'avant (◀ ▶ ↺ ↻, SAUT, PUMP, GRAPPIN, FIGURE). Coupé : joystick + 2 boutons qui changent selon le moment.")
 	_pages["jeu"].add_child(classic)
-	SHORT_HINTS["TouchClassic"] = "Coupé : joystick + 2 boutons qui changent selon le moment"
+	SHORT_HINTS["TouchClassic"] = "Coupé : joystick + 2 boutons qui changent selon le moment"
 	# [SENSATIONS 2.8] effets de ressenti (GameFeel.gd), chacun coupable à part
 	# (demande de l'équipe : « certaines personnes pourraient ne pas aimer les
 	# vibrations etc. »). Tous activés par défaut, sauf le frein doux.
 	var feel := [
 		["FeelVibrations", "Vibrations", "vibrations",
-			"Le téléphone ou la manette vibre un peu : atterrissage, accroche du grappin, chute, record.",
-			"Téléphone et manette : atterrissage, grappin, chute, record"],
+			"Le téléphone ou la manette vibre un peu : atterrissage, accroche du grappin, chute, record.",
+			"Téléphone et manette : atterrissage, grappin, chute, record"],
 		["FeelShake", "Secousses de caméra", "camera_shake",
 			"L'écran tremble légèrement sur les gros atterrissages et les chutes (rien sur les petits).",
 			"Légères, seulement sur les gros chocs"],
@@ -876,11 +890,11 @@ func _style21() -> void:
 			"À l'atterrissage, Pinpouin se tasse un instant et un peu de neige gicle de ses pattes.",
 			"Pinpouin se tasse, la neige gicle"],
 		["FeelTransitions", "Transitions entre les écrans", "screen_transitions",
-			"Fondu enchaîné entre deux écrans (menus, lancement d'un niveau). Coupé : changement immédiat.",
+			"Fondu enchaîné entre deux écrans (menus, lancement d'un niveau). Coupé : changement immédiat.",
 			"Fondu entre les menus et au lancement"],
 		["FeelSoftBrake", "Frein doux à contresens", "soft_reverse_brake",
-			"Tenir la flèche à l'opposé du mouvement freine en douceur.\nCoupé : frein d'origine, très fort (un réflexe après un demi-tour peut arrêter Pinpouin net).",
-			"Coupé : frein d'origine, très fort"],
+			"Tenir la flèche à l'opposé du mouvement freine en douceur.\nCoupé : frein d'origine, très fort (un réflexe après un demi-tour peut arrêter Pinpouin net).",
+			"Coupé : frein d'origine, très fort"],
 	]
 	for f in feel:
 		var key: String = f[2]
@@ -914,7 +928,7 @@ func _style21() -> void:
 				c.add_theme_color_override("font_color", Color.WHITE)
 	# l'aide détaillée du zoom libre : remplacée par l'explication courte
 	for c in _pages["affichage"].get_children():
-		if c is Label and str(c.text).begins_with("Souris :"):
+		if c is Label and str(c.text).begins_with("Souris :"):
 			c.visible = false
 	# volumes : la valeur en % à droite du titre
 	for sl in [music_slider, _pages["son"].get_node_or_null("SfxSlider")]:

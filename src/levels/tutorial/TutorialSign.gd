@@ -50,7 +50,7 @@ const TOUCH_NAMES = {"move_right": "▶", "move_left": "◀", "jump": "SAUT", "p
 # [TACTILE 2.2] noms dans le nouveau schéma (joystick + bouton qui change)
 const TOUCH_NAMES_V3 = {"move_right": "le joystick vers la droite", "move_left": "le joystick vers la gauche",
 	"jump": "SAUT", "pump": "PUMP", "hook": "le doigt sur l'endroit visé", "pull": "TIRER",
-	"trix": "FIGURE", "rotate_trigo": "le joystick : tourne-le ↺", "rotate_horaire": "le joystick : tourne-le ↻"}
+	"trix": "FIGURE", "rotate_trigo": "le joystick : tourne-le ↺", "rotate_horaire": "le joystick : tourne-le ↻"}
 # [GRAPPIN TACTILE 1.11] en tactile, on vise maintenant en touchant l'écran
 # (avant : "GRAPPIN" / "GRAPPIN en glissant le doigt loin")
 

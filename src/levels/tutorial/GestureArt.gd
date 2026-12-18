@@ -353,6 +353,21 @@ static func _round_rect_outline(ci: CanvasItem, r: Rect2, radius: float, col: Co
 
 
 ## Texte avec contour épais, centré sur `at`, agrandi de `scale` autour de son centre.
+## [TEXTES 2.20] Taille de police qui fait tenir `text` dans `max_w` pixels
+## (sans dépasser `size`). Ajouté avec la relecture des textes : certains
+## grands mots du tuto sont devenus des phrases (« Essaie encore, jeune
+## Pinpouin ! », « La gravité gagne toujours. ») qui sortaient de l'écran à
+## 78 px. On réduit la police au lieu de couper le texte. `max_w <= 0` :
+## pas de limite (comportement d'avant).
+static func fit_size(text: String, size: int, max_w: float) -> int:
+	if max_w <= 0.0 or text == "":
+		return size
+	var w: float = font().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	if w <= max_w:
+		return size
+	return maxi(12, int(floor(size * max_w / w)))
+
+
 static func word(ci: CanvasItem, text: String, at: Vector2, size: int, col: Color, scale := 1.0, outline := 10) -> void:
 	if text == "" or col.a <= 0.01:
 		return

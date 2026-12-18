@@ -148,7 +148,9 @@ func set_paused(value: bool) -> void:
 # la confirmation. « Reprendre » reste immédiat.
 const NEED_CONFIRM := false               # [SANS CONFIRMATION 2.12] false = action dès le 1er toucher
 const CONFIRM_DELAY := 3.0                 # secondes pour confirmer
-const CONFIRM_TEXT := "Sûr ? Touche encore"
+# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°45, même verbe partout
+#   avant : « const CONFIRM_TEXT := "Sûr ? Touche encore" »
+const CONFIRM_TEXT := "Sûr ? Appuie encore"
 var _confirm_buttons := []                 # boutons protégés
 var _confirm_armed: Button = null          # bouton qui attend son 2e toucher
 var _confirm_time := 0.0                   # temps restant pour confirmer

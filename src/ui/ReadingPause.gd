@@ -271,7 +271,7 @@ func _build_card(data: Dictionary) -> void:
 	# gros bouton (n'importe quel appui ferme la carte, comme avant)
 	var go_holder := CenterContainer.new()
 	box.add_child(go_holder)
-	var go := Menu21.button("C'est parti !" if steps.is_empty() else "On y va !", "primary", 360, 66, 26)
+	var go := Menu21.button("C'est parti !" if steps.is_empty() else "On y va !", "primary", 360, 66, 26)
 	go.focus_mode = Control.FOCUS_NONE
 	go.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	go_holder.add_child(go)
@@ -281,7 +281,9 @@ func _build_card(data: Dictionary) -> void:
 	box.add_child(foot)
 	var link_holder := CenterContainer.new()
 	box.add_child(link_holder)
-	_never_link = Menu21.button("Ne plus afficher cette aide (Options → Jeu)", "link", 0, 36, 15)
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°63
+	#   avant : « "Ne plus afficher cette aide (Options → Jeu)" »
+	_never_link = Menu21.button("Ne plus afficher cette aide", "link", 0, 36, 15)
 	_never_link.focus_mode = Control.FOCUS_NONE
 	_never_link.mouse_filter = Control.MOUSE_FILTER_IGNORE   # (zone testée à la main dans _input)
 	link_holder.add_child(_never_link)

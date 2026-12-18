@@ -68,7 +68,7 @@ func _ready() -> void:
 	for l in [_dist_label, _best_label, _next_label, _ghost_label]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		top.add_child(l)
-	_best_label.text = "Record  " + format_meters(best) if best > 0 else "Premier essai !"
+	_best_label.text = "Record  " + format_meters(best) if best > 0 else "Premier essai !"
 	# --- vies : 3 têtes de Pinpouin en haut à gauche (découpées dans le sprite
 	# du pingouin, aucune image ajoutée)
 	var lives_box := HBoxContainer.new()
@@ -127,10 +127,10 @@ func _update_labels() -> void:
 			next = "%s à %s" % [MEDAL_NAMES[i + 1].capitalize(), format_meters(MEDAL_METERS[i])]
 			break
 	var got := medal_for(meters)
-	_next_label.text = ("Médaille : %s" % MEDAL_NAMES[got].capitalize() if got > 0 else "") \
+	_next_label.text = ("Médaille : %s" % MEDAL_NAMES[got].capitalize() if got > 0 else "") \
 		+ ("   ·   " if got > 0 and next != "" else "") + next
 	if meters > best and best > 0:
-		_best_label.text = "NOUVEAU RECORD !"
+		_best_label.text = "NOUVEAU RECORD !"
 	for i in _heads.size():
 		_heads[i].modulate = Color.WHITE if i < lives else Color(0.25, 0.3, 0.4, 0.45)
 
@@ -178,9 +178,9 @@ func _show_over_panel(medal: int, record: bool) -> void:
 	# [FANTÔME SANS FIN 1.36]
 	var ghost_m: int = RaceManager.endless_ghost_meters()
 	if _new_ghost:
-		note += ("  ·  " if note != "" else "") + "C'est ton nouveau fantôme !"
+		note += ("  ·  " if note != "" else "") + "C'est ton nouveau fantôme !"
 	elif ghost_m > 0 and meters < ghost_m:
-		note += ("  ·  " if note != "" else "") + "Fantôme : %s (encore %s)" % [format_meters(ghost_m), format_meters(ghost_m - meters)]
+		note += ("  ·  " if note != "" else "") + "Fantôme : %s (encore %s)" % [format_meters(ghost_m), format_meters(ghost_m - meters)]
 	var lines := []
 	if not record and best > 0:
 		lines.append(["Record", format_meters(best)])
@@ -196,7 +196,7 @@ func _show_over_panel(medal: int, record: bool) -> void:
 				get_tree().reload_current_scene()],
 			["Menu", "", func(): get_tree().change_scene_to_file("res://src/screens/LevelSelectionScreen.tscn")]]
 	_over_panel = Menu21.result_card(_ui_root if _ui_root != null else self, {
-		"title": "PLUS DE VIES !", "highlight": "", "medal": medal, "big": format_meters(meters),
+		"title": "PLUS DE VIES !", "highlight": "", "medal": medal, "big": format_meters(meters),
 		"note": note, "lines": lines, "buttons": buttons})
 
 
@@ -213,7 +213,7 @@ func _flash_medal(medal: int) -> void:
 	Sfx.play("record")   # [BRUITAGES 1.34]
 	get_tree().create_timer(0.8).timeout.connect(func(): Sfx.voice("voix_joie"))   # [SONS DE LÉO 1.94]
 	var l := _make_label(44, MEDAL_COLORS[medal])
-	l.text = "MÉDAILLE %s !" % MEDAL_NAMES[medal]
+	l.text = "MÉDAILLE %s !" % MEDAL_NAMES[medal]
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.set_anchors_preset(Control.PRESET_CENTER)
 	l.offset_left = -300
@@ -265,8 +265,8 @@ func _update_ghost_gap(delta: float) -> void:
 		return
 	var gap := int((g.global_position.x - player.global_position.x) / PX_PER_METER)
 	if absi(gap) < 15:
-		_ghost_label.text = "Fantôme : à côté de toi !"
+		_ghost_label.text = "Fantôme : à côté de toi !"
 	elif gap > 0:
-		_ghost_label.text = "Fantôme : %s devant" % format_meters(gap)
+		_ghost_label.text = "Fantôme : %s devant" % format_meters(gap)
 	else:
-		_ghost_label.text = "Fantôme : %s derrière" % format_meters(-gap)
+		_ghost_label.text = "Fantôme : %s derrière" % format_meters(-gap)

@@ -23,9 +23,9 @@ const CREDITS := [
 	["Idée et direction", "Lorem · Léo · Virgile · Manu"],
 ]
 const OTHER_LINES := [
-	"Musique « 8 Bit Surf » de David Renda — FesliyanStudios.com",
-	"Musique « A Bit Of Hope » de David Fesliyan — FesliyanStudios.com",
-	"Moteur : Godot Engine (licence MIT)  ·  Police DejaVu (licence libre)",
+	"Musique « 8 Bit Surf » de David Renda — FesliyanStudios.com",
+	"Musique « A Bit Of Hope » de David Fesliyan — FesliyanStudios.com",
+	"Moteur : Godot Engine (licence MIT)  ·  Police DejaVu (licence libre)",
 	"Code écrit avec l'aide de Claude (Anthropic)",
 ]
 
@@ -54,7 +54,9 @@ func _ready() -> void:
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	logo.custom_minimum_size = Vector2(0, 110)
 	col.add_child(logo)
-	var by := Menu21.hint_label("Un jeu créé par la team", 18)
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°68
+	#   avant : « "Un jeu créé par la team" »
+	var by := Menu21.hint_label("Un jeu de l'équipe", 18)
 	by.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(by)
 	var team := Label.new()

@@ -261,8 +261,8 @@ func _update_coefs() -> void:
 	_air_label.text = "Air    k = %s /px   −%d px/s²" % [_sci(k), roundi(air)]
 	_friction_label.text = "Glace  μ = %s        −%d px/s²" % [("%.3f" % mu).replace(".", ","), roundi(fric)]
 	if player.realistic_physics < 0.5:
-		_air_label.text = "Air : ancienne physique (plafonds)"
-		_friction_label.text = "Glace : ancienne physique (plafonds)"
+		_air_label.text = "Air : ancienne physique (plafonds)"
+		_friction_label.text = "Glace : ancienne physique (plafonds)"
 	_style_coef(_air_label, _air_on_frames > 0)
 	_style_coef(_friction_label, _fric_on_frames > 0)
 

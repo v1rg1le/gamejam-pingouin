@@ -130,11 +130,15 @@ var _info: Label
 var _penguin_tex: Texture2D = preload("res://icon.png")
 
 const TOOL_HINTS := {
-	Tool.DRAW: "Dessine le SOL (dans un sens ou dans l'autre, aussi raide que tu veux). Lève le doigt : ça fait un trou.",
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°71
+	#   avant : « "Dessine le SOL (dans un sens ou dans l'autre, aussi raide que tu veux). Lève le doigt … »
+	Tool.DRAW: "Dessine le sol. Lève le doigt pour faire un trou.",
 	Tool.HOOK: "Choisis un élément dans la palette, puis touche le niveau pour le poser. Touche un bloc pour le sélectionner.",
 	Tool.ERASE: "Touche ou glisse sur un trait ou un bloc pour l'effacer.",
 	Tool.MOVE: "Glisse pour déplacer la vue. Molette ou − / + pour zoomer (deux doigts sur téléphone).",
-	Tool.SELECT: "Touche un élément pour le choisir, glisse-le pour le déplacer. Rond = tourner, carré = agrandir, losanges = étirer une forme.",
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°72
+	#   avant : « "Touche un élément pour le choisir, glisse-le pour le déplacer. Rond = tourner, carré =… »
+	Tool.SELECT: "Touche un élément pour le choisir, glisse pour le déplacer. Rond : tourner. Carré : agrandir. Losanges : étirer.",
 }
 
 
@@ -166,15 +170,19 @@ func _ready() -> void:
 	_refresh_ui()
 	if DrawnLevel.last_validation_time > 0.0 and DrawnLevel.level_type() == "tricks":
 		# [RÈGLES 1.90] défi figures : des points (plus c'est haut, mieux c'est)
-		_flash("✔ Défi validé ! Tes points : %d. Or du niveau : %d pts. Tu peux le partager." % [
+		_flash("✔ Défi validé ! Tes points : %d. Or du niveau : %d pts. Tu peux le partager." % [
 			int(DrawnLevel.last_validation_time), int(DrawnLevel.validated_gold())])
 		DrawnLevel.last_validation_time = 0.0
 	elif DrawnLevel.last_validation_time > 0.0:
-		_flash("✔ Niveau validé ! Ton temps : %s. Or du niveau : %s. Tu peux le partager." % [
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°78 : l'or peut rester un meilleur temps d'avant (minf), on garde les deux valeurs
+		#   avant : « "✔ Niveau validé ! Ton temps : %s. Or du niveau : %s. Tu peux le partager." »
+		_flash("✔ Niveau validé en %s ! Or du niveau : %s. Tu peux le partager." % [
 			RaceManager.format_time(DrawnLevel.last_validation_time), RaceManager.format_time(DrawnLevel.validated_gold())])
 		DrawnLevel.last_validation_time = 0.0
 	elif was_validating:
-		_flash("Validation interrompue : finis le niveau depuis le départ pour le valider.")
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°79
+		#   avant : « "Validation interrompue : finis le niveau depuis le départ pour le valider." »
+		_flash("Pour valider, finis le niveau depuis le départ.")
 	# Taille d'écran changée (fenêtre redimensionnée, téléphone tourné, ou
 	# taille définitive connue après le 1er affichage) : interface recalculée
 	get_viewport().size_changed.connect(_rebuild_ui)
@@ -455,7 +463,9 @@ func _release() -> void:
 		_sel = {}   # les numéros des traits ont pu changer
 		_changed()
 	elif _raw.size() > 1:
-		_flash("Trait trop court, ou par-dessus un sol déjà dessiné : dessine là où il n'y a pas encore de sol.")
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°73
+		#   avant : « "Trait trop court, ou par-dessus un sol déjà dessiné : dessine là où il n'y a pas encor… »
+		_flash("Trait trop court, ou sur un sol existant. Dessine ailleurs.")
 	_raw = PackedVector2Array()
 	queue_redraw()
 
@@ -563,7 +573,7 @@ func _changed() -> void:
 	queue_redraw()
 	if had_record and not _record_warned and DrawnLevel.race_path() != _opened_race_path:
 		_record_warned = true
-		_flash("Niveau modifié : le record repart de zéro (Annuler pour revenir).")
+		_flash("Niveau modifié : le record repart de zéro (Annuler pour revenir).")
 
 
 func _on_undo() -> void:
@@ -594,7 +604,7 @@ func _on_clear() -> void:
 	DrawnLevel.objects = []
 	_sel = {}
 	_changed()
-	_flash("Tout est effacé. « Annuler » pour revenir en arrière.")
+	_flash("Tout est effacé. « Annuler » pour revenir en arrière.")
 
 
 func _on_auto_toggled(on: bool) -> void:
@@ -607,7 +617,7 @@ func _on_auto_toggled(on: bool) -> void:
 
 func _on_test() -> void:
 	if not DrawnLevel.is_playable():
-		_flash("Dessine d'abord un sol (ou creuse une caverne taillée) !")
+		_flash("Dessine d'abord un sol (ou creuse une caverne taillée) !")
 		return
 	DrawnLevel.tested_hash = DrawnLevel.content_hash()   # [UX 1.88] étape « Tester » cochée
 	DrawnLevel.save()
@@ -621,7 +631,7 @@ func _on_test() -> void:
 ## l'écran, à la vitesse choisie ; il ne compte pas pour les records.
 func _on_test_here() -> void:
 	if not DrawnLevel.is_playable():
-		_flash("Dessine d'abord un sol (ou creuse une caverne taillée) !")
+		_flash("Dessine d'abord un sol (ou creuse une caverne taillée) !")
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var center := _to_world(vp * 0.5)
@@ -787,7 +797,7 @@ func _draw() -> void:
 	for g in DrawnLevel.unsafe_gaps(isl):
 		var top: float = minf(g.y0, g.y1) - 700.0
 		draw_rect(Rect2(g.x0, top, g.width, bottom - top), Color(WARN_COLOR, 0.22))
-		draw_string(font, Vector2(g.x0 + 20.0 / z, top + fs * 1.5), "Grand trou !", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, WARN_COLOR)
+		draw_string(font, Vector2(g.x0 + 20.0 / z, top + fs * 1.5), "Grand trou !", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, WARN_COLOR)
 		draw_string(font, Vector2(g.x0 + 20.0 / z, top + fs * 2.8), "Grappin ou tremplin conseillé", HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs * 0.8), WARN_COLOR)
 
 	# d. blocs de grappin (ronds gris ; plus pâles = automatiques)
@@ -1084,7 +1094,7 @@ func _end_drag() -> void:
 			_changed()
 			_rebuild_settings()
 		else:
-			_flash("Impossible : un trait ne peut pas passer au-dessus ou en dessous d'un autre sol.")
+			_flash("Impossible : un trait ne peut pas passer au-dessus ou en dessous d'un autre sol.")
 			queue_redraw()
 		return
 	# [FORMES 1.83] une forme lâchée près du sol s'y colle (choix de l'équipe)
@@ -1336,7 +1346,7 @@ func _move_sel_stroke_to(p: Vector2) -> void:
 				_sel.index = i
 		_changed()
 	else:
-		_flash("Impossible : un trait ne peut pas passer au-dessus ou en dessous d'un autre sol.")
+		_flash("Impossible : un trait ne peut pas passer au-dessus ou en dessous d'un autre sol.")
 		_rebuild_settings.call_deferred()
 
 
@@ -1443,7 +1453,7 @@ const ICON_DIR := "res://sprites/ui/editor/"
 ## Bulle de chaque bouton : id -> [nom, ce qu'il fait, raccourci ("" si aucun),
 ## mot écrit sous l'icône en mode Simple]. L'id est aussi le nom de l'icône.
 const TIPS := {
-	"retour": ["Retour", "Revenir à « Mes niveaux ». Ton niveau est enregistré à chaque modification.", "", "Retour"],
+	"retour": ["Retour", "Revenir à « Mes niveaux ». Ton niveau est enregistré à chaque modification.", "", "Retour"],
 	"nom": ["Nom du niveau", "Toucher pour renommer le niveau.", "", ""],
 	"annuler": ["Annuler", "Défait la dernière modification (jusqu'à 60 fois).", "Ctrl+Z", "Annuler"],
 	"refaire": ["Refaire", "Refait ce qui vient d'être annulé.", "Ctrl+Y", "Refaire"],
@@ -1452,21 +1462,23 @@ const TIPS := {
 	"simple": ["Mode Simple", "L'essentiel, avec de gros boutons. Toucher pour passer en mode Expert (tous les réglages).", "", "Simple"],
 	"expert": ["Mode Expert", "Tous les réglages, l'aimant et les raccourcis. Toucher pour revenir en mode Simple.", "", "Expert"],
 	"aimant": ["Aimant", "Grille de 32 px et angles de 15° pour poser, glisser et tourner. Icône pâle = coupé.", "", "Aimant"],
-	"survol": ["Infos au survol", "Passe la souris sur un élément du niveau : il s'éclaire en bleu et ses infos s'affichent. Icône pâle = coupé.", "", "Infos"],
+	"survol": ["Infos au survol", "Passe la souris sur un élément du niveau : il s'éclaire en bleu et ses infos s'affichent. Icône pâle = coupé.", "", "Infos"],
 	"zoom_moins": ["Dézoomer", "Voir le niveau de plus loin.", "Molette · deux doigts", "Moins"],
 	"zoom_plus": ["Zoomer", "Voir le niveau de plus près.", "Molette · deux doigts", "Plus"],
 	"tout_voir": ["Tout voir", "Cadre la vue sur tout le niveau.", "", "Tout voir"],
 	"dessiner": ["Dessiner", "Trace le dessus du sol, dans un sens ou dans l'autre, aussi raide que tu veux. Lever le doigt fait un trou.", "", "Dessiner"],
 	"objets": ["Objets", "Ouvre la palette (grappins, œufs, boosts, départ, arrivée, panneaux, décors…), puis touche le niveau pour poser.", "", "Objets"],
-	"selection": ["Sélection", "Touche un élément pour le régler, glisse-le pour le déplacer. Rond = tourner, carré = agrandir, losanges = étirer une forme.", "Suppr · D (Expert)", "Choisir"],
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°72
+	#   avant : « "Touche un élément pour le régler, glisse-le pour le déplacer. Rond = tourner, carré = … »
+	"selection": ["Sélection", "Touche un élément pour le régler, glisse pour le déplacer. Rond : tourner. Carré : agrandir. Losanges : étirer.", "Suppr · D (Expert)", "Choisir"],
 	"gomme": ["Gomme", "Touche ou glisse sur un trait, un bloc ou un objet pour l'effacer.", "", "Gomme"],
 	"deplacer": ["Déplacer la vue", "Glisse pour te promener dans le niveau.", "Clic droit · deux doigts", "Bouger"],
-	"valider": ["Valider", "Finis ton niveau depuis le départ : ton temps devient l'or et tu peux le partager.", "", "Valider"],
+	"valider": ["Valider", "Finis ton niveau depuis le départ : ton temps devient l'or et tu peux le partager.", "", "Valider"],
 	"dici": ["Tester d'ici", "Lance Pinpouin depuis le milieu de l'écran. Ne compte pas pour les records.", "", "D'ici"],
 	"tester": ["Tester", "Joue ton niveau depuis le départ.", "", ""],
 	"aide": ["Aide", "Relance la visite du créateur avec Pinpouin.", "", "Aide"],
 	# [RÈGLES 1.90]
-	"niveau": ["Niveau", "Règles et ambiance : course, glisse libre ou défi figures ; ciel, fond, musique ; mode enfant.", "", "Niveau"],
+	"niveau": ["Niveau", "Règles et ambiance : course, glisse libre ou défi figures ; ciel, fond, musique ; mode enfant.", "", "Niveau"],
 }
 
 var _top_bar_h: float = TOP_BAR_H        # hauteur réelle de la barre du haut (unités de l'interface)
@@ -1672,7 +1684,7 @@ func _tip_show() -> void:
 	_tip_title.text = t[0]
 	_tip_body.text = t[1]
 	_tip_body.visible = t[1] != ""
-	_tip_keys.text = ("Raccourci : " + t[2]) if t[2] != "" else ""
+	_tip_keys.text = ("Raccourci : " + t[2]) if t[2] != "" else ""
 	_tip_keys.visible = t[2] != ""
 	_tip.visible = true
 	_tip.reset_size()
@@ -1851,7 +1863,7 @@ func _hover_info(h: Dictionary) -> Array:
 			var size_angle := "Taille ×%.2f   ·   angle %d°" % [float(o.scale), int(round(rad_to_deg(o.rot)))]
 			match t:
 				"egg":
-					lines.append("Dessin : " + EGG_STYLE_NAMES[clampi(int(o.props.get("style", 1)), 1, 5)])
+					lines.append("Dessin : " + EGG_STYLE_NAMES[clampi(int(o.props.get("style", 1)), 1, 5)])
 					lines.append(size_angle)
 				"boost":
 					lines.append("Force %d %%   ·   %s" % [int(round(float(o.props.get("strength", 0.35)) * 100.0)),
@@ -1864,9 +1876,9 @@ func _hover_info(h: Dictionary) -> Array:
 				"checkpoint":
 					lines.append("Après une chute, on repart d'ici (élan %d px/s)" % int(o.props.get("speed", 400.0)))   # [COPIES DU JEU 1.92]
 				"bridge":
-					lines.append("Mode enfant : après 2 chutes au même trou, on repart d'ici")   # [RÈGLES 1.90]
+					lines.append("Mode enfant : après 2 chutes au même trou, on repart d'ici")   # [RÈGLES 1.90]
 				"sign":
-					lines.append("Direction : %s   ·   taille ×%.2f" % [str(o.props.get("dir", "droite")), float(o.scale)])
+					lines.append("Direction : %s   ·   taille ×%.2f" % [str(o.props.get("dir", "droite")), float(o.scale)])
 				"camera":
 					lines.append("%d × %d px   ·   dézoom jusqu'à %.2f" % [int(o.props.get("w", 2400.0)), int(o.props.get("h", 1400.0)), float(o.props.get("zoom", 0.25))])
 				_:
@@ -2018,7 +2030,7 @@ func _build_ui() -> void:
 		DrawnLevel.set_pref(_hover_pref_key(), on)
 		_dim_if_off(_hover_button)
 		_set_hover({})
-		_flash("Infos au survol : activées." if on else "Infos au survol : coupées."))
+		_flash("Infos au survol : activées." if on else "Infos au survol : coupées."))
 	_dim_if_off(_hover_button)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2074,7 +2086,7 @@ func _build_ui() -> void:
 		_speed_spin.step = 100
 		_speed_spin.value = float(DrawnLevel.pref("test_speed", TEST_SPEED_SIMPLE))
 		_speed_spin.suffix = "px/s"
-		_speed_spin.tooltip_text = "Vitesse de départ de « D'ici »"   # (bulle Godot : ce n'est pas un bouton)
+		_speed_spin.tooltip_text = "Vitesse de départ de « D'ici »"   # (bulle Godot : ce n'est pas un bouton)
 		_speed_spin.custom_minimum_size = Vector2(118, 40)
 		_speed_spin.get_line_edit().add_theme_color_override("font_color", Color.WHITE)
 		_speed_spin.value_changed.connect(func(v): DrawnLevel.set_pref("test_speed", v))
@@ -2210,11 +2222,15 @@ func _refresh_ui() -> void:
 # qui existe dans les niveaux du jeu y est listé, dans l'ordre du plan ; ce
 # qui arrive dans une prochaine version est grisé avec son numéro de version.
 const PALETTE := [
-	["Objets", [["hook", "Prise de grappin", ""], ["egg", "Œuf à grappiner", ""], ["boost", "Boost", ""],
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°76
+	#   avant : « "Œuf à grappiner" »
+	["Objets", [["hook", "Prise de grappin", ""], ["egg", "Œuf à grappin", ""], ["boost", "Boost", ""],
 		["start", "Départ", ""], ["finish", "Arrivée", ""], ["checkpoint", "Point de passage", ""],
 		["sign", "Panneau flèche", ""], ["camera", "Zone de caméra", ""],
 		["bridge", "Pont magique", ""],   # [RÈGLES 1.90] mode enfant
-		["catapult", "Traîneau-catapulte", ""]]],   # [CATAPULTE 2.4]
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°75, le même objet s'appelle luge partout
+		#   avant : « "Traîneau-catapulte" »
+		["catapult", "Luge-catapulte", ""]]],   # [CATAPULTE 2.4]
 	# [ICÔNES 1.82] plan décalé d'une version (la 1.82 est consacrée à
 	# l'ergonomie) ; [FORMES 1.83] les formes du terrain arrivent en deux fois
 	# (choix de l'équipe) : 10 formes en 1.83, balcon / plateforme-stalactite /
@@ -2237,9 +2253,9 @@ const PALETTE := [
 const PALETTE_TAB_ICONS := ["onglet_objets", "onglet_terrain", "onglet_decor", "onglet_gros"]
 const PALETTE_TAB_WORDS := ["Objets", "Terrain", "Décor", "Blocs"]   # [UX 1.88]
 const PALETTE_TAB_TIPS := ["Prises, œufs, boosts, départ, arrivée, points de passage, panneaux, zones de caméra.",
-	"Sol et formes du terrain : tremplins, half-pipes, plafonds, balcons, falaises…",
-	"Décors : arche, podium, buisson, igloo, Colisée, blocs de glace.",
-	"Gros blocs : cavernes générées ou taillées, zone de vide, piliers, grand œuf, tronçons du Sans fin."]
+	"Sol et formes du terrain : tremplins, half-pipes, plafonds, balcons, falaises…",
+	"Décors : arche, podium, buisson, igloo, Colisée, blocs de glace.",
+	"Gros blocs : cavernes générées ou taillées, zone de vide, piliers, grand œuf, tronçons du Sans fin."]
 
 
 ## [ICÔNES 1.82] Bulle de chaque case de la palette (ce que fait l'élément)
@@ -2252,27 +2268,31 @@ const PALETTE_TIPS := {
 	"checkpoint": "Après une chute, Pinpouin repart du dernier point de passage atteint.",
 	"sign": "Un panneau pour montrer le chemin (8 directions).",
 	"camera": "Tant que Pinpouin est dans cette zone, la caméra recule pour montrer la suite.",
-	"bridge": "Pont magique (mode enfant) : après 2 chutes au même trou, Pinpouin repart d'ici (le pont suivant).",
-	"catapult": "Une luge qui catapulte Pinpouin : il entre dedans, elle l'accélère jusqu'à la vitesse de fin et le lance. Tire la flèche pour régler l'angle et la longueur.",
+	"bridge": "Pont magique (mode enfant) : après 2 chutes au même trou, Pinpouin repart d'ici (le pont suivant).",
+	"catapult": "Une luge qui catapulte Pinpouin : il entre dedans, elle l'accélère jusqu'à la vitesse de fin et le lance. Tire la flèche pour régler l'angle et la longueur.",
 	"draw": "Le sol se trace avec l'outil Dessiner.",
-	"ramp": "Un tremplin : pose-le au bout d'un sol, il s'y colle. Étire-le avec les losanges.",
-	"halfpipe": "Un half-pipe creusé pour les figures : pose-le entre deux sols (il se colle aux bouts).",
-	"bowl": "Un bol (creux arrondi) : pose-le entre deux sols.", "slope": "Une rampe à boosts pour monter, avec un palier en haut.",
+	"ramp": "Un tremplin : pose-le au bout d'un sol, il s'y colle. Étire-le avec les losanges.",
+	"halfpipe": "Un half-pipe creusé pour les figures : pose-le entre deux sols (il se colle aux bouts).",
+	"bowl": "Un bol (creux arrondi) : pose-le entre deux sols.", "slope": "Une rampe à boosts pour monter, avec un palier en haut.",
 	"bend": "Un virage en morceau de tuyau qui relève Pinpouin (angle réglable en Expert).", "upipe": "Un demi-tuyau qui renvoie Pinpouin vers la gauche, la tête en bas.",
-	"ceiling": "Un plafond. Avec stalactites : le grappin s'y accroche ; lisse : non (réglage Expert).", "floating": "Une plateforme qui flotte en l'air.",
-	"wall": "Un mur (plus de 75° : ni PUMP ni saut pour le grimper).", "pillar": "Un pilier qui sort du vide, comme dans le Gruyère.",
+	"ceiling": "Un plafond. Avec stalactites : le grappin s'y accroche ; lisse : non (réglage Expert).", "floating": "Une plateforme qui flotte en l'air.",
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°80
+	#   avant : « "Un mur (plus de 75° : ni PUMP ni saut pour le grimper)." »
+	"wall": "Un mur : trop raide pour être monté en glissant.", "pillar": "Un pilier qui sort du vide, comme dans le Gruyère.",
 	# [FORMES 2 1.86]
 	"balcony": "Un balcon de glace qui sort du bout d'un sol, avec des stalactites dessous (le grappin s'y accroche).",
-	"stal": "Une plateforme-stalactite comme dans L'Œuf. Bouton « Série » : un escalier de plateformes avec leurs prises.",
+	"stal": "Une plateforme-stalactite comme dans L'Œuf. Bouton « Série » : un escalier de plateformes avec leurs prises.",
 	"cliff": "Une falaise en forme de montagne (paroi à pic, sommet arrondi, longue descente), avec une prise de grappin pour la grimper.",
 	"arch": "L'arche de glace.", "podium": "Le podium FIN.", "bush": "Un buisson enneigé.", "igloo": "Un igloo.",
 	"colisee": "Le Colisée de glace.", "ice1": "Un bloc de glace.", "ice2": "Un autre bloc de glace.", "ice3": "Un petit bloc de glace.",
-	"cave": "Une caverne générée par une graine : galeries qui montent et descendent, routes qui se croisent, sans cul-de-sac. 🎲 pour en tirer une autre.",
-	"carved": "Un bloc de glace (rectangle, œuf, rond, montagne ou forme libre) à creuser toi-même : tracer la galerie, pioche, truelle.", # [GROS BLOCS 1.89]
-	"void": "Une zone de vide comme dans le Gruyère : tremplin, grand trou, rampe d'accueil plus bas, et une échelle d'œufs pour monter au balcon d'en face.",
-	"pillars": "Le motif piliers du Gruyère : des piliers en vague séparés par des trous, avec des plafonds-guides lisses au-dessus.",
-	"bigegg": "Le grand œuf complet de L'Œuf : coquille de glace, fente sur le dessus, half-pipe dedans. Le grappin s'accroche partout.",
-	"endless": "Île + trou : une île en pente, puis un trou du type choisi (saut, grappin, plafond…) ou au hasard (🎲). Les mêmes trous que le mode Sans fin.",
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°77, « graine » -> variante
+	#   avant : « "Une caverne générée par une graine : galeries »
+	"cave": "Une caverne tirée au hasard : galeries qui montent et descendent, routes qui se croisent, sans cul-de-sac. 🎲 pour en tirer une autre.",
+	"carved": "Un bloc de glace (rectangle, œuf, rond, montagne ou forme libre) à creuser toi-même : tracer la galerie, pioche, truelle.", # [GROS BLOCS 1.89]
+	"void": "Une zone de vide comme dans le Gruyère : tremplin, grand trou, rampe d'accueil plus bas, et une échelle d'œufs pour monter au balcon d'en face.",
+	"pillars": "Le motif piliers du Gruyère : des piliers en vague séparés par des trous, avec des plafonds-guides lisses au-dessus.",
+	"bigegg": "Le grand œuf complet de L'Œuf : coquille de glace, fente sur le dessus, half-pipe dedans. Le grappin s'accroche partout.",
+	"endless": "Île + trou : une île en pente, puis un trou du type choisi (saut, grappin, plafond…) ou au hasard (🎲). Les mêmes trous que le mode Sans fin.",
 	# [COPIES DU JEU 1.92] (seulement dans les copies des niveaux du jeu, pas dans la palette)
 	"piece": "Un morceau de terrain copié d'un niveau du jeu, à sa forme exacte. On peut le déplacer, le dupliquer ou l'effacer.",
 }
@@ -2455,13 +2475,15 @@ func _set_mode(on: bool) -> void:
 	hover_info = bool(DrawnLevel.pref(_hover_pref_key(), on))   # [SURVOL 1.82] réglage propre à chaque mode
 	_set_hover({})
 	_rebuild_ui()
-	_flash("Mode Expert : position exacte, aimant (🧲), vitesse de « D'ici », raccourcis Suppr, D, Échap." if on else "Mode Simple : l'essentiel, avec de gros boutons.")
+	_flash("Mode Expert : position exacte, aimant (🧲), vitesse de « D'ici », raccourcis Suppr, D, Échap." if on else "Mode Simple : l'essentiel, avec de gros boutons.")
 
 
 # --- [OBJETS 1.81] Réglages, aperçu et validation ---------------------------------
 
 ## Nom affiché de chaque type d'objet
-const OBJ_NAMES := {"egg": "Œuf à grappiner", "boost": "Boost", "start": "Départ", "finish": "Arrivée",
+# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°76
+#   avant : « "Œuf à grappiner" »
+const OBJ_NAMES := {"egg": "Œuf à grappin", "boost": "Boost", "start": "Départ", "finish": "Arrivée",
 	"checkpoint": "Point de passage", "sign": "Panneau flèche", "camera": "Zone de caméra",
 	"arch": "Arche", "podium": "Podium FIN", "bush": "Buisson", "igloo": "Igloo", "colisee": "Colisée",
 	"ice1": "Bloc de glace 1", "ice2": "Bloc de glace 2", "ice3": "Petit bloc de glace",
@@ -2474,7 +2496,9 @@ const OBJ_NAMES := {"egg": "Œuf à grappiner", "boost": "Boost", "start": "Dép
 	"void": "Zone de vide", "pillars": "Motif piliers", "bigegg": "Grand œuf", "endless": "Île + trou",   # [GROS BLOCS 1.89] (renommé en 1.90)
 	"bridge": "Pont magique",   # [RÈGLES 1.90]
 	"piece": "Morceau de glace",   # [COPIES DU JEU 1.92]
-	"catapult": "Traîneau-catapulte"}   # [CATAPULTE 2.4]
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°75, le même objet s'appelle luge partout
+	#   avant : « "Traîneau-catapulte" »
+	"catapult": "Luge-catapulte"}   # [CATAPULTE 2.4]
 const EGG_STYLE_NAMES := ["", "glace", "tacheté", "craquelé", "bonnet de neige", "bébé Pinpouin"]
 ## Types qu'on peut tourner (les autres restent droits)
 const ROTATABLE := ["egg", "boost", "arch", "podium", "bush", "igloo", "colisee", "ice1", "ice2", "ice3",
@@ -2533,7 +2557,7 @@ func _object_settings(col: VBoxContainer, title: Label) -> void:
 					func(v): return "%d px/s" % int(v))
 			var info := Label.new()
 			info.text = "Après une chute, on repart du dernier point atteint." if t == "checkpoint" else \
-				("Mode enfant : après 2 chutes au même trou, Pinpouin repart du premier pont magique devant lui. Pose-le sur le sol, là où il doit réapparaître." if t == "bridge" else "La ligne d'arrivée (une seule par niveau).")
+				("Mode enfant : après 2 chutes au même trou, Pinpouin repart du premier pont magique devant lui. Pose-le sur le sol, là où il doit réapparaître." if t == "bridge" else "La ligne d'arrivée (une seule par niveau).")
 			info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			info.custom_minimum_size = Vector2(220, 0)
 			info.add_theme_color_override("font_color", Color.WHITE)
@@ -2759,7 +2783,7 @@ func _catapult_settings(col: VBoxContainer, o: Dictionary) -> void:
 	if expert:
 		_slider_row(col, "Zone d'entrée", 40.0, 220.0, 10.0, float(cp.catch),
 			func(v): _set_obj("catch", v, true), func(v): return "%d px" % int(v))
-	_icon_toggle("catapulte_depart", _icon_row(col), "Départ du niveau", "Pinpouin commence assis dans cette luge ; elle part au premier appui (ou toute seule après 3 s).",
+	_icon_toggle("catapulte_depart", _icon_row(col), "Départ du niveau", "Pinpouin commence assis dans cette luge ; elle part au premier appui (ou toute seule après 3 s).",
 		bool(cp.start), func(on): _set_obj("start", on, true))
 	# carte « Calculé pour toi »
 	var acc: float = SledCatapult.accel_for(cp.speed, cp.length)
@@ -2773,9 +2797,9 @@ func _catapult_settings(col: VBoxContainer, o: Dictionary) -> void:
 	var info := Label.new()
 	# (lignes courtes, sans retour à la ligne automatique : dans le panneau à
 	# défilement, un texte « autowrap » n'affichait que sa 1re ligne)
-	info.text = "Calculé pour toi\nAccélération : %d px/s²\nDepuis l'arrêt : %.2f s\nEntré à 1 000 px/s : %.2f s" % [int(acc), t0, t1]
+	info.text = "Calculé pour toi\nAccélération : %d px/s²\nDepuis l'arrêt : %.2f s\nEntré à 1 000 px/s : %.2f s" % [int(acc), t0, t1]
 	if cp.kind == "rail":
-		info.text += "\nSommet du vol : ≈ %d px" % int(apex)
+		info.text += "\nSommet du vol : ≈ %d px" % int(apex)
 	info.autowrap_mode = TextServer.AUTOWRAP_OFF
 	info.add_theme_color_override("font_color", Color(1, 0.92, 0.55))
 	info.add_theme_font_size_override("font_size", 15)
@@ -2960,18 +2984,22 @@ func _shape_stats(o: Dictionary) -> Array:
 	if o.type == "carved":
 		# [TAILLÉE 1.85]
 		var cd := DrawnLevel.carved_data(o)
-		lines.append("Bloc : %s, %d × %d px" % [DrawnLevel.CARVED_BASE_NAMES.get(str(o.props.get("base", "rect")), "?"), int(DrawnLevel.shape_prop(o, "w")), int(DrawnLevel.shape_prop(o, "h"))])
+		lines.append("Bloc : %s, %d × %d px" % [DrawnLevel.CARVED_BASE_NAMES.get(str(o.props.get("base", "rect")), "?"), int(DrawnLevel.shape_prop(o, "w")), int(DrawnLevel.shape_prop(o, "h"))])
 		lines.append("%d coup%s (galeries, pioche, truelle)" % [cd.ops, "s" if cd.ops > 1 else ""])
 		lines.append("Une galerie traverse le bloc" if cd.crosses else "⚠ Aucune galerie ne traverse le bloc de part en part")
 		return lines
 	if o.type == "cave":
 		# [CAVERNE 1.84]
 		var cd := DrawnLevel.cave_data(o)
-		lines.append("Graine %d   ·   %d colonnes   ·   %d étages" % [int(DrawnLevel.shape_prop(o, "seed")), int(DrawnLevel.shape_prop(o, "columns")), int(DrawnLevel.shape_prop(o, "lanes"))])
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°77
+		#   avant : « "Graine %d   ·   %d colonnes   ·   %d étages" »
+		lines.append("Variante %d   ·   %d colonnes   ·   %d étages" % [int(DrawnLevel.shape_prop(o, "seed")), int(DrawnLevel.shape_prop(o, "columns")), int(DrawnLevel.shape_prop(o, "lanes"))])
 		var amp := DrawnLevel.shape_prop(o, "amp")
 		lines.append("Plate" if amp < 1.0 else "Sinuosité %d px (vagues de %.1f colonnes)" % [int(amp), DrawnLevel.shape_prop(o, "wave")])
-		lines.append("Entrée : étage %d   ·   sortie : étage %d" % [int(DrawnLevel.shape_prop(o, "entry")) + 1, int(DrawnLevel.shape_prop(o, "exit")) + 1])
-		lines.append("Plan vérifié : aucun cul-de-sac" if cd.ok else "Attention : plan non vérifié, essaie une autre graine")
+		lines.append("Entrée : étage %d   ·   sortie : étage %d" % [int(DrawnLevel.shape_prop(o, "entry")) + 1, int(DrawnLevel.shape_prop(o, "exit")) + 1])
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°77
+		#   avant : « "Attention : plan non vérifié, essaie une autre graine" »
+		lines.append("Plan vérifié : aucun cul-de-sac" if cd.ok else "Attention : plan non vérifié, essaie une autre variante")
 		return lines
 	var dims: Array = SHAPE_STRETCH.get(o.type, [])
 	var parts: Array = []
@@ -2987,14 +3015,14 @@ func _shape_stats(o: Dictionary) -> Array:
 		"bend":
 			lines.append("Virage de %d°" % int(DrawnLevel.shape_prop(o, "angle")))
 		"slope":
-			lines.append("Boosts : force %d %%" % int(round(DrawnLevel.shape_prop(o, "strength") * 100.0)))
+			lines.append("Boosts : force %d %%" % int(round(DrawnLevel.shape_prop(o, "strength") * 100.0)))
 		"ceiling":
-			lines.append("Accrochable au grappin" if DrawnLevel.shape_prop(o, "hook") > 0.5 else "Lisse : le grappin ne s'y accroche pas")
+			lines.append("Accrochable au grappin" if DrawnLevel.shape_prop(o, "hook") > 0.5 else "Lisse : le grappin ne s'y accroche pas")
 		"piece":
 			# [COPIES DU JEU 1.92]
 			var fr: Rect2 = DrawnLevel.shape_geometry(o).frame
 			lines.append("Copié d'un niveau du jeu   ·   %d × %d px" % [int(fr.size.x), int(fr.size.y)])
-			lines.append("Accrochable au grappin" if DrawnLevel.shape_prop(o, "hook") > 0.5 else "Lisse : le grappin ne s'y accroche pas")
+			lines.append("Accrochable au grappin" if DrawnLevel.shape_prop(o, "hook") > 0.5 else "Lisse : le grappin ne s'y accroche pas")
 		# [FORMES 2 1.86]
 		"balcony":
 			lines.append("Dessous accrochable au grappin")
@@ -3003,7 +3031,7 @@ func _shape_stats(o: Dictionary) -> Array:
 		# [GROS BLOCS 1.89]
 		"void":
 			var n := int(DrawnLevel.shape_prop(o, "eggs"))
-			lines.append("Pas d'œufs : on retombe sur la rampe d'en bas" if n == 0 else "%d œuf%s jusqu'au balcon d'en face" % [n, "s" if n > 1 else ""])
+			lines.append("Pas d'œufs : on retombe sur la rampe d'en bas" if n == 0 else "%d œuf%s jusqu'au balcon d'en face" % [n, "s" if n > 1 else ""])
 		"pillars":
 			lines.append("%d piliers   ·   trous de %d px" % [int(DrawnLevel.shape_prop(o, "count")), int(DrawnLevel.shape_prop(o, "gap"))])
 			lines.append("Plafonds-guides lisses au-dessus des trous" if DrawnLevel.shape_prop(o, "guides") > 0.5 else "Sans plafonds-guides")
@@ -3012,7 +3040,11 @@ func _shape_stats(o: Dictionary) -> Array:
 		"endless":
 			var ty := int(DrawnLevel.shape_prop(o, "type"))
 			var name: String = DrawnLevel.ENDLESS_TYPES[DrawnLevel.endless_type(o)]   # (bloc « Île + trou »)
-			lines.append(("Au hasard (graine %d) : %s" % [int(DrawnLevel.shape_prop(o, "seed")), name.to_lower()]) if ty < 0 else "Type : %s (graine %d)" % [name.to_lower(), int(DrawnLevel.shape_prop(o, "seed"))])
+			# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°77
+			#   avant : « "Au hasard (graine %d) : %s" »
+			# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°77
+			#   avant : « "Type : %s (graine %d)" »
+			lines.append(("Au hasard (variante %d) : %s" % [int(DrawnLevel.shape_prop(o, "seed")), name.to_lower()]) if ty < 0 else "Type : %s (variante %d)" % [name.to_lower(), int(DrawnLevel.shape_prop(o, "seed"))])
 			lines.append("Île de %d px" % int(DrawnLevel.shape_prop(o, "island")))
 	if absf(float(o.rot)) > 0.01:
 		lines.append("Tournée de %d°" % int(round(rad_to_deg(float(o.rot)))))
@@ -3076,7 +3108,7 @@ func _shape_settings(col: VBoxContainer, o: Dictionary) -> void:
 			"slope":
 				_slider_row(col, "Force des boosts", 0.0, 1.0, 0.05, DrawnLevel.shape_prop(o, "strength"), func(v): _set_obj("strength", v, true), func(v): return "%d %%" % int(round(v * 100.0)))
 			"ceiling":
-				_icon_toggle("accrochable", _icon_row(col), "Accrochable", "Stalactites dessous : le grappin s'y accroche (sinon plafond lisse).",
+				_icon_toggle("accrochable", _icon_row(col), "Accrochable", "Stalactites dessous : le grappin s'y accroche (sinon plafond lisse).",
 					DrawnLevel.shape_prop(o, "hook") > 0.5, func(on): _set_obj("hook", on, true))
 		_slider_row(col, "Angle", -180.0, 180.0, 15.0 if magnet else 1.0, wrapf(rad_to_deg(o.rot), -180.0, 180.0), func(v): _set_obj("rot", deg_to_rad(v)))
 		_spin_row(col, "X", o.pos.x, func(v): _set_obj("pos", Vector2(v, DrawnLevel.objects[_sel.index].pos.y)))
@@ -3123,7 +3155,7 @@ func _big_settings(col: VBoxContainer, o: Dictionary) -> void:
 				_slider_row(col, "Chute", 0.0, 2500.0, 50.0, DrawnLevel.shape_prop(o, "h"), func(v): _set_obj("h", v, true), func(v): return "%d px" % int(v))
 		"pillars":
 			_slider_row(col, "Piliers", 1, 6, 1, DrawnLevel.shape_prop(o, "count"), func(v): _set_obj("count", float(v), true), func(v): return "%d" % int(v))
-			_icon_toggle("accrochable", _icon_row(col), "Plafonds-guides", "Plafonds lisses au-dessus des trous : si Pinpouin arrive trop vite, il glisse dessous au lieu de rater le pilier.",
+			_icon_toggle("accrochable", _icon_row(col), "Plafonds-guides", "Plafonds lisses au-dessus des trous : si Pinpouin arrive trop vite, il glisse dessous au lieu de rater le pilier.",
 				DrawnLevel.shape_prop(o, "guides") > 0.5, func(on): _set_obj("guides", on, true))
 			if expert:
 				_slider_row(col, "Pilier", 700.0, 3000.0, 50.0, DrawnLevel.shape_prop(o, "w"), func(v): _set_obj("w", v, true), func(v): return "%d px" % int(v))
@@ -3136,7 +3168,9 @@ func _big_settings(col: VBoxContainer, o: Dictionary) -> void:
 			_slider_row(col, "Type", -1, DrawnLevel.ENDLESS_TYPES.size() - 1, 1, DrawnLevel.shape_prop(o, "type"), func(v): _set_obj("type", float(v), true),
 				func(v): return "Au hasard 🎲" if int(v) < 0 else DrawnLevel.ENDLESS_TYPES[int(v)])
 			var r2 := _icon_row(col)
-			var dice := _icon_choice("de", r2, "Autre tirage", "Tire une autre graine : d'autres mesures (et un autre type si « Au hasard »).", false, "Autre")
+			# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°77
+			#   avant : « "Tire une autre graine : d'autres mesures »
+			var dice := _icon_choice("de", r2, "Autre tirage", "Une autre variante : d'autres mesures (et un autre type si « Au hasard »).", false, "Autre")
 			dice.pressed.connect(func():
 				_push_undo()
 				var it: Dictionary = DrawnLevel.objects[_sel.index]
@@ -3174,7 +3208,7 @@ func _cliff_settings(col: VBoxContainer, o: Dictionary) -> void:
 	_icon_toggle("prise_auto", row, "Prise automatique", "Une prise de grappin au-dessus de la paroi pour grimper la falaise.",
 		on, func(v): _set_obj("holds", v, true); _rebuild_settings.call_deferred())
 	if on:
-		_icon_choice("detacher", row, "Détacher la prise", "La prise devient une prise normale : touche-la ensuite pour la déplacer, la tourner ou la supprimer.", false, "Détacher").pressed.connect(_detach_cliff_holds)
+		_icon_choice("detacher", row, "Détacher la prise", "La prise devient une prise normale : touche-la ensuite pour la déplacer, la tourner ou la supprimer.", false, "Détacher").pressed.connect(_detach_cliff_holds)
 
 
 func _detach_cliff_holds() -> void:
@@ -3189,7 +3223,7 @@ func _detach_cliff_holds() -> void:
 		DrawnLevel.hooks.append(DrawnLevel.make_hook(hp))
 	o.props.holds = false
 	_changed()
-	_flash("Prise détachée : touche-la pour la déplacer.")
+	_flash("Prise détachée : touche-la pour la déplacer.")
 	_rebuild_settings()
 
 
@@ -3198,10 +3232,10 @@ func _detach_cliff_holds() -> void:
 ## L'Œuf, avec une prise de grappin par marche. Nombre de plateformes en
 ## Simple ; montée d'une marche à l'autre en Expert.
 func _stal_settings(col: VBoxContainer, o: Dictionary) -> void:
-	_slider_row(col, "Série : plateformes", 2.0, float(DrawnLevel.STAL_SERIES_MAX), 1.0, float(stal_count),
+	_slider_row(col, "Série : plateformes", 2.0, float(DrawnLevel.STAL_SERIES_MAX), 1.0, float(stal_count),
 		func(v): stal_count = int(v), func(v): return "%d" % int(v))
 	if expert:
-		_slider_row(col, "Série : montée", 400.0, 1200.0, 20.0, stal_rise,
+		_slider_row(col, "Série : montée", 400.0, 1200.0, 20.0, stal_rise,
 			func(v): stal_rise = v, func(v): return "%d px" % int(v))
 	var b := _icon_choice("serie", _icon_row(col), "Série", "Ajoute un escalier de plateformes (une à droite, une à gauche, de plus en plus haut) avec une prise de grappin par marche.", false, "Série")
 	b.pressed.connect(func():
@@ -3269,7 +3303,9 @@ func _cave_settings(col: VBoxContainer, o: Dictionary) -> void:
 		info.custom_minimum_size = Vector2(220, 0)
 		info.add_theme_color_override("font_color", Color.WHITE)
 		col.add_child(info)
-		var free_b := _icon_choice("de", _icon_row(col), "Caverne réglable", "Oublie les réglages d'origine : la caverne se règle comme les autres (graine, longueur, étages…).", false, "Réglable")
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°77
+		#   avant : « (graine, longueur, étages…) »
+		var free_b := _icon_choice("de", _icon_row(col), "Caverne réglable", "Oublie les réglages d'origine : la caverne se règle comme les autres (variante, longueur, étages…).", false, "Réglable")
 		free_b.pressed.connect(func():
 			_push_undo()
 			DrawnLevel.objects[_sel.index].props.erase("cfg")
@@ -3277,7 +3313,9 @@ func _cave_settings(col: VBoxContainer, o: Dictionary) -> void:
 			_rebuild_settings())
 		return
 	var row := _icon_row(col)
-	var dice := _icon_choice("de", row, "Autre caverne", "Tire une autre graine : une nouvelle caverne de même taille.", false, "Autre")
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°77
+	#   avant : « "Tire une autre graine : une nouvelle caverne de même taille." »
+	var dice := _icon_choice("de", row, "Autre caverne", "Une autre variante : une nouvelle caverne de même taille.", false, "Autre")
 	dice.pressed.connect(func():
 		_push_undo()
 		DrawnLevel.objects[_sel.index].props.seed = float(randi_range(1, 99999))
@@ -3307,7 +3345,9 @@ func _cave_settings(col: VBoxContainer, o: Dictionary) -> void:
 		_slider_row(col, "Étage d'entrée", 1, lanes, 1, DrawnLevel.shape_prop(o, "entry") + 1.0, func(v): _set_cave("entry", float(v) - 1.0), func(v): return "%d" % int(v))
 		_slider_row(col, "Étage de sortie", 1, lanes, 1, DrawnLevel.shape_prop(o, "exit") + 1.0, func(v): _set_cave("exit", float(v) - 1.0), func(v): return "%d" % int(v))
 		_slider_row(col, "Vagues", 1.0, 6.0, 0.5, DrawnLevel.shape_prop(o, "wave"), func(v): _set_cave("wave", v), func(v): return "%.1f colonnes" % v)
-		_spin_row(col, "Graine", DrawnLevel.shape_prop(o, "seed"), func(v): _set_cave("seed", float(clampi(int(v), 1, 99999))))
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°77
+		#   avant : « _spin_row(col, "Graine", »
+		_spin_row(col, "Variante", DrawnLevel.shape_prop(o, "seed"), func(v): _set_cave("seed", float(clampi(int(v), 1, 99999))))
 		_spin_row(col, "X", o.pos.x, func(v): _set_obj("pos", Vector2(v, DrawnLevel.objects[_sel.index].pos.y)))
 		_spin_row(col, "Y", o.pos.y, func(v): _set_obj("pos", Vector2(DrawnLevel.objects[_sel.index].pos.x, v)))
 
@@ -3325,10 +3365,10 @@ var carve_brush: float = 160.0           # rayon de la pioche / truelle
 var _carving := false
 var _carve_pts := PackedVector2Array()   # points du geste (monde)
 const CARVE_HINTS := {
-	"tunnel": "Trace la galerie avec le doigt : elle suit ton trait (deux doigts pour bouger la vue).",
+	"tunnel": "Trace la galerie avec le doigt : elle suit ton trait (deux doigts pour bouger la vue).",
 	"dig": "Frotte pour creuser la roche à la pioche (deux doigts pour bouger la vue).",
 	"fill": "Frotte pour reboucher à la truelle (seulement dans le bloc).",
-	"outline": "Dessine le contour du bloc d'un seul trait : il se ferme tout seul.",
+	"outline": "Dessine le contour du bloc d'un seul trait : il se ferme tout seul.",
 }
 
 
@@ -3451,7 +3491,7 @@ func _finish_carve() -> void:
 	_push_undo()
 	var ops: Array = (o.props.get("ops", []) as Array).duplicate()
 	if ops.size() >= DrawnLevel.CARVE_MAX_OPS:
-		_flash("Ce bloc a déjà beaucoup de coups : utilise « Tout reboucher » ou un autre bloc.")
+		_flash("Ce bloc a déjà beaucoup de coups : utilise « Tout reboucher » ou un autre bloc.")
 		_undo.pop_back()
 		return
 	ops.append({"k": carve_tool, "r": clampf(r, DrawnLevel.CARVE_R_MIN, DrawnLevel.CARVE_R_MAX), "p": flat})
@@ -3466,14 +3506,14 @@ func _finish_carve() -> void:
 func _finish_outline(i: int, local: PackedVector2Array) -> void:
 	var poly := DrawnLevel._chaikin(DrawnLevel._simplify(local, 16.0))
 	if poly.size() < 3 or Geometry2D.triangulate_polygon(poly).is_empty():
-		_flash("Contour trop petit ou qui se croise : dessine une boucle simple.")
+		_flash("Contour trop petit ou qui se croise : dessine une boucle simple.")
 		queue_redraw()
 		return
 	var r := Rect2(poly[0], Vector2.ZERO)
 	for p in poly:
 		r = r.expand(p)
 	if r.size.x < DrawnLevel.CARVED_MIN or r.size.y < DrawnLevel.CARVED_MIN:
-		_flash("Contour trop petit : le bloc fait au moins %d px." % int(DrawnLevel.CARVED_MIN))
+		_flash("Contour trop petit : le bloc fait au moins %d px." % int(DrawnLevel.CARVED_MIN))
 		queue_redraw()
 		return
 	_push_undo()
@@ -3570,7 +3610,7 @@ func _fill_level_with_block() -> void:
 		DrawnLevel.add_object(DrawnLevel.make_object("start", r.position + rooms[0] + Vector2(0, DrawnLevel.FILL_ROOM_R - 90.0)))
 		if DrawnLevel.first_object("finish").is_empty():
 			DrawnLevel.add_object(DrawnLevel.make_object("finish", r.position + rooms[1] + Vector2(0, DrawnLevel.FILL_ROOM_R - 220.0)))
-		msg = "Départ à gauche, arrivée à droite : relie-les en traçant des galeries."
+		msg = "Départ à gauche, arrivée à droite : relie-les en traçant des galeries."
 	o.props.ops = ops
 	_changed()
 	_select({"kind": "obj", "index": i})
@@ -3624,7 +3664,7 @@ func _carved_settings(col: VBoxContainer, o: Dictionary) -> void:
 			DrawnLevel.objects[_sel.index].props.base = bname
 			_changed()
 			_rebuild_settings())
-	var fb := _icon_choice("bloc_libre", grid, "Forme libre", "Dessine le contour du bloc d'un seul trait : il se ferme tout seul.", true)
+	var fb := _icon_choice("bloc_libre", grid, "Forme libre", "Dessine le contour du bloc d'un seul trait : il se ferme tout seul.", true)
 	fb.button_pressed = carve_tool == "outline" or str(o.props.get("base", "")) == "free"
 	fb.pressed.connect(func(): _set_carve_tool("outline"))
 	# outils de taille
@@ -3639,7 +3679,7 @@ func _carved_settings(col: VBoxContainer, o: Dictionary) -> void:
 		var which: String = tt[0]
 		b.pressed.connect(func(): _set_carve_tool("" if carve_tool == which else which))
 	if carve_tool != "":
-		_icon_choice("fini", _icon_row(col), "Fini", "Arrêter de tailler : le doigt déplace de nouveau le bloc.", false, "Fini").pressed.connect(func(): _set_carve_tool(""))
+		_icon_choice("fini", _icon_row(col), "Fini", "Arrêter de tailler : le doigt déplace de nouveau le bloc.", false, "Fini").pressed.connect(func(): _set_carve_tool(""))
 	# largeur de la galerie / taille de la pioche
 	var sizes: Dictionary = DrawnLevel.CARVE_WIDTHS if carve_tool != "dig" and carve_tool != "fill" else DrawnLevel.CARVE_BRUSHES
 	var cur_size: float = carve_width if sizes == DrawnLevel.CARVE_WIDTHS else carve_brush
@@ -3671,9 +3711,9 @@ func _carved_settings(col: VBoxContainer, o: Dictionary) -> void:
 	warn.add_theme_color_override("font_color", Color(0.7, 1.0, 0.7) if cd.crosses else Color(1.0, 0.8, 0.4))
 	col.add_child(warn)
 	# [PANNEAU 1.87] actions principales du bloc dans les actions fixes du bas
-	_icon_choice("remplir", _settings_footer, "Remplir le niveau", "Le bloc grandit pour couvrir tout le niveau : on peut faire un niveau entier dans la roche.", false, "Remplir").pressed.connect(_fill_level_with_block)
+	_icon_choice("remplir", _settings_footer, "Remplir le niveau", "Le bloc grandit pour couvrir tout le niveau : on peut faire un niveau entier dans la roche.", false, "Remplir").pressed.connect(_fill_level_with_block)
 	if cd.ops > 0:
-		var clr := _icon_choice("reboucher", _settings_footer, "Tout reboucher", "Enlève toutes les galeries : le bloc redevient plein.", false, "Reboucher")
+		var clr := _icon_choice("reboucher", _settings_footer, "Tout reboucher", "Enlève toutes les galeries : le bloc redevient plein.", false, "Reboucher")
 		clr.pressed.connect(func():
 			_push_undo()
 			DrawnLevel.objects[_sel.index].props.ops = []
@@ -3688,12 +3728,12 @@ func _carved_settings(col: VBoxContainer, o: Dictionary) -> void:
 ## le temps devient l'or du niveau (DrawnLevel.record_validation)
 func _on_validate() -> void:
 	if not DrawnLevel.is_playable():
-		_flash("Dessine d'abord un sol (ou creuse une caverne taillée) !")
+		_flash("Dessine d'abord un sol (ou creuse une caverne taillée) !")
 		return
 	if DrawnLevel.level_type() == "free":
 		# [RÈGLES 1.90] glisse libre : pas d'arrivée, pas de chrono, rien à finir
 		_refresh_steps()
-		_flash("✔ Glisse libre : rien à finir, ton niveau se partage tel quel (Mes niveaux → Partager).")
+		_flash("✔ Glisse libre : rien à finir, ton niveau se partage tel quel (Mes niveaux → Partager).")
 		return
 	DrawnLevel.save()
 	DrawnLevel.validating = true
@@ -3770,20 +3810,20 @@ func _steps() -> Array:
 	var finish_ok: bool = not fi.is_empty() or (playable and (not cave_only or (ends[1] as Vector2).is_finite()))
 	return [
 		["Sol ou grotte", playable, "",
-			"Outil Dessiner : trace le sol avec le doigt. Ou onglet Blocs de la palette : Caverne taillée, puis « Remplir »."],
+			"Outil Dessiner : trace le sol avec le doigt. Ou onglet Blocs de la palette : Caverne taillée, puis « Remplir »."],
 		["Départ", start_ok, "posé" if not st.is_empty() else "automatique",
-			"Sans objet Départ, Pinpouin part au début du premier sol. Pour choisir : palette Objets, Départ."],
+			"Sans objet Départ, Pinpouin part au début du premier sol. Pour choisir : palette Objets, Départ."],
 		["Arrivée", finish_ok, "posée" if not fi.is_empty() else "automatique",
-			"Sans objet Arrivée, elle est au bout du dernier sol. Pour choisir : palette Objets, Arrivée."] if DrawnLevel.level_type() == "course" else
+			"Sans objet Arrivée, elle est au bout du dernier sol. Pour choisir : palette Objets, Arrivée."] if DrawnLevel.level_type() == "course" else
 		# [RÈGLES 1.90] glisse libre / défi figures : pas d'arrivée
 		["Arrivée", playable, "aucune (%s)" % DrawnLevel.LEVEL_TYPE_NAMES[DrawnLevel.level_type()].to_lower(),
-			"Ton niveau est en %s : il n'a pas d'arrivée. Pour en faire une course : bouton Niveau en haut." % DrawnLevel.LEVEL_TYPE_NAMES[DrawnLevel.level_type()].to_lower()],
+			"Ton niveau est en %s : il n'a pas d'arrivée. Pour en faire une course : bouton Niveau en haut." % DrawnLevel.LEVEL_TYPE_NAMES[DrawnLevel.level_type()].to_lower()],
 		["Tester", playable and DrawnLevel.tested_hash == DrawnLevel.content_hash(), "",
 			"Touche TESTER (en bas à droite) pour jouer ton niveau depuis le départ."],
 		["Valider", DrawnLevel.is_validated(), "",
-			{"course": "Touche Valider (la médaille) et finis ton niveau : ton temps devient l'or et tu peux le partager.",
-			"tricks": "Touche Valider (la médaille) et fais le défi : tes points deviennent l'or et tu peux le partager.",
-			"free": "Un niveau en glisse libre n'a rien à finir : il se partage tel quel."}[DrawnLevel.level_type()]],
+			{"course": "Touche Valider (la médaille) et finis ton niveau : ton temps devient l'or et tu peux le partager.",
+			"tricks": "Touche Valider (la médaille) et fais le défi : tes points deviennent l'or et tu peux le partager.",
+			"free": "Un niveau en glisse libre n'a rien à finir : il se partage tel quel."}[DrawnLevel.level_type()]],
 	]
 
 
@@ -3897,7 +3937,7 @@ func _show_start_screen(root: Control) -> void:
 	col.add_theme_constant_override("separation", 16)
 	panel.add_child(col)
 	var title := Label.new()
-	title.text = "Comment veux-tu commencer ton niveau ?"
+	title.text = "Comment veux-tu commencer ton niveau ?"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", Menu21.FONT_BOLD)
 	title.add_theme_font_size_override("font_size", 28)
@@ -3906,7 +3946,7 @@ func _show_start_screen(root: Control) -> void:
 	row.add_theme_constant_override("separation", 18)
 	col.add_child(row)
 	for card in [["LevelRandomFlat", "Dessiner un sol", "Trace le sol au doigt, ajoute tremplins et grappins", "Trace le sol avec le doigt, puis ajoute tremplins, grappins, boosts…", "sol"],
-			["LevelGruyereSurprise", "Niveau en grotte", "Un bloc de glace à creuser", "Un grand bloc de glace à creuser : départ et arrivée déjà posés, trace les galeries entre les deux.", "grotte"],
+			["LevelGruyereSurprise", "Niveau en grotte", "Un bloc de glace à creuser", "Un grand bloc de glace à creuser : départ et arrivée déjà posés, trace les galeries entre les deux.", "grotte"],
 			["LevelRandomNiceSlope", "Partir d'un exemple", "Un petit niveau prêt à modifier", "Un petit niveau tout prêt (sol, tremplin, trou, boost, arrivée) à modifier comme tu veux.", "exemple"]]:
 		var b := Menu21.card(card[0], card[1], card[2], 24)
 		b.focus_mode = Control.FOCUS_NONE
@@ -3950,7 +3990,7 @@ func _start_with(which: String) -> void:
 			_changed()
 			_frame_content()
 			_set_tool(Tool.SELECT)
-			_flash("Voici un petit niveau d'exemple : touche un élément pour le régler, ou TESTER pour le jouer.")
+			_flash("Voici un petit niveau d'exemple : touche un élément pour le régler, ou TESTER pour le jouer.")
 	_update_steps_visibility()
 	queue_redraw()
 	if not bool(DrawnLevel.pref("tour_done", false)):
@@ -3988,11 +4028,11 @@ func _build_example_level() -> void:
 
 ## [cible, texte] : cible = "outils", "palette", "selection", "etapes", "tester"
 const TOUR := [
-	["outils", "Salut, c'est Pinpouin ! En bas, tes outils : Dessiner le sol, poser des Objets, Choisir un élément pour le régler, la Gomme, et Bouger la vue."],
-	["objets", "Avec Objets, choisis dans la palette (tremplins, grappins, boosts, grottes…) : en touchant le niveau, tu vois l'objet avant de le lâcher."],
-	["selection", "Avec Choisir, touche un élément : son panneau s'ouvre à droite pour le régler, le copier ou l'enlever."],
-	["etapes", "Ici, les Étapes : ce qui reste à faire pour finir ton niveau. Touche une étape pour savoir comment faire."],
-	["tester", "Et TESTER pour jouer ton niveau ! Garde le doigt appuyé sur un bouton pour savoir à quoi il sert. Amuse-toi bien !"],
+	["outils", "Salut, c'est Pinpouin ! En bas, tes outils : Dessiner le sol, poser des Objets, Choisir un élément pour le régler, la Gomme, et Bouger la vue."],
+	["objets", "Avec Objets, choisis dans la palette (tremplins, grappins, boosts, grottes…) : en touchant le niveau, tu vois l'objet avant de le lâcher."],
+	["selection", "Avec Choisir, touche un élément : son panneau s'ouvre à droite pour le régler, le copier ou l'enlever."],
+	["etapes", "Ici, les Étapes : ce qui reste à faire pour finir ton niveau. Touche une étape pour savoir comment faire."],
+	["tester", "Et TESTER pour jouer ton niveau ! Garde le doigt appuyé sur un bouton pour savoir à quoi il sert. Amuse-toi bien !"],
 ]
 
 
@@ -4071,7 +4111,7 @@ func _show_tour_step() -> void:
 	btns.add_child(count)
 	var skip := _button("Passer", btns, 100)
 	skip.pressed.connect(_end_tour)
-	var nxt := _button("Suivant" if _tour_step < TOUR.size() - 1 else "C'est parti !", btns, 140)
+	var nxt := _button("Suivant" if _tour_step < TOUR.size() - 1 else "C'est parti !", btns, 140)
 	nxt.pressed.connect(func():
 		_tour_step += 1
 		if _tour_step >= TOUR.size():
@@ -4155,13 +4195,13 @@ var _preview_holder: VBoxContainer = null
 
 const TYPE_ICONS := {"course": "type_course", "free": "type_libre", "tricks": "type_figures"}
 const TYPE_WORDS := {"course": "Course", "free": "Libre", "tricks": "Figures"}
-const TYPE_TIPS := {"course": "Du départ à l'arrivée : chrono et médailles au temps.",
-	"free": "Pas d'arrivée : on glisse et on fait des figures aussi longtemps qu'on veut.",
-	"tricks": "Un chrono pour faire le plus de points de figures (en mode Chill : glisse libre)."}
+const TYPE_TIPS := {"course": "Du départ à l'arrivée : chrono et médailles au temps.",
+	"free": "Pas d'arrivée : on glisse et on fait des figures aussi longtemps qu'on veut.",
+	"tricks": "Un chrono pour faire le plus de points de figures (en mode Chill : glisse libre)."}
 const SKY_ICONS := {"day": "ciel_jour", "dawn": "ciel_aube", "sunset": "ciel_couchant", "night": "ciel_nuit", "cycle": "ciel_cycle"}
 const SKY_WORDS := {"day": "Jour", "dawn": "Aube", "sunset": "Couchant", "night": "Nuit", "cycle": "Temps"}
 const MUSIC_ICONS := {"surf": "musique_glisse", "hope": "musique_espoir", "none": "musique_aucune"}
-const MUSIC_TIPS := {"surf": "La musique des niveaux (8 Bit Surf).", "hope": "Le thème du menu (A Bit Of Hope), plus doux.", "none": "Pas de musique : on n'entend que la glisse."}
+const MUSIC_TIPS := {"surf": "La musique des niveaux (8 Bit Surf).", "hope": "Le thème du menu (A Bit Of Hope), plus doux.", "none": "Pas de musique : on n'entend que la glisse."}
 
 
 func _open_level_window() -> void:
@@ -4193,7 +4233,7 @@ func _open_level_window() -> void:
 	outer.add_theme_constant_override("separation", 10)
 	panel.add_child(outer)
 	var title := Label.new()
-	title.text = "Niveau : règles et ambiance"
+	title.text = "Niveau : règles et ambiance"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_override("font", Menu21.FONT_BOLD)
 	title.add_theme_font_size_override("font_size", 28)
@@ -4249,7 +4289,7 @@ func _set_level_rule(kind: String, key: String, value, reopen := true) -> void:
 		DrawnLevel.set_ambiance(key, value)
 	_changed()
 	if kind == "rules" and DrawnLevel.content_hash() != old_hash:
-		_flash("Type de niveau changé : records et validation repartent de zéro (Annuler pour revenir).")
+		_flash("Type de niveau changé : records et validation repartent de zéro (Annuler pour revenir).")
 	if reopen:
 		_open_level_window.call_deferred()
 	elif _preview_holder != null and is_instance_valid(_preview_holder):
@@ -4290,17 +4330,17 @@ func _build_rules_column(col: VBoxContainer) -> void:
 	kid.custom_minimum_size = Vector2(290, 0)
 	kid.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0))
 	kid.add_theme_font_size_override("font_size", 14)
-	kid.text = "Après 2 chutes au même trou, un enfant repart plus loin : sur le pont magique suivant si tu en as posé (palette Objets → Pont magique), sinon sur le sol d'après."
+	kid.text = "Après 2 chutes au même trou, un enfant repart plus loin : sur le pont magique suivant si tu en as posé (palette Objets → Pont magique), sinon sur le sol d'après."
 	col.add_child(kid)
 	var r2 := _icon_row(col)
-	var put := _icon_choice("palette_bridge", r2, "Poser un pont magique", "Ouvre la palette Objets avec le pont magique choisi : touche le niveau pour le poser.", false, "Poser")
+	var put := _icon_choice("palette_bridge", r2, "Poser un pont magique", "Ouvre la palette Objets avec le pont magique choisi : touche le niveau pour le poser.", false, "Poser")
 	put.pressed.connect(func():
 		_close_level_window()
 		_palette_tab = 0   # onglet Objets
 		palette_item = "bridge"
 		_set_tool(Tool.HOOK)
 		_build_palette()
-		_flash("Pont magique : touche le sol là où Pinpouin doit réapparaître."))
+		_flash("Pont magique : touche le sol là où Pinpouin doit réapparaître."))
 
 
 ## Durée du défi : réglée en glissant (pas de reconstruction de la fenêtre à
@@ -4324,7 +4364,7 @@ func _build_ambiance_column(col: VBoxContainer) -> void:
 	var row := _icon_row(col)
 	for st in DrawnLevel.SKY_TIMES:
 		var id: String = st[0]
-		var tip := "Le ciel de l'aube à la nuit, du départ jusqu'au bout du niveau." if id == "cycle" else "Ciel fixe : %s." % str(st[1]).to_lower()
+		var tip := "Le ciel de l'aube à la nuit, du départ jusqu'au bout du niveau." if id == "cycle" else "Ciel fixe : %s." % str(st[1]).to_lower()
 		var b := _icon_choice(SKY_ICONS[id], row, str(st[1]), tip, true, SKY_WORDS[id])
 		b.custom_minimum_size = Vector2(58, 58)
 		b.button_pressed = id == sky
@@ -4336,7 +4376,7 @@ func _build_ambiance_column(col: VBoxContainer) -> void:
 	# thèmes du fond : -1 = au choix du joueur
 	# [MENUS 2.1] fonds : boutons visibles d'un coup (avant : un curseur à
 	# crans), « Au choix du joueur » en premier
-	for k in [["glacier", "Fond : bas du glacier", Settings.BG_GLACIER_THEMES], ["far", "Fond : ciel lointain", Settings.BG_SKY_THEMES]]:
+	for k in [["glacier", "Fond : bas du glacier", Settings.BG_GLACIER_THEMES], ["far", "Fond : ciel lointain", Settings.BG_SKY_THEMES]]:
 		var themes: Array = k[2]
 		var key: String = k[0]
 		col.add_child(Menu21.section_label(k[1], 18))
@@ -4364,7 +4404,7 @@ func _build_ambiance_column(col: VBoxContainer) -> void:
 	note.custom_minimum_size = Vector2(290, 0)
 	note.add_theme_color_override("font_color", Color(0.7, 0.8, 0.95))
 	note.add_theme_font_size_override("font_size", 13)
-	note.text = "Décors automatiques : igloos, buissons et glaçons posés en jeu sur les sols (pas dans l'éditeur). Un joueur qui coche « Toujours mon fond » (Options) garde son fond et le ciel de jour."
+	note.text = "Décors automatiques : igloos, buissons et glaçons posés en jeu sur les sols (pas dans l'éditeur). Un joueur qui coche « Toujours mon fond » (Options) garde son fond et le ciel de jour."
 	col.add_child(note)
 
 
@@ -4415,7 +4455,7 @@ func _sky_preview() -> Control:
 		lab.add_theme_color_override("font_outline_color", Color(0.05, 0.08, 0.2))
 		lab.add_theme_constant_override("outline_size", 5)
 		box.add_child(lab)
-	box.set_meta("tip", ["Aperçu", "Le fond du niveau avec ce ciel et ces thèmes (au choix du joueur : ceux de tes Options).", ""])
+	box.set_meta("tip", ["Aperçu", "Le fond du niveau avec ce ciel et ces thèmes (au choix du joueur : ceux de tes Options).", ""])
 	return box
 
 

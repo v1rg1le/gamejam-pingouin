@@ -770,12 +770,16 @@ func start_tutorial_final() -> void:
 
 
 # --- [AIDE 1.7] Carte d'aide en début de niveau ------------------------------------
-const START_HELP_TEXT = "Avancer : {move_right}    Reculer : {move_left}\nSauter : {jump}    PUMP : {pump}  (dans les descentes)\nGrappin : {hook}    Tirer : {pull}\nFigure : {trix}    Rotation : {rotate_trigo} / {rotate_horaire}"
+# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°29
+#   avant : « Rotation : {rotate_trigo} / {rotate_horaire} »
+const START_HELP_TEXT = "Avancer : {move_right}    Reculer : {move_left}\nSauter : {jump}    PUMP : {pump}  (dans les descentes)\nGrappin : {hook}    Tirer : {pull}\nFigure : {trix}    Tourner : {rotate_trigo} / {rotate_horaire}"
 # [SCORE 1.13] aide de départ : rappel de la règle « 1 s = 100 pts = 1 figure »
-const START_HELP_SCORE = "\n\nSCORE = vitesse + figures  (1 seconde gagnée = 100 pts = 1 figure)\nFigures et vrilles comptent si tu atterris bien !"
+# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°30
+#   avant : « "\n\nSCORE = vitesse + figures  (1 seconde gagnée = 100 pts = 1 figure)\nFigures et vri… »
+const START_HELP_SCORE = "\n\nScore = vitesse + figures. 1 s gagnée = 100 pts = 1 figure.\nUne figure ne compte que si tu atterris bien."
 
 # [MODE ENFANT 1.23] aide de départ très courte (la poussée automatique fait avancer)
-const KID_HELP_TEXT = "Pinpouin avance tout seul !\nSauter : {jump}    Grappin : {hook}\nPUMP : {pump} pour aller plus vite"
+const KID_HELP_TEXT = "Pinpouin avance tout seul !\nSauter : {jump}    Grappin : {hook}\nPUMP : {pump} pour aller plus vite"
 
 func _show_start_help() -> void:
 	# Pas dans le tuto (ses panneaux expliquent déjà tout), pas en multijoueur
@@ -785,32 +789,44 @@ func _show_start_help() -> void:
 	var text := TutorialSign.resolve_text(START_HELP_TEXT + (START_HELP_SCORE if has_finish and not Settings.is_chill() else ""))
 	# [MODES 1.25] en Chill : pas de score, on reste dans le half-pipe d'arrivée
 	if Settings.is_chill() and has_finish and _has_half_pipe():
-		text += "\n\nMode Chill : pas de chrono. Après l'arrivée,\nreste dans le half-pipe faire des figures autant que tu veux !"
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°31
+		#   avant : « "\n\nMode Chill : pas de chrono. Après l'arrivée,\nreste dans le half-pipe faire des fi… »
+		text += "\n\nPas de chrono. À l'arrivée, le half-pipe est à toi."
 	# [SANS FIN 1.32] le niveau Sans fin explique ses trous
 	if level_path.contains("LevelEndless"):
 		if not Settings.is_chill() and not level_path.ends_with("LevelEndlessChill.tscn"):
 			text += "\n\n3 VIES (têtes de Pinpouin) · médailles à 1 / 3 / 5 km"
-		text += "\n\nSANS FIN : va le plus loin possible !\nPetits trous : saute.  Grands trous : grappin sur les blocs de glace,\npuis lâche quand Pinpouin remonte pour être projeté."
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°32
+		#   avant : « "\n\nSANS FIN : va le plus loin possible !\nPetits trous : saute.  Grands trous : grapp… »
+		text += "\n\nSANS FIN : va le plus loin possible !\nPetit trou : saute. Grand trou : grappin, puis lâche en montant."
 	# [MODE ENFANT 1.23] carte courte : un enfant ne lit pas un long texte
 	if Settings.kid_mode:
 		text = TutorialSign.resolve_text(KID_HELP_TEXT)
 	# [BONUS 1.20] on prévient qu'il y a des figures bonus après l'arrivée
 	if has_finish and _has_bonus_half_pipe() and not Settings.is_chill():
-		text += "\nAprès l'arrivée : %d s de figures BONUS dans le half-pipe !" % int(BONUS_TIME)
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°34
+		#   avant : « "\nAprès l'arrivée : %d s de figures BONUS dans le half-pipe !" »
+		text += "\nAprès l'arrivée : %d s de BONUS dans le half-pipe !" % int(BONUS_TIME)
 	# [DÉFI FIGURES 1.43] 704, 917, Half-pipe en mode Score
 	var trick_attack: bool = not Settings.is_chill() and TrickAttack.has_challenge(level_path)
 	if trick_attack:
 		var secs: int = int(TrickAttack.TIME_LIMITS[level_path.get_file().get_basename()])
-		text += "\n\nDÉFI FIGURES : %d minutes pour faire le plus de points !\nFigures, vrilles, nose et combos. Évite les chutes : le saut est perdu." % (secs / 60)
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°33, NOSE -> BEAK
+		#   avant : « "\n\nDÉFI FIGURES : %d minutes pour faire le plus de points !\nFigures, vrilles, nose e… »
+		text += "\n\nDÉFI FIGURES : %d minutes, le plus de points possible !\nFigures, vrilles, BEAK et combos. Une chute fait perdre le saut." % (secs / 60)
 	# [FANTÔME SANS FIN 1.36] le Sans fin en mode Score n'est pas une « glisse tranquille »
 	var endless_score: bool = level_path.ends_with("LevelEndless.tscn") and not Settings.is_chill()
 	if endless_score and endless_ghost_meters() > 0:
-		text += "\nTon FANTÔME glisse avec toi : il est allé jusqu'à %d m, même terrain !" % endless_ghost_meters()
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°35
+		#   avant : « "\nTon FANTÔME glisse avec toi : il est allé jusqu'à %d m, même terrain !" »
+		text += "\nTon fantôme glisse avec toi : il est allé jusqu'à %d m." % endless_ghost_meters()
 	# [MENUS 2.1] (maquettes 25 et 31) la même aide, en carte « dessinée » :
 	# touches dessinées à gauche, règles du score à droite, le reste en notes.
 	# Le texte ci-dessus (`text`) n'est plus affiché mais reste construit : il
 	# sert de mémo des règles (et ReadingPause.open() existe toujours).
-	var title := "C'EST PARTI !" if has_finish or endless_score or trick_attack else "GLISSE TRANQUILLE"
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°36, le mode s'appelle Chill partout
+	#   avant : « else "GLISSE TRANQUILLE" »
+	var title := "C'EST PARTI !" if has_finish or endless_score or trick_attack else "CHILL"
 	var lname := Menu21.level_name(level_path)
 	var card := {"title": title, "sub": (lname + "  ·  " if lname != "" else "") + ("mode Chill" if Settings.is_chill() else "mode Score")}
 	if Settings.kid_mode:
@@ -819,7 +835,7 @@ func _show_start_help() -> void:
 			["Saute avec {jump}", "Le grappin s'accroche tout seul"],
 			["Pas de chute", "Un pont magique apparaît s'il le faut"]]
 		if Settings.kid_autopilot:
-			steps.append(["Tu ne touches plus ?", "Le pilote automatique joue pour toi"])
+			steps.append(["Tu ne touches plus ?", "Le pilote automatique joue pour toi"])
 		else:
 			steps.append(["PUMP {pump}", "Dans les descentes, pour aller plus vite"])
 		card["title"] = "MODE ENFANT"
@@ -832,21 +848,28 @@ func _show_start_help() -> void:
 		if trick_attack:
 			var secs2: int = int(TrickAttack.TIME_LIMITS[level_path.get_file().get_basename()])
 			card["right_title"] = "Défi figures"
-			card["right"] = ["%d minutes pour faire" % (secs2 / 60), "le plus de points !", "Figures, vrilles, nose, combos", "Une chute : le saut est perdu"]
+			# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°33 : NOSE -> BEAK ; c'est CETTE carte qui s'affiche (le texte `text` plus haut n'est qu'un mémo)
+			card["right"] = ["%d minutes pour faire" % (secs2 / 60), "le plus de points !", "Figures, vrilles, BEAK, combos", "Une chute fait perdre le saut"]
 		elif has_finish and not Settings.is_chill():
 			card["right_title"] = "Score"
-			card["right"] = ["1 s gagnée = 100 pts", "Figure = 100 pts", "Elle compte si tu atterris bien !"]
+			# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°30
+			card["right"] = ["1 s gagnée = 100 pts", "Figure = 100 pts", "Elle ne compte que si tu atterris bien"]
 			if _has_bonus_half_pipe():
-				card["right"].append("Arrivée : %d s de bonus" % int(BONUS_TIME))
+				card["right"].append("Arrivée : %d s de bonus" % int(BONUS_TIME))
 		elif level_path.contains("LevelEndless"):
 			card["right_title"] = "Sans fin"
-			card["right"] = ["Va le plus loin possible !", "Petits trous : saute", "Grands trous : grappin,", "puis lâche pour être projeté"]
+			# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°32 : « lâche en montant » comme au tuto
+			card["right"] = ["Va le plus loin possible !", "Petit trou : saute", "Grand trou : grappin,", "puis lâche en montant"]
 			if not Settings.is_chill() and not level_path.ends_with("LevelEndlessChill.tscn"):
 				card["right"].append("3 vies · médailles 1 / 3 / 5 km")
 		if Settings.is_chill() and has_finish and _has_half_pipe():
-			notes.append("Après l'arrivée, reste dans le half-pipe faire des figures autant que tu veux !")
+			# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°31
+			#   avant : « notes.append("Après l'arrivée, reste dans le half-pipe faire des figures autant que tu … »
+			notes.append("Pas de chrono. À l'arrivée, le half-pipe est à toi.")
 		if endless_score and endless_ghost_meters() > 0:
-			notes.append("Ton fantôme glisse avec toi : il est allé jusqu'à %d m, même terrain !" % endless_ghost_meters())
+			# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°35
+			#   avant : « "Ton fantôme glisse avec toi : il est allé jusqu'à %d m, même terrain !" »
+			notes.append("Ton fantôme glisse avec toi : il est allé jusqu'à %d m." % endless_ghost_meters())
 		card["notes"] = notes
 	ReadingPause.open_card(get_tree(), card)
 
@@ -1005,6 +1028,15 @@ func export_ghost_text(path: String) -> String:
 	return GHOST_TEXT_PREFIX + str(raw.size()) + ":" + Marshalls.raw_to_base64(packed) + ":FIN"
 
 
+## [TEXTES 2.20] n°48 (relecture des textes, décision de l'équipe 18/12) :
+## les 6 messages techniques d'un fantôme collé abîmé deviennent UNE phrase
+## qui dit quoi faire ; le détail part dans le journal (print).
+const GHOST_BROKEN_TEXT := "Ce fantôme ne marche pas. Demande à ton ami de le recopier."
+func _ghost_broken(detail: String) -> String:
+	print("[FANTÔME] refusé : ", detail)
+	return GHOST_BROKEN_TEXT
+
+
 ## Importe un fantôme collé. Renvoie un message à afficher au joueur.
 func import_ghost_text(text: String) -> String:
 	text = text.strip_edges()
@@ -1014,31 +1046,31 @@ func import_ghost_text(text: String) -> String:
 	var rest := text.substr(start + GHOST_TEXT_PREFIX.length())
 	var end := rest.find(":FIN")
 	if end < 0:
-		return "Fantôme incomplet : le texte a été coupé (il doit finir par :FIN)."
+		return _ghost_broken("Fantôme incomplet : le texte a été coupé (il doit finir par :FIN).")
 	rest = rest.substr(0, end)
 	# certaines messageries ajoutent des retours à la ligne : on les enlève
 	for ws in [" ", "\n", "\r", "\t"]:
 		rest = rest.replace(ws, "")
 	var sep := rest.find(":")
 	if sep < 0:
-		return "Fantôme incomplet (texte coupé ?)."
+		return _ghost_broken("Fantôme incomplet (texte coupé ?).")
 	var size := int(rest.substr(0, sep))
 	var b64 := rest.substr(sep + 1)
 	var b64_check := RegEx.create_from_string("^[A-Za-z0-9+/]+=*$")
 	if b64_check.search(b64) == null:
-		return "Fantôme abîmé (caractères en trop ?)."
+		return _ghost_broken("Fantôme abîmé (caractères en trop ?).")
 	var packed := Marshalls.base64_to_raw(b64)
 	if size <= 0 or size > 8_000_000 or packed.is_empty():
-		return "Fantôme incomplet (texte coupé ?)."
+		return _ghost_broken("Fantôme incomplet (texte coupé ?).")
 	var raw := packed.decompress(size, FileAccess.COMPRESSION_ZSTD)
 	if raw.size() != size:
-		return "Fantôme abîmé (texte coupé ?)."
+		return _ghost_broken("Fantôme abîmé (texte coupé ?).")
 	# bytes_to_var refuse les objets par défaut : un texte piégé ne peut pas
 	# exécuter de code, au pire il donne une donnée invalide (vérifiée ci-dessous)
 	var data = bytes_to_var(raw)
 	if typeof(data) != TYPE_DICTIONARY or not data.has("samples") or not data.has("level") \
 			or int(data.get("version", 0)) != GHOST_FORMAT_VERSION or typeof(data.samples) != TYPE_PACKED_FLOAT32_ARRAY:
-		return "Fantôme d'une autre version du jeu, ou abîmé."
+		return _ghost_broken("Fantôme d'une autre version du jeu, ou abîmé.")
 	var level: String = str(data.level)
 	if not level.begins_with("res://src/levels/") or not ResourceLoader.exists(level):
 		return "Ce fantôme est pour un niveau inconnu."
@@ -1050,8 +1082,8 @@ func import_ghost_text(text: String) -> String:
 	f.close()
 	_best_cache.erase(level)
 	if level.ends_with("LevelEndless.tscn"):   # [FANTÔME SANS FIN 1.36] distance, pas un temps
-		return "Défi ajouté : Sans fin, %d m.\nS'il est allé plus loin que toi, tu glisseras contre lui (mode Score), sur le même terrain." % -int(float(data.time))
-	return "Fantôme ajouté : %s en %s.\nS'il est plus rapide que le tien, c'est lui qui courra contre toi." % [level.get_file().get_basename().replace("Level", ""), format_time(float(data.time))]
+		return "Défi ajouté : Sans fin, %d m.\nS'il est allé plus loin que toi, tu glisseras contre lui (mode Score), sur le même terrain." % -int(float(data.time))
+	return "Fantôme ajouté : %s en %s.\nS'il est plus rapide que le tien, c'est lui qui courra contre toi." % [level.get_file().get_basename().replace("Level", ""), format_time(float(data.time))]
 
 
 ## Meilleur temps connu pour un niveau (en secondes), -1 s'il n'y en a pas.

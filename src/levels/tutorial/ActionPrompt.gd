@@ -119,8 +119,12 @@ const TOUCH_BUTTON := {"move_right": "right", "move_left": "left", "jump": "jump
 # après « TOUCHE » : vu en capture)
 # [TUTO 2.5] ces textes ne sont plus affichés (le geste est dessiné) ; gardés
 # pour ne rien casser (les noms restent lisibles par d'autres scripts / outils).
-const TOUCH_KEY := {"hook": "GRAPPIN", "pull": "GLISSE-LE LOIN"}
-const TOUCH_HEAD := {"pull": "GARDE LE DOIGT SUR GRAPPIN ET"}
+# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°19 (textes plus affichés depuis 2.5, gardés à jour)
+#   avant : « const TOUCH_KEY := {"hook": "GRAPPIN", "pull": "GLISSE-LE LOIN"} »
+const TOUCH_KEY := {"hook": "GRAPPIN", "pull": "GLISSE LOIN"}
+# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°19
+#   avant : « const TOUCH_HEAD := {"pull": "GARDE LE DOIGT SUR GRAPPIN ET"} »
+const TOUCH_HEAD := {"pull": "DOIGT SUR GRAPPIN,"}
 const TOUCH_EXTRA := {"hook": "(ou touche directement l'endroit visé)"}
 # [TACTILE 2.2] nouveau schéma : pas de bouton GRAPPIN (toucher l'écran),
 # TIRER est le bouton du haut, la vrille se fait en tournant le joystick

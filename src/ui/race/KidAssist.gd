@@ -139,7 +139,7 @@ func _on_player_died() -> void:
 			course.kid_skip()
 			_gap_deaths = 0
 			_gap_x = -INF
-			_show_toast("Coup de pouce !")
+			_show_toast("Coup de pouce !")
 		return
 	# Le trou est repéré par SON BORD : depuis le dernier endroit sûr avant la
 	# chute, on cherche où le sol s'arrête devant. L'endroit exact de la mort
@@ -191,7 +191,7 @@ func _on_player_respawned() -> void:
 	_gap_x = -INF
 	_best_x = player.global_position.x
 	_still_time = 0.0
-	_show_toast("Coup de pouce !")
+	_show_toast("Coup de pouce !")
 	print("[MODE ENFANT] pont magique : posé en x=%d après %d chutes" % [landing.x, KID_GAP_DEATHS])
 
 
@@ -275,7 +275,9 @@ func _ready() -> void:
 	_pilot_badge.add_theme_color_override("font_color", Color(0.6, 1.0, 0.7))
 	_pilot_badge.offset_top = -80
 	_pilot_badge.offset_bottom = -40
-	_pilot_badge.text = "Pilote automatique — touche pour reprendre la main"
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°24
+	#   avant : « "Pilote automatique — touche pour reprendre la main" »
+	_pilot_badge.text = "Pilote auto · touche pour reprendre"
 	_pilot_badge.visible = false
 	add_child(_pilot_badge)
 
@@ -346,7 +348,7 @@ func _physics_process(delta: float) -> void:
 		var cs = course.respawn_sample(player.global_position)
 		if cs != null:
 			player.teleport_to(cs.pos, cs.vel)
-			_show_toast("Coup de pouce !")
+			_show_toast("Coup de pouce !")
 	# --- 3. Aide visuelle --- (pas pendant le pilote : c'est lui qui joue)
 	_set_hint(_still_time > KID_HINT_DELAY and not pilot)
 
@@ -365,7 +367,9 @@ func _set_hint(on: bool) -> void:
 	_canvas.visible = on and touch
 	_label.visible = on and not touch
 	if on and not touch:
-		_label.text = TutorialSign.resolve_text("Maintiens {move_right} pour avancer\net {pump} dans les descentes !")
+		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°23
+		#   avant : « "Maintiens {move_right} pour avancer\net {pump} dans les descentes !" »
+		_label.text = TutorialSign.resolve_text("Tiens {move_right}, et {pump} dans les descentes !")
 
 
 # Cercles jaunes qui « respirent » autour de ▶ et de PUMP (positions réelles
@@ -419,7 +423,7 @@ func _start_pilot() -> void:
 	_holds.clear()
 	_scan_holds(get_tree().current_scene)
 	_pilot_badge.visible = true
-	_show_toast("Pilote automatique !")
+	_show_toast("Pilote automatique !")
 	print("[PILOTE AUTO] le pilote prend la main")
 
 
@@ -814,7 +818,7 @@ func _pilot_guard() -> bool:
 		if cs == null:
 			return false
 		player.teleport_to(cs.pos, cs.vel)
-		_show_toast("Coup de pouce !")
+		_show_toast("Coup de pouce !")
 		print("[PILOTE AUTO] rattrapé : point de passage %d" % course.current_checkpoint())
 		return true
 	if landing == null:
@@ -829,6 +833,6 @@ func _pilot_guard() -> bool:
 	player.camera.reset_smoothing()
 	_best_x = player.global_position.x
 	_still_time = 0.0
-	_show_toast("Coup de pouce !")
+	_show_toast("Coup de pouce !")
 	print("[PILOTE AUTO] rattrapé : posé en x=%d" % landing.x)
 	return true

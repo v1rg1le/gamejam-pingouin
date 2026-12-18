@@ -333,7 +333,9 @@ func skip_available() -> bool:
 
 ## [TUTO 1.58] Texte de la ligne du menu pause.
 func skip_label() -> String:
-	return ("Aller à la course" if _skip_to_race else "Passer cet atelier") + "  ▶▶"
+	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°18
+	#   avant : « "Passer cet atelier" »
+	return ("Aller à la course" if _skip_to_race else "Passer") + "  ▶▶"
 
 
 ## [TUTO 1.58] Appelé par le menu pause : même effet que Tab.
@@ -378,7 +380,8 @@ func _refresh_text() -> void:
 	# [TUTO 1.58] petit rappel : la touche (s'il y en a une) ou le menu pause
 	var skip_key := "Back" if Settings.controls == Settings.GAMEPAD else ("" if Settings.controls == Settings.TOUCH else "Tab")
 	var what := "Aller à la course" if _skip_to_race else "Passer"
-	_skip.text = what + " : " + (skip_key + " ou " if skip_key != "" else "") + "menu pause"
+	# [TEXTES 2.20] espace fine insécable avant « : » (charte d'écriture)
+	_skip.text = what + " : " + (skip_key + " ou " if skip_key != "" else "") + "menu pause"
 	_bubble.reset_size()
 	_skip.reset_size()
 	# le texte à la ligne automatique ne connaît sa vraie hauteur qu'après une

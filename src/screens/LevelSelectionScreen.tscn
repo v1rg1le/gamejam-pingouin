@@ -159,7 +159,7 @@ custom_minimum_size = Vector2(240, 52)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 0
-text = "Niveaux custom"
+text = "Niveaux des joueurs"
 next_scene_path = "res://src/screens/MyLevelsScreen.tscn"
 
 [node name="ButtonCommunity" parent="Margin/VBox/Columns/RacesPanel/VBox/Cols/LeftCol" instance=ExtResource("5")]
@@ -198,7 +198,7 @@ custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.88, 0.93, 1, 0.9)
 theme_override_font_sizes/font_size = 15
-text = "Courses avec une arrivée"
+text = "Des courses avec une arrivée"
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 3
@@ -238,7 +238,7 @@ custom_minimum_size = Vector2(240, 52)
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 0
-text = "Hook, you fool !"
+text = "Hook, you fool !"
 next_scene_path = "res://src/levels/LevelRandomGap.tscn"
 
 [node name="ButtonSpaghetti" parent="Margin/VBox/Columns/RacesPanel/VBox/Cols/MidCol/Grid" instance=ExtResource("5")]
@@ -295,7 +295,7 @@ custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.88, 0.93, 1, 0.9)
 theme_override_font_sizes/font_size = 15
-text = "Un max de points dans le temps imparti"
+text = "Le plus de points en un temps donné"
 horizontal_alignment = 1
 vertical_alignment = 1
 autowrap_mode = 3
@@ -363,7 +363,7 @@ visible = false
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_vertical = 0
-text = "todo bolo"
+text = ""
 
 [node name="Bottom" type="HBoxContainer" parent="Margin/VBox"]
 layout_mode = 2
