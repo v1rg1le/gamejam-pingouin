@@ -48,6 +48,84 @@ def layer():
 def facet(s,pts,c): s.d.polygon(pts,fill=c+(255,))
 def cliffs_snow(s,drip=0.5):
     s.snow(drip)
+
+# ---------------------------------------------------------------- GLACE DES NIVEAUX
+# [2.33] « la glace des plateformes des boutons Niveaux, Glisse libre et
+# Créations dans le même genre que la glace des vrais niveaux » (équipe,
+# 19/12) : on reprend le style IceStyle du jeu (src/autoload/IceStyle.gd) :
+#   - corps bleu ICE_BODY uni avec de grandes facettes très discrètes
+#     (comme le shader ice_body : ± 2,5 % de luminosité, fines fissures claires) ;
+#   - fin contour ICE_RIM sur les flancs et dessous ;
+#   - dessus : les rangées de l'image ice_surface.png (liseré, neige blanche,
+#     couche claire qui s'efface), à demi-échelle comme Pinpouin.
+ICE_BODY=(133,186,227); ICE_RIM=(69,120,179)
+SURF=[(-1,(76,128,186,255)),(0,(248,253,255,255)),(1,(235,245,254,255)),(2,(235,245,254,255)),
+      (3,(214,231,249,255)),(4,(170,208,238,230)),(5,(206,238,252,140)),(6,(206,238,252,56))]
+def _cells(w,h,size,seed):
+    r=random.Random(seed); pts=[]
+    for gy in range(-1,h//size+2):
+        for gx in range(-1,w//size+2):
+            pts.append(((gx+r.random())*size*1.4,(gy+r.random())*size*0.8,(r.random()-0.5)*2))
+    return pts
+def real_ice(img,top,x0,x1,bottom=None,seed=1,size=46):
+    W_,H_=img.size; px=img.load()
+    cells=_cells(W_,H_,size,seed)
+    def shade(x,y):
+        q=(x//2*2,y//2*2); best=1e9; sec=1e9; v=0
+        for cx,cy,sv in cells:
+            d=(q[0]-cx)**2+(q[1]-cy)**2
+            if d<best: sec=best; best=d; v=sv
+            elif d<sec: sec=d
+        crack=(math.sqrt(sec)-math.sqrt(best))<1.6
+        k=1+0.05*v+(0.05 if crack else 0)
+        return tuple(min(255,int(c*k)) for c in ICE_BODY)+(255,)
+    tops={}
+    for x in range(max(0,x0),min(W_,x1)):
+        y0=int(round(top(x))); yb=H_ if bottom is None else int(round(bottom(x)))
+        tops[x]=y0
+        for y in range(max(0,y0),min(H_,yb)):
+            px[x,y]=shade(x,y)
+        if bottom is not None and 0<=yb<H_: px[x,yb]=ICE_RIM+(255,)
+    # flancs : fin contour
+    for x in (max(0,x0),min(W_,x1)-1):
+        if x in tops:
+            yb=H_ if bottom is None else int(round(bottom(x)))
+            for y in range(max(0,tops[x]),min(H_,yb)): px[x,y]=ICE_RIM+(255,)
+    # dessus : neige (mélange avec l'alpha de chaque rangée)
+    for x,y0 in tops.items():
+        prev=tops.get(x-1,y0)
+        for yy in range(min(prev,y0),max(prev,y0)+1):   # pentes : pas de trou dans la neige
+            for dy,c in SURF[:2]:
+                if 0<=yy+dy<H_: px[x,yy+dy]=c
+        for dy,c in SURF:
+            y=y0+dy
+            if 0<=y<H_:
+                a=c[3]/255; o=px[x,y]
+                px[x,y]=tuple(int(c[i]*a+o[i]*(1-a)) for i in range(3))+(255,)
+def far_glacier(img,pal,seed=4):
+    # silhouettes lointaines (glacier de nuit), pour donner de la profondeur
+    d=ImageDraw.Draw(img); r=random.Random(seed); W_,H_=img.size
+    for layer,(base,col) in enumerate(((112,pal['far']),(128,pal['far2']))):
+        pts=[(0,H_)]; x=0
+        while x<=W_+20:
+            pts.append((x,base-r.randrange(0,26 if layer==0 else 14))); x+=r.randrange(10,24)
+        pts.append((W_,H_)); d.polygon(pts,fill=col+(255,))
+def catmull(pts,steps=24):
+    out=[]
+    P=[pts[0]]+pts+[pts[-1]]
+    for i in range(1,len(P)-2):
+        p0,p1,p2,p3=P[i-1],P[i],P[i+1],P[i+2]
+        for k in range(steps):
+            t=k/steps; t2=t*t; t3=t2*t
+            out.append(tuple(0.5*((2*p1[j])+(-p0[j]+p2[j])*t+(2*p0[j]-5*p1[j]+4*p2[j]-p3[j])*t2+(-p0[j]+3*p1[j]-3*p2[j]+p3[j])*t3) for j in range(2)))
+    out.append(pts[-1]); return out
+def curve_fn(pts):
+    c=sorted(catmull(pts),key=lambda p:p[0])
+    def f(x):
+        for (x0,y0),(x1,y1) in zip(c,c[1:]):
+            if x0<=x<=x1: return y0 if x1==x0 else y0+(y1-y0)*(x-x0)/(x1-x0)
+        return c[0][1] if x<c[0][0] else c[-1][1]
+    return f
 # ---------------------------------------------------------------- DOJO
 def scene_dojo(mode='nuit',students=True):
     pal=PAL[mode]; img=sky(pal)
@@ -152,33 +230,35 @@ def ice_ground(s,f,x0,x1,pal=None):  # [2.32] s.w donne la largeur
     for x in range(x0,x1):
         y=int(round(f(x))); s.rect(x,y,x,HH-1,M)
 def scene_niveaux():
-    # [2.32] 240 × 180 (au lieu de 320) : Pinpouin et l'arche restent au
-    # centre, même quand la tuile est presque carrée (écran 16:9)
+    # [2.33] plus d'arche (demande de l'équipe, 19/12) : une course lisse et
+    # vivante : une longue descente en courbe qui finit sur un tremplin,
+    # Pinpouin en plein saut au-dessus du vide (trajectoire en pointillés),
+    # une 2e plateforme qui ondule plus bas, et une piste plus haute au loin.
     w=240
-    img=sky(PAL['nuit'],w)
-    s=Px(w,HH,21)
-    f=lambda x: 96 if x<34 else (96+(x-34)*0.36 if x<150 else 96+116*0.36)
-    ice_ground(s,f,0,w)
-    s.texture(); s.snow(0.4); s.outline(); img.alpha_composite(s.im)
-    a=Image.open(SP+'levels/decoration/arche_background.png').convert('RGBA'); b=Image.open(SP+'levels/decoration/arche_foreground.png').convert('RGBA')
-    k=0.62
-    for im in (a,b):
-        im2=im.resize((int(192*k),int(192*k)),Image.BOX)
-        p=im2.load()
-        for y in range(im2.height):
-            for x in range(im2.width):
-                r,g,bb,al=p[x,y]; p[x,y]=(r,g,bb,255) if al>110 else (0,0,0,0)
-        img.alpha_composite(im2,(118,int(f(170))-int(180*k)))
-    sl=small('Ninja-Chinstrap_slide.png',34)
-    sl=sl.rotate(-20,resample=Image.NEAREST,expand=True)
-    put(img,sl,78,int(f(78))+4)
+    img=sky(PAL['nuit'],w); far_glacier(img,PAL['nuit'])
+    # piste lointaine (en haut à droite), plus fine
+    f0=curve_fn([(120,50),(160,58),(200,48),(240,54)])
+    real_ice(img,f0,124,w,bottom=lambda x: f0(x)+10,seed=7,size=30)
+    # 1re plateforme : descente en courbe puis tremplin qui relève
+    f1=curve_fn([(0,70),(30,78),(64,104),(92,116),(108,110),(116,102)])
+    real_ice(img,f1,0,117,seed=3)
+    # 2e plateforme : réception en pente douce, puis une bosse ronde
+    f2=curve_fn([(150,132),(172,140),(196,146),(214,138),(230,132),(250,138)])
+    real_ice(img,f2,150,w,seed=5)
     d=ImageDraw.Draw(img)
-    for y,l in ((0,10),(5,14),(10,8)): d.line((36,104+y,36+l,104+y),fill=H)
+    # trajectoire du saut (arc en pointillés), Pinpouin au sommet
+    arc=lambda u: (116+u*84, 100+u*44-math.sin(u*math.pi)*34)   # du tremplin à la réception
+    for t in range(0,40,2):
+        x,y=arc(t/40)
+        if not (0.28<t/40<0.52): d.point((int(x),int(y)),fill=H)
+    pg=small('Ninja-Chinstrap_fly.png',30)
+    x,y=arc(0.4); put(img,pg,x,y+10)
+    for yy,l in ((0,8),(4,12),(8,6)): d.line((int(x)-30,int(y)-4+yy,int(x)-30+l,int(y)-4+yy),fill=H)
     return img
 # ---------------------------------------------------------------- GLISSE LIBRE
 def scene_libre():
-    img=sky(PAL['nuit'])
-    s=Px(W,HH,23)
+    # [2.33] half-pipe dans la glace des vrais niveaux
+    img=sky(PAL['nuit']); far_glacier(img,PAL['nuit'])
     R=112; cx=160; by=164
     def f(x):
         dx=x-cx
@@ -186,8 +266,7 @@ def scene_libre():
         u=abs(dx)-40
         if u<R: return by-(R-math.sqrt(max(0,R*R-u*u)))
         return by-R
-    ice_ground(s,f,0,W)
-    s.texture(); s.snow(0.35); s.outline(); img.alpha_composite(s.im)
+    real_ice(img,f,0,W,seed=9,size=60)
     d=ImageDraw.Draw(img)
     for t in range(0,40,2):
         x=48+t*2.6; y=56-math.sin(t/40*math.pi)*26
@@ -202,15 +281,12 @@ def scene_creations():
     for x in range(0,w,12): d.line((x,0,x,HH),fill=(28,38,62,255))
     for y in range(0,HH,12): d.line((0,y,w,y),fill=(28,38,62,255))
     pts=[(46,104),(82,104),(112,126),(150,126),(176,112),(232,112)]
-    s=Px(w,HH,31)
-    def f(x):
-        for (x0,y0),(x1,y1) in zip(pts,pts[1:]):
-            if x0<=x<=x1: return y0+(y1-y0)*(x-x0)/(x1-x0)
-        return None
-    for x in range(46,232):
-        y=f(x); s.rect(x,int(y),x,int(y)+22,M)
-    s.rect(114,74,139,82,M)                 # plateforme flottante
-    s.texture(); s.snow(0.3); s.outline(); img.alpha_composite(s.im)
+    # [2.33] le terrain passe en douceur par les poignées (comme le créateur),
+    # dans la glace des vrais niveaux
+    f=curve_fn(pts)
+    real_ice(img,f,46,232,bottom=lambda x: f(x)+24,seed=11,size=30)
+    fp=lambda x: 74
+    real_ice(img,fp,114,140,bottom=lambda x: 82,seed=12,size=20)   # plateforme flottante
     for (x,y) in pts:
         d.rectangle((x-3,y-3,x+3,y+3),fill=SNOW,outline=OUT)
     bx,by_=168,70                            # bloc à poser (pointillés) + curseur

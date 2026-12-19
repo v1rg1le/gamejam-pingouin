@@ -763,10 +763,17 @@ func _joy_up() -> void:
 
 func _joy_move(pos: Vector2) -> void:
 	var v := pos - _joy_origin
-	# le joystick « suit » le pouce s'il sort du cercle (on ne perd jamais le contrôle)
-	if v.length() > JOY_R * 1.6:
-		_joy_origin = pos - v.normalized() * JOY_R * 1.6
-		v = pos - _joy_origin
+	# [TACTILE 2.33] Le joystick reste FIXE tant que le doigt reste posé
+	# (demande de l'équipe, 19/12 : « il a tendance à bouger et ça ne va pas,
+	# typiquement pour les vrilles »). Il apparaît toujours là où le pouce se
+	# pose (_joy_down), et ne bouge plus jusqu'à ce que le doigt se lève
+	# (_joy_up le fait disparaître ; il réapparaît au prochain appui). Un pouce
+	# qui sort du cercle donne simplement la direction à fond (le vecteur est
+	# limité au rayon) : le centre ne glisse plus, les tours de vrille autour
+	# de lui restent donc réguliers.
+	#   avant (2.2-2.32) : « le joystick suit le pouce s'il sort du cercle » :
+	#   « if v.length() > JOY_R * 1.6:
+	#        _joy_origin = pos - v.normalized() * JOY_R * 1.6 »
 	_joy_vec = v.limit_length(JOY_R)
 	# 1. rotation du pouce autour du centre (vrille / pencher)
 	if v.length() > JOY_R * 0.45:

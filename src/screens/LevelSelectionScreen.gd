@@ -1171,3 +1171,44 @@ func _build_free(body: Control, score_mode: bool) -> void:
 	endless.pressed.connect(_launch.bind(Menu21.ENDLESS))
 	body.add_child(endless)
 	_cards21.append(endless)
+	# [NAV 2.33] chemins de focus fixés à la main (clavier, croix, joystick)
+	_wire_free_focus.call_deferred(g.get_children(), endless)
+
+
+## [NAV 2.33] Navigation de la page « Glisse libre » au clavier (flèches) et à
+## la manette (croix / joystick), demandée par l'équipe (19/12) : depuis 917,
+## ▶ va sur Half-pipe, ◀ sur 704, ▼ sur Sans fin, ▲ sur la bascule CHILL /
+## SCORE. Même logique pour les trois cartes du haut ; Sans fin ▲ revient sur
+## la carte du milieu ; la bascule ▼ descend sur la carte du milieu. Avant,
+## Godot devinait le voisin à l'écran et partait parfois ailleurs (Retour,
+## autre carte). Chaque bord sans voisin reste sur place (pas de saut
+## inattendu vers le bas de l'écran).
+func _wire_free_focus(top: Array, endless: Control) -> void:
+	if top.is_empty() or not is_instance_valid(endless):
+		return
+	# les deux boutons CHILL / SCORE de la bascule (s'ils sont affichés)
+	var modes: Array = []
+	if _mode21 != null and is_instance_valid(_mode21) and _mode21.visible:
+		for b in _mode21.find_children("*", "Button", true, false):
+			modes.append(b)
+	var mid: Control = top[top.size() / 2]
+	for i in top.size():
+		var c: Control = top[i]
+		if not is_instance_valid(c):
+			continue
+		c.focus_neighbor_left = (top[i - 1] as Control).get_path() if i > 0 else c.get_path()
+		c.focus_neighbor_right = (top[i + 1] as Control).get_path() if i < top.size() - 1 else c.get_path()
+		c.focus_neighbor_bottom = endless.get_path()
+		# ▲ : le bouton du mode en cours (sinon le premier) de la bascule
+		var up: Control = c
+		for b in modes:
+			if (b as Button).button_pressed:
+				up = b
+		if up == c and not modes.is_empty():
+			up = modes[0]
+		c.focus_neighbor_top = up.get_path()
+	endless.focus_neighbor_top = mid.get_path()
+	endless.focus_neighbor_left = endless.get_path()
+	endless.focus_neighbor_right = endless.get_path()
+	for b in modes:
+		(b as Control).focus_neighbor_bottom = mid.get_path()
