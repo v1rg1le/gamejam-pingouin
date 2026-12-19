@@ -287,6 +287,13 @@ func _physics_process(delta: float) -> void:
 		_player.landed.connect(_on_landed)
 		_player.died.connect(_on_died)
 		_prev_state = _player._states.current
+	# [CEINTURE 2.26] schéma du balancier en transparence pendant les ateliers
+	# BALANCIER (tuto et ceinture blanche), jamais dans l'épreuve « sans aide »
+	# ni dans la course finale
+	var guide = _player.get_node_or_null("SwingGuide")
+	if guide != null:
+		guide.forced = not _final_started and _index >= 0 and _index < workshops.size() \
+				and String(workshops[_index].get("key", "")) == "swing"
 	if _trick == null and RaceManager.trick_score != null and is_instance_valid(RaceManager.trick_score):
 		_trick = RaceManager.trick_score
 		_trick.points_banked.connect(_on_banked)
@@ -1058,6 +1065,7 @@ func _update_prompts(delta := 0.0) -> void:
 	# descente de bosse) ; « nokey » : le texte seul, sans la touche dessinée
 	extra["slow"] = bool(p.get("slow", false))
 	extra["no_key"] = bool(p.get("nokey", false)) and not _full_help()
+	extra["sub"] = String(p.get("sub", ""))   # [CEINTURE 2.26] sous-titre (à quoi sert le geste)
 	prompt.show_prompt(p.action, p.text, mode, p.get("freeze", true), extra)
 
 
@@ -1102,6 +1110,19 @@ func _update_camera_focus() -> void:
 					focus = t
 					break
 		cam.focus_point = focus
+		return
+	# [CEINTURE 2.26] atelier GRAPPIN : le plafond est monté à 800 px ; vu au
+	# bot, il sortait de l'écran par le haut au moment de « Accroche ». La
+	# caméra garde un point du plafond (400 px devant Pinpouin) dans le cadre,
+	# du tremplin jusqu'à l'accroche.
+	if not _final_started and _index >= 0 and workshops[_index].has("roof_y"):
+		var wr: Dictionary = workshops[_index]
+		var pxr: float = _player.global_position.x
+		var rs0: float = float(wr.roof_start)
+		if pxr > rs0 - 900.0 and pxr < rs0 + 1500.0 and not _completed:
+			cam.focus_point = Vector2(pxr + 400.0, float(wr.roof_y))
+		else:
+			cam.focus_point = null
 		return
 	if not _final_started and _index >= 0 and workshops[_index].has("cliff_faces"):
 		var w: Dictionary = workshops[_index]
@@ -1181,8 +1202,13 @@ func _already_done(p: Dictionary) -> bool:
 				return false
 			if when.begins_with("aim:"):
 				var t = _target(workshops[_index], when.substr(4))
-				return t != null and _player.chain.tip.distance_to(t) < 200.0
-			return when == "under_roof"
+				# [CEINTURE 2.26] bloc du balancier : gros bloc de glace, le crochet
+				# tient souvent à plus de 200 px de son centre (vu au bot « élève » :
+				# accroché au bloc, l'invite « Accroche » attendait pour toujours
+				# et les invites du balancier ne venaient jamais) -> 400 px
+				var lim := 400.0 if when == "aim:swing" else 200.0
+				return t != null and _player.chain.tip.distance_to(t) < lim
+			return when == "under_roof" or when == "roof_apex"   # [CEINTURE 2.26]
 		"pump":
 			# [DOJO 2.23] « Lâche ! » (mode release) : déjà fait = ne pompe pas
 			# (on lit la TOUCHE : en montée, le PUMP tenu ne fait rien depuis la
@@ -1330,6 +1356,33 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 			if ground or vel.y <= 0.0 or trixing or _air_t < 0.3:
 				return false
 			return _time_to_ground() < PROMPT_LAND_SOON
+		"roof_apex":
+			# [CEINTURE 2.26] au SOMMET du saut du tremplin, sous le plafond
+			# (montée presque finie : vitesse verticale > -150 px/s), ou, s'il a
+			# raté le tremplin, au sol sous le plafond (comme under_roof avant)
+			var rs: float = float(w.get("roof_start", generator.roof_start))
+			if pos.x < rs - 400.0 or pos.x > rs + float(w.get("roof_length", generator.roof_length)):
+				return false
+			if not ground:
+				return vel.y > -150.0 and vel.y < 250.0 and _air_t > 0.2
+			return pos.x > rs + 300.0
+		"swing_down":
+			# [CEINTURE 2.26] accroché au bloc du balancier, encore AVANT d'être
+			# passé dessous, et en train de descendre : « Tiens ▶ »
+			var t4 = _target(w, "swing")
+			return t4 != null and _player.chain.hooked and _player.chain.tip.distance_to(t4) < 400.0 \
+					and pos.x < t4.x - 120.0 and vel.y > 60.0
+		"swing_bottom":
+			# [CEINTURE 2.26] au BAS de l'arc (zone où le PUMP du balancier agit,
+			# HookingInAirState.SWING_PUMP_ZONE : ~45° de la verticale)
+			var t5 = _target(w, "swing")
+			if t5 == null or not _player.chain.hooked or _player.chain.tip.distance_to(t5) > 400.0:
+				return false
+			var rd: Vector2 = (pos - _player.chain.tip).normalized()
+			# vrai bas de l'arc (±23°, comme la zone jaune du schéma) : avec la
+			# zone du PUMP (±45°), « Pompe en bas » arrivait juste après
+			# « Tiens ▶ », encore dans la descente (vu au bot « élève »)
+			return rd.y > 0.92 and pos.x < t5.x + 60.0
 		"under_roof":
 			return ground and pos.x > float(w.get("roof_start", generator.roof_start)) + 300.0   # [TUTO 2.10] plafond de CET atelier
 		"hooked":
@@ -1339,8 +1392,12 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 			# ET, lâché maintenant, il retomberait bien de l'autre côté du trou
 			# (trajectoire simple : gravité seule)
 			var t3 = _target(w, "swing")   # [TUTO 2.10] bloc de CET atelier
+			# [CEINTURE 2.26] … et dans la zone rose du coup de fouet (vitesse
+			# montante, au moins hook_whip_min_deg au-dessus de l'horizontale) :
+			# lâché sur l'invite = coup de fouet.
+			var ang: float = rad_to_deg(atan2(-vel.y, absf(vel.x)))
 			return t3 != null and _player.chain.hooked and pos.x > t3.x + 150.0 and vel.y < -50.0 \
-					and _clears_far_edge()
+					and _clears_far_edge() and ang >= _player.hook_whip_min_deg + 3.0
 	return false
 
 

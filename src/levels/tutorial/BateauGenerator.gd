@@ -216,9 +216,18 @@ var workshop_specs = [
 			{"action": "trix", "when": "takeoff", "text": "Figure…"},
 			{"action": "rotate_horaire", "when": "in_trick", "text": "…vrille !", "hold": true}],
 		"hints": ["Plus d'élan", "Vrille tout de suite", "Un tour complet"]},
-	{"key": "hook", "len": 6000, "need": 1, "roof": [400, 5000], "title": "GRAPPIN", "short": "GRAPPIN",
+	# [CEINTURE 2.26] retour de l'équipe (vidéo du 19/12) : « on se cogne
+	# facilement » au plafond (450 px au-dessus de la piste : une bosse suffisait
+	# à y coller Pinpouin). Plafond monté à 800 px (3e valeur de "roof") et
+	# TREMPLIN calculé juste avant ("ramps" + "ramp_h" : 110 px, bord à 28°) :
+	# lancé entre 1000 et 1800 px/s, le sommet du saut est 180 à 520 px SOUS le
+	# plafond (à portée du grappin, 1200 px, sans s'y cogner). « Accroche » au
+	# ralenti au sommet du saut (moment roof_apex, TutorialCoach). Avant :
+	#   "roof": [400, 5000], invite "under_roof" (au sol, sous le plafond)
+	{"key": "hook", "len": 6000, "need": 1, "roof": [1000, 5000, 800], "ramps": [250], "ramp_h": 110.0,
+		"title": "GRAPPIN", "short": "GRAPPIN",
 		"text": "Accroche, tire", "success": "Ninja !",
-		"prompts": [{"action": "hook", "when": "under_roof", "text": "Accroche", "hold": true, "step": 1},
+		"prompts": [{"action": "hook", "when": "roof_apex", "text": "Accroche", "hold": true, "step": 1, "slow": true},
 			{"action": "pull", "when": "hooked", "text": "Tire", "step": 2}],
 		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°13 (version de l'équipe)
 		#   avant : « "hints": ["Garde-le !", "Vise le plafond"] »
@@ -227,7 +236,16 @@ var workshop_specs = [
 		"text": "Accroche, lâche", "success": "Envolé !",
 		"prompts": [{"action": "pump", "when": "ground_descent", "text": "Pompe !", "hold": true},
 			{"action": "hook", "when": "aim:swing", "text": "Accroche", "hold": true, "step": 1},
-			{"action": "hook", "when": "swing_release", "text": "Lâche !", "mode": "release", "step": 2}],
+			# [CEINTURE 2.26] plan « 7-plafond-balancier-calibrage » validé (19/12) :
+			# le balancier expliqué au ralenti (gel quand on est accroché, comme les
+			# autres invites du grappin) : ▶ dans la descente, PUMP au bas de l'arc
+			# (avec un sous-titre qui dit à quoi ça sert), puis « Lâche ! » à
+			# l'entrée de la zone rose du coup de fouet. Le schéma en transparence
+			# (SwingGuide.gd) est montré pendant tout cet atelier. "slow" : au
+			# ralenti (gel, accroché) même en aide « texte seul » de la ceinture.
+			{"action": "move_right", "when": "swing_down", "text": "Tiens ▶", "hold": true, "step": 2, "slow": true},
+			{"action": "pump", "when": "swing_bottom", "text": "Pompe en bas", "sub": "Pompe en bas = plus d'élan", "hold": true, "step": 3, "slow": true},
+			{"action": "hook", "when": "swing_release", "text": "Lâche !", "mode": "release", "step": 4, "slow": true}],
 		"hints": ["Plus d'élan", "Lâche en montant"]},
 	# [TUTO 1.55] FALAISE : un mur vertical de 500 px, une prise au-dessus du
 	# bord. On s'accroche, on tire ({pull}) pour se hisser, on lâche au-dessus.
@@ -614,7 +632,7 @@ func _add_solid(poly: PackedVector2Array, top: PackedVector2Array, z: int) -> vo
 func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, from = null) -> Dictionary:
 	var w: Dictionary = {}
 	for k in spec:   # copie de la ligne d'origine (sans les positions d'un atelier déjà posé)
-		if k in ["key", "len", "need", "ramps", "roof", "hole", "cliff", "chimney", "title", "short", "bump", "gap",   # [DOJO 2.21] bump, gap
+		if k in ["key", "len", "need", "ramps", "ramp_h", "roof", "hole", "cliff", "chimney", "title", "short", "bump", "gap",   # [DOJO 2.21] bump, gap
 				"hills", "crevasses", "finish_at_end",   # [DOJO 2.23]
 				"text", "success", "prompts", "hints", "intro", "done_text"]:
 			w[k] = spec[k].duplicate(true) if spec[k] is Array or spec[k] is Dictionary else spec[k]
@@ -713,7 +731,9 @@ func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, 
 	var x0: float = w.x0
 	w.origin = Vector2(x0, surface_y(x0))   # pour décaler la démo du fantôme
 	# tremplins
-	var rh: float = ramp_height * (1.0 + EASE_RAMP_UP * ease)
+	# [CEINTURE 2.26] "ramp_h" : hauteur propre aux tremplins de cet atelier
+	# (atelier GRAPPIN : 110 px, saut calculé pour le plafond)
+	var rh: float = float(w.get("ramp_h", ramp_height)) * (1.0 + EASE_RAMP_UP * ease)
 	for r in w.get("ramps", []):
 		_add_ramp(x0 + float(r), rh)
 	# [DOJO 2.21] bosse de l'atelier LA BOSSE (copie facilitée : 50 px plus basse par essai)
@@ -727,7 +747,9 @@ func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, 
 		w.roof_length = int(w.roof[1])
 		roof_start = w.roof_start
 		roof_length = w.roof_length
-		var rht: float = float(roof_height) - EASE_ROOF_DOWN * ease
+		# [CEINTURE 2.26] 3e valeur de "roof" : hauteur propre à cet atelier
+		var rht: float = (float(w.roof[2]) if w.roof.size() > 2 else float(roof_height)) - EASE_ROOF_DOWN * ease
+		w.roof_y = surface_y(w.roof_start) - rht   # [CEINTURE 2.26] pour la caméra (TutorialCoach)
 		_add_sol(Vector2(w.roof_start, surface_y(w.roof_start) - rht), w.roof_length, int(bump_height * 0.5), 60, world_seed + "_PLAFOND", 0.0)
 	# falaises et cheminée (construites sur la piste posée)
 	if w.has("cliff"):

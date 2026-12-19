@@ -281,16 +281,31 @@ const DRAG_REF_SLOPE_DEG := 10.0
 #  Tout est réglable au panneau F2. Settings.old_hook (options > Développeur)
 #  remet l'ancien grappin pour comparer (provisoire).
 # =============================================================================
+# [CALIBRAGE 2.26] plan « 7-plafond-balancier-calibrage » validé par l'équipe
+# (19/12, « deux fois moins de boost qu'une figure ») : en 2.25 le gain était
+# un POURCENTAGE de la vitesse (+25 %, soit ≈ +300 px/s à 1200 px/s : plus
+# qu'une figure, +220, et de plus en plus fort en allant vite). Maintenant un
+# gain FIXE : +110 px/s (½ figure), +160 au « PARFAIT ! » ; et les deux autres
+# aides baissées pour qu'un balancier bien fait (élan + air + fouet) rapporte
+# à peu près UNE figure au total : élan ▶ 300 -> 150 px/s², air ×0,4 -> ×0,7.
+# Les anciens réglages en % (hook_whip_bonus, hook_whip_cap, …) sont
+# remplacés par hook_whip_gain / hook_whip_perfect_gain (nouveaux noms : un
+# réglage F2 enregistré en 2.25, en %, ne doit pas être relu comme des px/s).
 ## Part de la résistance de l'air gardée pendant qu'on est accroché (1 = comme avant).
-@export var hook_air_drag_factor: float = 0.4
+@export var hook_air_drag_factor: float = 0.7
 ## Poussée le long de l'arc en tenant ▶/◀ dans la descente du balancier (px/s²).
-@export var hook_swing_push: float = 300.0
-## Coup de fouet : gain en part de la vitesse (0,25 = +25 %) et plafond (px/s).
-@export var hook_whip_bonus: float = 0.25
-@export var hook_whip_cap: float = 600.0
-## Coup de fouet « PARFAIT ! » : gain et plafond.
-@export var hook_whip_perfect_bonus: float = 0.35
-@export var hook_whip_perfect_cap: float = 800.0
+@export var hook_swing_push: float = 150.0
+## Coup de fouet : gain de vitesse (px/s, la moitié du boost d'une figure).
+@export var hook_whip_gain: float = 110.0
+## Coup de fouet « PARFAIT ! » : gain de vitesse (px/s).
+@export var hook_whip_perfect_gain: float = 160.0
+## [CALIBRAGE 2.26] vitesse minimum pour un coup de fouet (px/s). Vu sur la
+## vidéo de l'équipe : « PARFAIT ! » en grimpant la FALAISE presque à l'arrêt ;
+## avec un gain fixe ce serait un vrai bond. En dessous : lâcher normal.
+@export var hook_whip_min_speed: float = 700.0
+## [CEINTURE 2.26] Schéma du balancier (SwingGuide.gd) dessiné partout, pas
+## seulement dans le dojo : 1 = oui (panneau F2, pour les tests), 0 = non.
+@export var hook_guide_everywhere: float = 0.0
 ## Fenêtre d'angle du coup de fouet (degrés au-dessus de l'horizontale) et
 ## fenêtre « parfait » au milieu. En mode enfant, la fenêtre normale est
 ## élargie à hook_whip_kid_min_deg..hook_whip_kid_max_deg.
@@ -520,6 +535,7 @@ func _ready():
 	# [DOJO 2.23] bandeau de la dernière ceinture obtenue (HeadBand.gd ; rien
 	# sans ceinture : le bandeau noir d'origine reste tel quel)
 	HeadBand.attach(self)
+	SwingGuide.attach(self)   # [CEINTURE 2.26] schéma du balancier (caché sauf dans le dojo / F2)
 	# [MIGRATION GODOT 4.7] Reproduire la physique de Godot 3 :
 	# - MOTION_MODE_FLOATING = pas de notion de "sol" moteur (le jeu utilise ses
 	#   propres raycasts), exactement comme move_and_slide(v) sans up_direction en G3.
@@ -1941,8 +1957,9 @@ func hook_whip() -> float:
 	if not new_hook() or is_on_ground:
 		return 0.0
 	var speed := _velocity.length()
-	if speed < 100.0 or _velocity.y >= 0.0:
-		return 0.0   # il ne monte pas : lâcher normal
+	# [CALIBRAGE 2.26] seuil 100 -> hook_whip_min_speed (700 px/s)
+	if speed < hook_whip_min_speed or _velocity.y >= 0.0:
+		return 0.0   # trop lent, ou il ne monte pas : lâcher normal
 	# angle au-dessus de l'horizontale, quel que soit le côté (gauche/droite)
 	var ang := rad_to_deg(atan2(-_velocity.y, absf(_velocity.x)))
 	var lo := hook_whip_kid_min_deg if Settings.kid_mode else hook_whip_min_deg
@@ -1950,8 +1967,8 @@ func hook_whip() -> float:
 	if ang < lo or ang > hi:
 		return 0.0
 	var perfect := ang >= hook_whip_perfect_min_deg and ang <= hook_whip_perfect_max_deg
-	var amount := minf(speed * (hook_whip_perfect_bonus if perfect else hook_whip_bonus),
-		hook_whip_perfect_cap if perfect else hook_whip_cap)
+	# [CALIBRAGE 2.26] gain fixe (avant : part de la vitesse, plafonnée)
+	var amount := hook_whip_perfect_gain if perfect else hook_whip_gain
 	if amount <= 0.0:
 		return 0.0
 	_velocity += _velocity / speed * amount

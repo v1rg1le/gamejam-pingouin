@@ -136,6 +136,7 @@ var bubble: MasterBubble = null  # [TUTO 1.55b] bulle où afficher l'invite ([TU
 var action := ""                # action de l'InputMap attendue
 var mode := "press"
 var _text := ""                 # [TUTO 2.5] LE verbe (1 à 3 mots) montré près de Pinpouin
+var _subtitle := ""             # [CEINTURE 2.26] petite phrase au-dessus du verbe (à quoi sert le geste)
 var _active := false
 var _frozen := false
 var _started_ms := 0
@@ -242,6 +243,7 @@ func show_prompt(p_action: String, p_text: String, p_mode := "press", p_freeze :
 	action = p_action
 	mode = p_mode
 	_text = p_text
+	_subtitle = String(extra.get("sub", ""))   # [CEINTURE 2.26]
 	hold = bool(extra.get("hold", false))
 	step = int(extra.get("step", 0))
 	target_world = extra.get("target", null)
@@ -545,6 +547,10 @@ func _draw_ring() -> void:
 		var at := Vector2(clampf(anchor.x, 160.0 * s, vs.x - 160.0 * s), vy)
 		at.y += sin(t * 5.0) * 3.0 * s
 		GestureArt.word(_ring, TutorialSign.resolve_text(_text), at, int(42 * s), GestureArt.GOLD, pop, int(12 * s))
+		# [CEINTURE 2.26] sous-titre blanc, plus petit, AU-DESSUS du verbe
+		# (dessous : la touche dessinée). Ex. « Pompe en bas = plus d'élan ».
+		if _subtitle != "":
+			GestureArt.word(_ring, TutorialSign.resolve_text(_subtitle), at - Vector2(0, 52.0 * s), int(26 * s), Color(1, 1, 1, 0.95), pop, int(9 * s))
 		# [DOJO 2.22] (2.21 : la touche écrite en petit sous le verbe ; elle est
 		# maintenant dessinée par GestureArt, voir plus haut)
 	elif _hold_after and not text_only:   # [DOJO 2.21]
