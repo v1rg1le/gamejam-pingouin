@@ -8,7 +8,7 @@
 #  réduits pour rester petits face au décor.
 #  Lancer depuis la racine du projet :  python3 tools/menu_solo/scenes.py
 #  (écrit sprites/ui/menu_solo/solo_*.png). Lorem peut aussi redessiner ces
-#  4 images à la main : mêmes noms, même format (Niveaux 320 × 200, Créations 240 × 180, Glisse libre 320 × 180, dojo 272 × 108).
+#  4 images à la main : mêmes noms, même format (Niveaux 320 × 180, Créations 240 × 180, Glisse libre 320 × 180, dojo 272 × 108).
 # =============================================================================
 import sys, os, math, random
 ICI=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,ICI)
@@ -229,39 +229,75 @@ def scene_dojo(mode='nuit',students=True):
 def ice_ground(s,f,x0,x1,pal=None):  # [2.32] s.w donne la largeur
     for x in range(x0,x1):
         y=int(round(f(x))); s.rect(x,y,x,HH-1,M)
+def _shrink(path,k,rot=0):
+    im=Image.open(SP+path).convert('RGBA'); im=im.crop(im.getbbox())
+    im=im.resize((max(1,round(im.width*k)),max(1,round(im.height*k))),Image.BOX)
+    p=im.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            r,g,b,a=p[x,y]; p[x,y]=(r,g,b,255) if a>110 else (0,0,0,0)
+    return im.rotate(rot,resample=Image.NEAREST,expand=True) if rot else im
+def ice_block(img,cx,cy,w,h,seed=1):
+    """[2.35] Bloc-prise du grappin comme en jeu (IceStyle._reshape_fish) :
+    rocher de glace à 8-11 côtés, dessus irrégulier (rentré de 0 à 18 %),
+    dessous et côtés presque droits ; glace des niveaux, neige dessus.
+    Renvoie le point le plus bas (là où le grappin accroche)."""
+    r=random.Random(seed); n=r.randint(8,11); st=r.random()*math.tau; pts=[]
+    for k in range(n):
+        a=st+(k+r.uniform(-0.3,0.3))*math.tau/n; dx,dy=math.cos(a),math.sin(a)
+        ins=r.uniform(0.82,1.0) if dy<-0.2 else r.uniform(0.96,1.0)
+        pts.append((a%math.tau,(cx+dx*w/2*ins, cy+dy*h/2*ins)))
+    pts.sort(); poly=[p for _,p in pts]
+    m=Image.new('L',img.size,0); ImageDraw.Draw(m).polygon(poly,fill=255)
+    mp=m.load(); px=img.load(); W_,H_=img.size
+    cells=_cells(W_,H_,22,seed)
+    def shade(x,y):
+        best=1e9; sec=1e9; v=0
+        for ccx,ccy,sv in cells:
+            dd=(x-ccx)**2+(y-ccy)**2
+            if dd<best: sec=best; best=dd; v=sv
+            elif dd<sec: sec=dd
+        k=1+0.05*v+(0.05 if (math.sqrt(sec)-math.sqrt(best))<1.4 else 0)
+        return tuple(min(255,int(c*k)) for c in ICE_BODY)+(255,)
+    x0,x1=int(cx-w/2)-2,int(cx+w/2)+3; y0,y1=int(cy-h/2)-2,int(cy+h/2)+3
+    for y in range(max(0,y0),min(H_,y1)):
+        for x in range(max(0,x0),min(W_,x1)):
+            if mp[x,y]:
+                edge=any(not (0<=x+a<W_ and 0<=y+b<H_ and mp[x+a,y+b]) for a,b in ((1,0),(-1,0),(0,1),(0,-1)))
+                px[x,y]=(ICE_RIM+(255,)) if edge else shade(x,y)
+    for x in range(max(0,x0),min(W_,x1)):
+        top=None
+        for y in range(max(0,y0),min(H_,y1)):
+            if mp[x,y]: top=y; break
+        if top is None: continue
+        for dy,c in SURF[1:6]:
+            y=top+dy
+            if 0<=y<H_ and mp[x,y]:
+                a=c[3]/255; o=px[x,y]; px[x,y]=tuple(int(c[i]*a+o[i]*(1-a)) for i in range(3))+(255,)
+    lo=max(poly,key=lambda p:p[1]); return (int(lo[0]),int(lo[1]))
 def scene_niveaux():
-    # [2.34] « plus proche des vrais niveaux : là on a l'impression que le
-    # niveau est tout petit par rapport à Pinpouin » (équipe, 19/12) :
-    #   - le VRAI fond des niveaux (Background_clouds / _mountains /
-    #     _glacier, étirés en largeur comme dans les scènes : échelle 10 × 5) ;
-    #   - des pistes en rubans de glace qui serpentent, comme dans 704 ou
-    #     Nice Slope (glace des niveaux : real_ice) ;
-    #   - Pinpouin plus petit que dans la 2.33 (~22 px pour 320 de large ; en
-    #     jeu : 64 px pour un écran de 1 280), posé sur le glacier clair pour
-    #     qu'on le voie bien.
-    w,h=320,200
-    bg=Image.new('RGBA',(320,308),(0,0,0,0))
-    for n in ('Background_clouds','Background_mountains','Background_glacier'):
-        bg.alpha_composite(Image.open(SP+'levels/'+n+'.png').convert('RGBA'))
-    bg=bg.resize((640,308),Image.NEAREST).crop((160,46,160+w,46+h))
-    img=Image.new('RGBA',(w,h)); img.alpha_composite(bg)
-    T=24   # épaisseur des rubans de glace
-    # piste du haut : longue descente qui serpente puis remonte en tremplin
-    fa=curve_fn([(-10,56),(40,66),(84,92),(124,88),(164,112),(198,128),(214,124),(222,116)])
-    real_ice(img,fa,0,223,bottom=lambda x: fa(x)+T,seed=3,size=40)
-    # piste du bas : réception, puis de grandes vagues jusqu'au bord
-    fb=curve_fn([(262,150),(284,160),(306,154),(330,164)])
-    real_ice(img,fb,262,w,bottom=lambda x: fb(x)+T,seed=5,size=40)
-    # piste lointaine qui croise l'écran plus bas, à gauche (on devine la suite)
-    fc=curve_fn([(-10,172),(40,182),(90,176),(140,192),(190,198)])
-    real_ice(img,fc,0,190,bottom=lambda x: fc(x)+T,seed=7,size=40)
-    d=ImageDraw.Draw(img)
-    # Pinpouin en plein saut entre le tremplin et la réception (arc en pointillés)
-    arc=lambda u: (222+u*48, 116+u*36-math.sin(u*math.pi)*30)
-    for t in range(0,30,2):
-        x,y=arc(t/30)
-        if not (0.3<t/30<0.62): d.point((int(x),int(y)),fill=H)
-    x,y=arc(0.46); put(img,small('Ninja-Chinstrap_fly.png',22),x,y+6)
+    # [2.35] Version « 1. L'accroche en plein saut » choisie par l'équipe (19/12,
+    # planche 15) : même ciel de nuit que GLISSE LIBRE ; Pinpouin à gauche qui
+    # vient de quitter un tremplin et d'accrocher au grappin le bloc de glace
+    # habituel, au-dessus du vide ; la réception à droite.
+    #   avant (2.34) : vrai fond des niveaux + rubans de glace + saut
+    img=sky(PAL['nuit']); far_glacier(img,PAL['nuit']); d=ImageDraw.Draw(img)
+    f1=curve_fn([(-10,102),(10,118),(48,120),(70,108)]); real_ice(img,f1,0,71,seed=1,size=40)
+    f2=curve_fn([(236,138),(276,146),(326,142),(340,150)]); real_ice(img,f2,236,W,seed=2,size=40)
+    a=ice_block(img,170,44,62,40,3)
+    for t in range(0,20,2):          # le saut depuis le tremplin, en pointillés
+        u=t/20; d.point((int(70+u*40),int(108-math.sin(u*math.pi*0.8)*24)),fill=H)
+    # la chaîne et le crochet du grappin, du bloc jusqu'à Pinpouin
+    pos=(112,92)
+    link=_shrink('actors/grapin/link_redraw.png',0.42)
+    n=max(1,int(math.hypot(pos[0]-a[0],pos[1]-a[1])/4))
+    l=link.rotate(-math.degrees(math.atan2(pos[1]-a[1],pos[0]-a[0]))+90,resample=Image.NEAREST,expand=True)
+    for k in range(n+1):
+        x=a[0]+(pos[0]-a[0])*k/n; y=a[1]+(pos[1]-a[1])*k/n
+        img.alpha_composite(l,(int(x-l.width/2),int(y-l.height/2)))
+    hk=_shrink('actors/grapin/hook_redraw.png',0.42); img.alpha_composite(hk,(a[0]-hk.width//2,a[1]-hk.height//2))
+    p=small('Ninja-Chinstrap_fly.png',24).rotate(-35,resample=Image.NEAREST,expand=True)
+    put(img,p,pos[0],pos[1]+p.height//2)
     return img
 # ---------------------------------------------------------------- GLISSE LIBRE
 def scene_libre():

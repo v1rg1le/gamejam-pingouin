@@ -72,15 +72,21 @@ func _build_title21() -> void:
 	root.add_theme_constant_override("margin_top", 24)
 	root.add_theme_constant_override("margin_bottom", 18)
 	add_child(root)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 30)
+	# [MENU 2.35] Maquette « I. Titre seul, centré » choisie par l'équipe (19/12,
+	# planche 17 : « c'est le plus épuré ») : le titre seul, centré et plus
+	# grand, en haut ; dessous, les boutons sur TOUTE la largeur de l'écran
+	# (SOLO 70 % + MULTI, Reprendre, Créer des niveaux | Options, liens).
+	# Avant (2.1-2.34) : Pinpouin à gauche, titre et boutons dans la moitié
+	# droite. Le grand Pinpouin animé (3 images) reste dans la scène, caché :
+	# rien n'est supprimé.
+	var row := VBoxContainer.new()
+	row.name = "Colonne"
+	row.add_theme_constant_override("separation", 14)
 	root.add_child(row)
-	# --- à gauche : Pinpouin (les 3 images animées, au même endroit)
+	# --- Pinpouin : gardé (les 3 images, toujours animées), mais caché
 	var left := Control.new()
 	left.name = "ZonePinpouin"
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_stretch_ratio = 0.85
-	left.custom_minimum_size = Vector2(220, 0)
+	left.visible = false   # [MENU 2.35] avant : zone de gauche, 220 px minimum
 	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(left)
 	for pic in [pic1, pic2, pic3]:
@@ -102,12 +108,13 @@ func _build_title21() -> void:
 		pic.offset_top = 0
 		pic.offset_bottom = 0
 		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# --- à droite : logo puis boutons
+	# --- [MENU 2.35] titre puis boutons, sur toute la largeur
 	var right := VBoxContainer.new()
 	right.name = "Boutons"
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.alignment = BoxContainer.ALIGNMENT_CENTER
-	right.add_theme_constant_override("separation", 14)
+	right.add_theme_constant_override("separation", 16)
 	row.add_child(right)
 	var logo: TextureRect = $TextureRect
 	logo.reparent(right, false)
@@ -118,23 +125,25 @@ func _build_title21() -> void:
 	logo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.custom_minimum_size = Vector2(0, 150)
+	# [MENU 2.35] titre plus grand (il a toute la largeur) ; avant : 150 px et 0,9
+	logo.custom_minimum_size = Vector2(0, 190)
 	logo.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	logo.size_flags_stretch_ratio = 0.9
+	logo.size_flags_stretch_ratio = 1.3
 	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	$TextureButton.visible = false   # « PRESS TO PLAY » (gardé dans la scène)
 	# SOLO (jaune, le plus gros) + MULTI (bleu clair)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 14)
 	right.add_child(top)
-	_solo_button = Menu21.big_button("▶  SOLO", "", "primary", Vector2(0, 96), 44)
+	# [MENU 2.35] boutons un peu plus hauts (ils sont deux fois plus larges)
+	_solo_button = Menu21.big_button("▶  SOLO", "", "primary", Vector2(0, 104), 48)
 	_solo_button.name = "Solo"
 	_solo_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_solo_button.size_flags_stretch_ratio = 2.4
 	_solo_button.pressed.connect(_on_TextureButton_button_up)   # même action que l'ancien bouton
 	top.add_child(_solo_button)
 	if not Settings.is_web:   # [WEB 1.17] pas de multijoueur dans le navigateur
-		var multi := Menu21.big_button("MULTI", "2 à 8 joueurs", "light", Vector2(0, 96), 24)
+		var multi := Menu21.big_button("MULTI", "2 à 8 joueurs", "light", Vector2(0, 104), 26)
 		multi.name = "Multi"
 		multi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		multi.pressed.connect(func(): get_tree().change_scene_to_file(NetSession.LOBBY_SCENE))
@@ -153,18 +162,25 @@ func _build_title21() -> void:
 		resume.add_theme_stylebox_override("normal", Menu21._flat(Color(Menu21.PANEL_DARK, 0.9), 26, 2, Color(1, 1, 1, 0.7), 22, 6))
 		resume.pressed.connect(func(): get_tree().change_scene_to_file(last))
 		right.add_child(resume)
-	var create := Menu21.big_button("✎  CRÉER DES NIVEAUX", "", "", Vector2(0, 62), 24)
+	# [MENU 2.35] Créer des niveaux | Options côte à côte (avant : l'un sous l'autre)
+	var pair := HBoxContainer.new()
+	pair.name = "CreerOptions"
+	pair.add_theme_constant_override("separation", 14)
+	right.add_child(pair)
+	var create := Menu21.big_button("✎  CRÉER DES NIVEAUX", "", "", Vector2(0, 66), 24)
 	create.name = "Creer"
+	create.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	create.pressed.connect(func():
 		Menu21.custom_return = "res://src/screens/MainScreen.tscn"
 		get_tree().change_scene_to_file("res://src/screens/MyLevelsScreen.tscn"))
-	right.add_child(create)
-	var opts := Menu21.big_button("⚙  OPTIONS", "", "", Vector2(0, 62), 24)
+	pair.add_child(create)
+	var opts := Menu21.big_button("⚙  OPTIONS", "", "", Vector2(0, 66), 24)
 	opts.name = "Options"
+	opts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	opts.pressed.connect(func():
 		Menu21.options_return = "res://src/screens/MainScreen.tscn"
 		get_tree().change_scene_to_file("res://src/screens/OptionsScreen.tscn"))
-	right.add_child(opts)
+	pair.add_child(opts)
 	# liens discrets : Crédits · Quitter (PC seulement) · version
 	var links := HBoxContainer.new()
 	links.add_theme_constant_override("separation", 10)
