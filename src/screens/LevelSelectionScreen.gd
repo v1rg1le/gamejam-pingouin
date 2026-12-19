@@ -423,7 +423,9 @@ func _show_page(page: String) -> void:
 	var score_mode: bool = Settings.game_mode == Settings.MODE_SCORE
 	match page:
 		"hub":
-			Menu21.set_header(_ui21, "Solo", "Que veux-tu faire ?")
+			# [MENU SOLO 2.32] plus de sous-titre : « trop de texte » (équipe, 19/12)
+			#   avant : « Menu21.set_header(_ui21, "Solo", "Que veux-tu faire ?") »
+			Menu21.set_header(_ui21, "Solo", "")
 			_build_hub(body, score_mode)
 		"niveaux":
 			# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°54
@@ -520,7 +522,7 @@ func _build_hub(body: Control, score_mode: bool) -> void:
 			gold += 1
 	var n_races: int = Menu21.RACES.size()
 	_hub_modes = [
-		{"title": "Niveaux", "button": "▶  NIVEAUX", "kind": "primary", "demo": "hub_niveaux", "thumb": "LevelGruyere",
+		{"title": "Niveaux", "button": "▶  NIVEAUX", "kind": "primary", "image": "solo_niveaux", "label": "NIVEAUX", "demo": "hub_niveaux", "thumb": "LevelGruyere",
 			"sub": ("%d courses : chrono, médailles, fantôme  ·  Or %d / %d" % [n_races, gold, n_races]) if score_mode else "%d courses avec une arrivée" % n_races,
 			"go": _show_page.bind("niveaux")},
 		# [DOJO 2.22] demande de l'équipe (18/12) : le tuto est dans le dojo ;
@@ -529,57 +531,192 @@ func _build_hub(body: Control, score_mode: bool) -> void:
 		# dojo (avant : lançait directement le tuto).
 		#   avant : « "title": "Tutoriel", "button": "★  TUTORIEL" »,
 		#   sous-titre 2.21 : « 3 ateliers avec le Maître, puis une course »
-		{"title": "Dojo", "button": "★  DOJO", "small": "(Tutoriel)", "kind": "", "demo": "hub_tutoriel", "thumb": "LevelBateau",
+		{"title": "Dojo", "button": "★  DOJO", "small": "(Tutoriel)", "kind": "", "image": "solo_dojo", "label": "DOJO", "tag": "Tutoriel",
+			"badge": ("Commence ici" + "\u202f" + "!") if not tuto_done else "", "demo": "hub_tutoriel", "thumb": "LevelBateau",
 			"sub": ("Commence ici !  ·  " if not tuto_done else "") + "Le tuto, puis 6 ceintures avec le Maître",
 			"go": _show_page.bind("dojo")},
-		{"title": "Défis figures" if score_mode else "Glisse libre", "button": "∞  " + ("DÉFIS FIGURES" if score_mode else "GLISSE LIBRE"), "kind": "", "demo": "hub_libre", "thumb": "LevelChill704",
+		{"title": "Défis figures" if score_mode else "Glisse libre", "button": "∞  " + ("DÉFIS FIGURES" if score_mode else "GLISSE LIBRE"), "kind": "", "image": "solo_libre", "label": "DÉFIS FIGURES" if score_mode else "GLISSE LIBRE", "demo": "hub_libre", "thumb": "LevelChill704",
 			"sub": "704, 917, Half-pipe  ·  ∞ Sans fin",
 			"go": _show_page.bind("libre")},
 		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°57
 		#   avant : « {"title": "Niveaux custom", "button": "✎  CUSTOM" »
-		{"title": "Niveaux des joueurs", "button": "✎  CRÉATIONS", "kind": "", "demo": "hub_custom", "thumb": "LevelGruyereSurprise",
+		{"title": "Niveaux des joueurs", "button": "✎  CRÉATIONS", "kind": "", "image": "solo_creations", "label": "CRÉATIONS", "demo": "hub_custom", "thumb": "LevelGruyereSurprise",
 			"sub": "Mes niveaux  ·  Communauté  ·  Créer le tien",
 			"go": func():
 				Menu21.custom_return = "res://src/screens/LevelSelectionScreen.tscn"
 				get_tree().change_scene_to_file("res://src/screens/MyLevelsScreen.tscn")},
 	]
-	_hub_build_background()
-	# espace libre : la démo se voit au-dessus du texte
-	var spacer := Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_child(spacer)
-	_hub_title = Label.new()
-	_hub_title.add_theme_font_override("font", Menu21.FONT_BOLD)
-	_hub_title.add_theme_font_size_override("font_size", 80)
-	_hub_title.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.45))
-	_hub_title.add_theme_constant_override("shadow_offset_y", 3)
-	body.add_child(_hub_title)
-	_hub_sub = Label.new()
-	_hub_sub.add_theme_font_size_override("font_size", 26)
-	_hub_sub.add_theme_color_override("font_color", Color(0.86, 0.89, 0.96))
-	_hub_sub.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
-	_hub_sub.add_theme_constant_override("shadow_offset_y", 2)
-	body.add_child(_hub_sub)
-	var row := HBoxContainer.new()
-	row.name = "BoutonsSolo"
-	row.add_theme_constant_override("separation", 22)
-	body.add_child(row)
+	# [MENU SOLO 2.32] Nouvelle disposition, maquette « 13b-menu-solo-niveaux-
+	# en-grand » validée par l'équipe (19/12) :
+	#   - plus de grand titre ni de ligne d'infos au-dessus des boutons (« avoir
+	#     deux fois Niveaux écrit me semble beaucoup ») : chaque bouton est une
+	#     TUILE avec une IMAGE (pixel art, sprites/ui/menu_solo/) et son nom,
+	#     écrit une seule fois ;
+	#   - NIVEAUX en grand à gauche, DOJO en large en haut à droite, GLISSE
+	#     LIBRE et CRÉATIONS dessous ;
+	#   - AUCUNE VIDÉO, ni sur PC ni sur téléphone (« sur mobile la vidéo donne
+	#     un peu mal à la tête ») : le fond du menu reste fixe.
+	# Avant (2.19-2.31) : rangée de 4 boutons en bas, nom du mode en grand et
+	# démo vidéo plein écran du mode survolé (_hub_build_background,
+	# _hub_select : gardées dans ce fichier, plus appelées).
+	var grid := HBoxContainer.new()
+	grid.name = "TuilesSolo"
+	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("separation", 22)
+	body.add_child(grid)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 22)
+	var bottom := HBoxContainer.new()
+	bottom.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	bottom.add_theme_constant_override("separation", 22)
+	# où va chaque tuile : 0 = grande à gauche, 1 = large en haut à droite,
+	# 2 et 3 = en bas à droite
 	for i in _hub_modes.size():
 		var mo: Dictionary = _hub_modes[i]
-		var btn := Menu21.big_button(mo.button, "", mo.kind, Vector2(0, 86), 28)
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if mo.has("small"):
-			_two_line_button(btn, String(mo.button), String(mo.small))   # [DOJO 2.22]
+		var t := _hub_tile(mo)
+		match i:
+			0:
+				grid.add_child(t)
+				grid.add_child(right)
+			1:
+				# [MENU SOLO 2.32] la tuile du dojo un peu plus haute que celles
+				# du bas (le dojo, le torii et les élèves restent dans le cadre)
+				t.size_flags_stretch_ratio = 1.25
+				right.add_child(t)
+				right.add_child(bottom)
+			_:
+				bottom.add_child(t)
 		if i == 1:
-			btn.set_meta("level", Menu21.TUTORIAL)   # focus après le tuto
-		btn.pressed.connect(mo.go)
-		# survol (souris) ou sélection (clavier / manette) : on change la démo
-		btn.focus_entered.connect(_hub_select.bind(i))
-		btn.mouse_entered.connect(_hub_select.bind(i))
-		row.add_child(btn)
-		_cards21.append(btn)
-	_hub_select(0, true)
+			t.set_meta("level", Menu21.TUTORIAL)   # focus après le tuto
+		t.pressed.connect(mo.go)
+		_cards21.append(t)
+
+
+## [MENU SOLO 2.32] Dossier des images des tuiles (pixel art dessiné par
+## tools/menu_solo/scenes.py ; Lorem peut les redessiner : mêmes noms).
+const SOLO_IMG_DIR := "res://sprites/ui/menu_solo/"
+
+## [MENU SOLO 2.32] Une tuile du menu Solo : l'image en haut (agrandie en
+## pixels nets, recadrée pour remplir la tuile), le nom dans un bandeau en bas
+## (jaune pour NIVEAUX, l'action principale ; bleu nuit pour les autres), une
+## petite ligne en option (« Tutoriel » sous DOJO) et une pastille jaune en
+## haut à droite (« Commence ici ! » tant que le tuto n'a jamais été fini).
+## Survol / focus (souris, clavier, manette) : cadre jaune épais.
+## C'est un Button : clic, toucher, Entrée et A le lancent comme avant.
+func _hub_tile(mo: Dictionary) -> Button:
+	var primary: bool = String(mo.get("kind", "")) == "primary"
+	var b := Button.new()
+	b.name = "Tuile" + String(mo.label).capitalize().replace(" ", "")
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# l'image et le bandeau sont découpés par la forme du bouton (coins
+	# arrondis) : CLIP_CHILDREN_AND_DRAW de Godot 4
+	b.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+	b.focus_mode = Control.FOCUS_ALL
+	b.text = ""
+	# cadre : fin et pâle au repos, jaune et épais au survol / focus
+	# Le fond du bouton (forme arrondie, sert de masque) ; le CADRE est un
+	# panneau posé par-dessus l'image (sinon l'image le cache) : fin et pâle
+	# au repos, jaune et épais au survol / focus.
+	var shape := StyleBoxFlat.new()
+	shape.bg_color = Menu21.PANEL_DARK
+	shape.set_corner_radius_all(18)
+	for st in ["normal", "pressed", "hover", "focus", "disabled"]:
+		b.add_theme_stylebox_override(st, shape)
+	var rest := StyleBoxFlat.new()
+	rest.draw_center = false
+	rest.set_corner_radius_all(18)
+	rest.set_border_width_all(2)
+	rest.border_color = Menu21.YEL if primary else Color(1, 1, 1, 0.45)
+	var lit := rest.duplicate() as StyleBoxFlat
+	lit.set_border_width_all(6)
+	lit.border_color = Menu21.YEL
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_FULL_RECT)
+	col.add_theme_constant_override("separation", 0)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(col)
+	# l'image (pixel art : filtre au plus proche, pas de flou)
+	var img := TextureRect.new()
+	img.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	img.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	img.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	img.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var path: String = SOLO_IMG_DIR + String(mo.image) + ".png"
+	if ResourceLoader.exists(path):
+		img.texture = load(path)
+	col.add_child(img)
+	# le bandeau du nom
+	var band := PanelContainer.new()
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bs := StyleBoxFlat.new()
+	bs.bg_color = Menu21.YEL if primary else Menu21.PANEL
+	bs.corner_radius_bottom_left = 16
+	bs.corner_radius_bottom_right = 16
+	bs.content_margin_top = 8
+	bs.content_margin_bottom = 8
+	band.add_theme_stylebox_override("panel", bs)
+	col.add_child(band)
+	var txt := VBoxContainer.new()
+	txt.alignment = BoxContainer.ALIGNMENT_CENTER
+	txt.add_theme_constant_override("separation", -4)
+	txt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	band.add_child(txt)
+	var name_l := Label.new()
+	name_l.text = String(mo.label)
+	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_l.add_theme_font_override("font", Menu21.FONT_BOLD)
+	name_l.add_theme_font_size_override("font_size", 34 if primary else 26)
+	name_l.add_theme_color_override("font_color", Menu21.INK if primary else Color.WHITE)
+	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	txt.add_child(name_l)
+	if String(mo.get("tag", "")) != "":
+		var tag := Label.new()
+		tag.text = String(mo.tag)
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag.add_theme_font_size_override("font_size", 15)
+		tag.add_theme_color_override("font_color", Menu21.INK if primary else Menu21.MUTE)
+		tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		txt.add_child(tag)
+	# la pastille « Commence ici ! »
+	if String(mo.get("badge", "")) != "":
+		var pill := PanelContainer.new()
+		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ps := StyleBoxFlat.new()
+		ps.bg_color = Menu21.YEL
+		ps.set_corner_radius_all(16)
+		ps.content_margin_left = 14
+		ps.content_margin_right = 14
+		ps.content_margin_top = 3
+		ps.content_margin_bottom = 3
+		pill.add_theme_stylebox_override("panel", ps)
+		var pl := Label.new()
+		pl.text = String(mo.badge)
+		pl.add_theme_font_override("font", Menu21.FONT_BOLD)
+		pl.add_theme_font_size_override("font_size", 16)
+		pl.add_theme_color_override("font_color", Menu21.INK)
+		pill.add_child(pl)
+		pill.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+		pill.offset_left = -12
+		pill.offset_right = -12
+		pill.offset_top = 12
+		b.add_child(pill)
+	# le cadre, au-dessus de tout (survol souris, focus clavier / manette)
+	var frame := Panel.new()
+	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.add_theme_stylebox_override("panel", rest)
+	b.add_child(frame)
+	var light := func(on: bool):
+		frame.add_theme_stylebox_override("panel", lit if (on or b.has_focus() or b.is_hovered()) else rest)
+	b.mouse_entered.connect(light.bind(true))
+	b.mouse_exited.connect(func(): light.call(b.has_focus()))
+	b.focus_entered.connect(light.bind(true))
+	b.focus_exited.connect(func(): light.call(b.is_hovered()))
+	return b
 
 
 ## Fond plein écran du hub : image fixe + vidéo + dégradé sombre (haut et bas)

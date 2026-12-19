@@ -435,7 +435,12 @@ var workshop_specs = [
 	# compté au bout. Le grand saut (tremplin à boost) est au début de la
 	# course finale : on l'a dans tous les cas, même après « Passer ».
 	{"key": "crevasses", "len": 0, "need": 2, "finish_at_end": true, "title": "SAUT", "short": "SAUT",
-		"crevasses": {"lead": 1500.0, "gaps": [320.0, 400.0, 480.0], "between": 1300.0},
+		# [TUTO 2.32] « mets les trous plus espacés, c'est un peu dur pour des
+		# nouveaux joueurs de sauter aussi vite » (équipe, 19/12) : entre deux
+		# crevasses, 2 400 px au lieu de 1 300 (~1,5 s de glisse en plus pour
+		# se poser, se replacer et voir arriver le trou suivant).
+		#   avant : « "between": 1300.0 »
+		"crevasses": {"lead": 1500.0, "gaps": [320.0, 400.0, 480.0], "between": 2400.0},
 		"text": "Saute les crevasses.", "success": "Propre.",
 		"prompts": [{"action": "jump", "when": "gap:0", "text": "Saute !"},
 			{"action": "jump", "when": "gap:1", "text": "Saute !", "nokey": true},
@@ -1330,7 +1335,10 @@ const FINAL_PLAN := [
 	["gap", 430.0, 40.0],
 	# (île entre les deux : un saut à ~1 700 px/s fait ~1 800 px de long :
 	# plus courte, on retombait dans la 2e crevasse)
-	["prof", [[1300.0, 20.0]]],
+	# [TUTO 2.32] île allongée de 1 300 à 2 600 px (+ les 800 px de plat de
+	# GAP_FLAT) : on a le temps de se poser avant de ressauter (équipe, 19/12).
+	#   avant : « ["prof", [[1300.0, 20.0]]] »
+	["prof", [[2600.0, 40.0]]],
 	["gap", 470.0, 40.0],
 	# 4. longue descente + grosses bosses
 	["prof", [[900.0, 0.0], [3600.0, 1300.0]]],
@@ -1345,7 +1353,8 @@ const FINAL_PLAN := [
 	# 6 bis. une 2e double crevasse, puis encore une longue descente à bosses
 	["prof", [[1200.0, 100.0]]],
 	["gap", 450.0, 50.0],
-	["prof", [[1300.0, 20.0]]],
+	# [TUTO 2.32] même chose pour la 2e double crevasse ; avant : 1 300 px
+	["prof", [[2600.0, 40.0]]],
 	["gap", 500.0, 50.0],
 	["prof", [[800.0, 0.0], [3000.0, 900.0]]],
 	["bumps", [300.0, 340.0, 300.0, 360.0], 900.0, 200.0],
