@@ -462,6 +462,11 @@ func _ready() -> void:
 	# (en multijoueur il se retire : course simple, toute la piste d'un coup)
 	lazy = not NetSession.in_race and not force_full
 	ramp_positions = []
+	# [DOJO 2.23] niveau d'une ceinture : ses ateliers (sinon l'Entrée, le tuto)
+	if NetSession.in_race:
+		dojo_belt = ""
+	if BELT_KEYS.has(dojo_belt):
+		workshop_keys = BELT_KEYS[dojo_belt]
 	# 1. L'accueil : le début de l'ancienne piste (graine principale, relief à 0)
 	var intro = _add_sol(Vector2.ZERO, intro_length + UNIT_SIZE, bump_height, ground_thickness, world_seed, 0.0)
 	_track = intro
@@ -738,7 +743,11 @@ func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, 
 	# piste après cet atelier (recollé sans raccord quand c'est possible).
 	# Pas pour le balancier (sa copie part du toboggan, sous la piste : à
 	# revoir avec la ceinture blanche) ni sans coach (outils hors projet).
-	if lazy and not w.has("hole"):
+	# [DOJO 2.23] … balancier compris : tombé dans son trou, Pinpouin est
+	# maintenant remis avant le trou (TutorialCoach._respawn_before_hole)
+	# au lieu d'une copie posée depuis le toboggan ; sans couloir, le bout de
+	# la piste entrait dans l'écran pendant le balancier (ceinture blanche).
+	if lazy:
 		_lay(_noise_src(ox0 + float(w.len)), TRANSIT_LEN, LINK_LEN)
 	w.transit_x1 = _tail.x   # [DOJO 2.22] bout du couloir = là où se pose la suite
 	w.exit = {"x": _tail.x, "y": _tail.y, "slope": _tail.slope}
@@ -949,7 +958,11 @@ func build_final() -> float:
 		return _final_x
 	_final_built = true
 	var start_x: float = _tail.x
-	for step in FINAL_PLAN:
+	# [DOJO 2.23] niveau d'une ceinture : l'épreuve à la place de la course
+	var plan: Array = FINAL_PLAN if dojo_belt == "" else []
+	if dojo_belt == "blanche":
+		_build_trial_blanche()
+	for step in plan:
 		match String(step[0]):
 			"prof":
 				_lay_profile(step[1])
@@ -1002,10 +1015,56 @@ func build_final() -> float:
 	# [TUTO 2.18] le tuto est toujours en Chill : plus de « le chrono part ici »
 	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°17, tuto toujours sans chrono
 	#   avant : « "COURSE FINALE ▶" if Settings.is_chill() else "COURSE FINALE\nle chrono part ici ▶" »
-	_add_sign(_final_x, "COURSE FINALE ▶")
+	_add_sign(_final_x, "COURSE FINALE ▶" if dojo_belt == "" else "ÉPREUVE ▶")   # [DOJO 2.23]
 	_gate.position = Vector2(finish_x, surface_y(finish_x))   # [TUTO 2.10] l'arche vient ici
 	print("[TUTO] course finale posée : départ x=%d, arrivée x=%d (%d px)" % [_final_x, finish_x, finish_x - _final_x])
 	return _final_x
+
+
+# =============================================================================
+#  [DOJO 2.23] CEINTURES (plan « 3-ceinture-blanche » validé par l'équipe le
+#  18/12 : un niveau d'entraînement par ceinture, plusieurs situations du même
+#  geste, puis une ÉPREUVE sans aide).
+#  Le niveau d'une ceinture est ce même niveau (LevelBateau.tscn) lancé avec
+#  `dojo_belt` réglé AVANT de charger la scène (écran du dojo) : les ateliers
+#  de BELT_KEYS[ceinture], puis l'épreuve à la place de la course finale.
+# =============================================================================
+static var dojo_belt := ""        ## "" = l'Entrée (le tuto) ; "blanche", … = niveau de cette ceinture
+## Ateliers de chaque ceinture, dans l'ordre (repris de la liste d'origine).
+## Blanche : accroche sous un plafond, balancier, deux balanciers (le même
+## atelier deux fois de suite), tire sur la falaise, cheminée.
+const BELT_KEYS := {"blanche": ["hook", "swing", "swing", "cliff", "chimney"]}
+## Épreuve de la ceinture blanche : 5 balanciers au-dessus de vrais trous,
+## sans aucune aide ; réussie = les 5 passés sans tomber (« 5 accroches sans
+## tomber », choix de l'équipe). Tombé = on recommence l'épreuve au début.
+## Une ligne par balancier : [élan (descente), longueur du trou, montée de l'autre bord].
+const TRIAL_BLANCHE := [[1800.0, 2000.0, 100.0], [1500.0, 2200.0, 150.0], [1500.0, 2400.0, 200.0],
+	[1500.0, 2200.0, 100.0], [1500.0, 2400.0, 200.0]]
+const TRIAL_FISH_UP := 600.0      ## bloc du balancier : px au-dessus du bord de départ (comme l'atelier)
+var trial_holes: Array = []       ## [DOJO 2.23] trous de l'épreuve : [Vector2(début, fin)…]
+var trial_start := 0.0            ## [DOJO 2.23] x où l'on recommence l'épreuve après une chute
+
+
+## [DOJO 2.23] Épreuve de la ceinture blanche (à la place de la course finale).
+func _build_trial_blanche() -> void:
+	_lay_profile([[900.0, 60.0]])
+	_final_x = _tail.x
+	trial_start = _final_x + 200.0
+	for t in TRIAL_BLANCHE:
+		_lay_profile([[float(t[0]), float(t[0]) * 0.15], [500.0, 0.0]])   # élan, puis un petit plat au bord
+		var hx0: float = _tail.x
+		var edge_y: float = _tail.y
+		var hx1: float = hx0 + float(t[1])
+		gaps.append({"x": hx0, "len": float(t[1]), "rise": float(t[2])})
+		trial_holes.append(Vector2(hx0, hx1))
+		var fish = fish_res.instantiate()
+		fish.position = Vector2((hx0 + hx1) * 0.5, edge_y - TRIAL_FISH_UP)
+		add_child(fish)
+		_tail = {"x": hx1, "y": edge_y - float(t[2]), "slope": 0.0, "seed": "", "off": 0.0}
+		_lay_profile([[500.0, 0.0]])   # on se pose à plat sur l'autre bord
+	_lay_profile([[1500.0, 150.0]])
+	finish_x = int(_tail.x)
+	_lay_profile([[2500.0, 150.0]])
 
 
 ## [TUTO 2.10] Ligne de départ de la course finale (INF tant qu'elle n'est pas posée).

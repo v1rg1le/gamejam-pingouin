@@ -221,7 +221,8 @@ var _next_built_for := -1             # [TUTO 2.10] atelier pour lequel la suite
 const VIEW_MARGIN := 400.0
 ## [DOJO 2.23] Nouveau tuto : suivi des situations de chaque atelier.
 var _zone_done := {}                  # PUMP : descentes déjà comptées (indice -> true) ; SAUT : crevasses décidées
-var _launch_asked := {}               # grand saut : tremplins pour lesquels « Saute ! » a déjà été montré
+var _launch_asked := {}
+var _trial_count := 0                 # [DOJO 2.23] épreuve d'une ceinture : balanciers passés d'affilée               # grand saut : tremplins pour lesquels « Saute ! » a déjà été montré
 
 
 func _init() -> void:
@@ -344,6 +345,7 @@ func _physics_process(delta: float) -> void:
 	if not _final_started and px >= final_x:
 		_start_final()
 	if _final_started:
+		_trial_check(px)   # [DOJO 2.23] épreuve d'une ceinture (rien pour l'Entrée)
 		return
 
 	# 2. Bout de l'atelier sans assez de réussites : on recommence (la boucle)
@@ -571,9 +573,12 @@ func _watch(delta: float) -> void:
 				return
 			# [TUTO 2.10] tombé dans le trou (bien sous le bord de départ) : le
 			# toboggan de secours le rattrape et l'emmène vers la copie
+			# [DOJO 2.23] tombé dans le trou : remis avant le trou, avec son élan
+			# (avant : le toboggan l'emmenait vers une copie de l'atelier)
 			if generator.lazy and _retry == null and w.has("hole_xy") and sx > w.hole_xy.x - 100.0 and sx < w.hole_xy.y \
 					and _player.global_position.y > generator.surface_y(w.hole_xy.x - 1.0) + 250.0 and not _player.chain.hooked:
-				_retry_now("fall", true)
+				_fail("fall")
+				_respawn_before_hole()
 				return
 			# [TUTO 1.58] filet de sécurité (vidéo 1.57) : accroché au bloc mais
 			# pendu presque immobile (pas assez d'élan pour repartir), on ne
@@ -697,6 +702,12 @@ func respawn_sample(x: float):
 		# [DOJO 2.23] juste avant le dernier passage dangereux atteint (crevasse
 		# ou grand saut : generator.respawn_points) ; avant (2.10-2.22) : avant
 		# le seul petit trou de la course
+		# [DOJO 2.23] épreuve d'une ceinture : on recommence au début
+		if generator.dojo_belt != "":
+			var tx: float = generator.trial_start
+			_trial_count = 0
+			counter.set_count(0)
+			return {"pos": Vector2(tx, generator.surface_y(tx) - 40.0), "vel": Vector2(900.0, 0.0)}
 		var rx: float = final_x + 200.0
 		for r in generator.respawn_points:
 			if float(r) < x and float(r) > rx:
@@ -927,6 +938,17 @@ func _start_final() -> void:
 	prompt.cancel()   # [TUTO 1.55]
 	counter.set_goal("", 0)
 	RaceManager.start_tutorial_final()
+	# [DOJO 2.23] épreuve d'une ceinture : sans aide, compteur des accroches
+	if generator.dojo_belt != "":
+		_trial_count = 0
+		counter.set_goal("ACCROCHES", generator.trial_holes.size())
+		bubble.cheer()
+		bubble.say("ÉPREUVE", "%d balanciers, sans tomber." % generator.trial_holes.size())
+		bubble.set_skip_visible(false)
+		stage.hide_tracker()
+		stage.big("GO" + "\u202f" + "!", "sans aide", 1.1, TutoStage.GREEN)
+		_final_hide_at = 4.0
+		return
 	# on retient que le tuto a été fait (les ateliers deviennent « passables »)
 	var cfg := ConfigFile.new()
 	cfg.load(RaceManager.CONFIG_PATH)
@@ -1575,8 +1597,26 @@ func _update_countdown(px: float) -> void:
 
 ## [TUTO 2.5] Arrivée de la course finale : diplôme !
 func _on_race_finished(_time: float, _is_record: bool, _previous_best: float) -> void:
-	if _final_started and stage != null:
-		stage.big("Ninja diplômé !", "", 2.4, TutoStage.GREEN)
+	if not _final_started or stage == null:
+		return
+	# [DOJO 2.23] fin d'une ceinture : elle est obtenue (écran du dojo :
+	# « ✔ obtenue ») et son bandeau va sur Pinpouin (HeadBand.gd)
+	if generator.dojo_belt != "":
+		if _trial_count < generator.trial_holes.size():
+			return   # (arrivé sans avoir passé tous les balanciers : pas de ceinture)
+		var cfg := ConfigFile.new()
+		cfg.load(RaceManager.CONFIG_PATH)
+		cfg.set_value(Menu21.DOJO_SECTION, generator.dojo_belt, true)
+		cfg.set_value(Menu21.DOJO_SECTION, "bandeau", generator.dojo_belt)
+		cfg.save(RaceManager.CONFIG_PATH)
+		stage.big("Ceinture %s" % generator.dojo_belt + "\u202f" + "!", "Ton bandeau change de couleur.", 2.6, TutoStage.GREEN)
+		HeadBand.refresh_all(get_tree())
+		print("[DOJO] ceinture obtenue : ", generator.dojo_belt)
+		return
+	# [DOJO 2.23] fin de l'Entrée (le tuto) : plan validé le 19/12, « Prêt à
+	# glisser ! » (le texte de la feuille de relecture, en attente du dojo) ;
+	# avant : « Ninja diplômé ! » (gardé pour la ceinture noire)
+	stage.big("Prêt à glisser" + "\u202f" + "!", "", 2.4, TutoStage.GREEN)
 
 
 # =============================================================================
@@ -1655,6 +1695,48 @@ func _build_next() -> void:
 		final_x = generator.build_final()
 
 
+## [DOJO 2.23] Épreuve d'une ceinture : un balancier passé (posé sur l'autre
+## bord) = une accroche de plus ; tombé dans un trou = on recommence
+## l'épreuve au début (« sans tomber »).
+func _trial_check(px: float) -> void:
+	if generator.dojo_belt == "" or generator.trial_holes.is_empty():
+		return
+	var py: float = _player.global_position.y
+	for k in generator.trial_holes.size():
+		var h: Vector2 = generator.trial_holes[k]
+		if k == _trial_count and px > h.y + 60.0 and _player.is_on_ground and py < generator.surface_y(px) + 30.0:
+			_trial_count += 1
+			counter.set_count(_trial_count)
+			Sfx.play("figure_ok", -4.0)
+			stage.burst("%d / %d" % [_trial_count, generator.trial_holes.size()], _player)
+		elif px > h.x - 50.0 and px < h.y + 50.0 and py > generator.surface_y(h.x - 1.0) + 300.0:
+			_trial_count = 0
+			counter.set_count(0)
+			var x: float = generator.trial_start
+			_player.teleport_to(Vector2(x, generator.surface_y(x) - 40.0), Vector2(900.0, 0.0))
+			stage.big("Plouf" + "\u202f" + "!", "L'épreuve recommence.", 1.2, TutoStage.ORANGE)
+			print("[DOJO] épreuve : tombé au balancier %d, on recommence" % (k + 1))
+			return
+
+
+## [DOJO 2.23] Tombé dans le trou du balancier : remis 1 400 px avant le
+## trou avec au moins 1 100 px/s ; nouvel essai, invites depuis le début
+## (après 3 ratés : démo du Maître, ralenti et geste dessiné).
+func _respawn_before_hole() -> void:
+	var w: Dictionary = workshops[_index]
+	var x: float = maxf(float(w.x0) + 150.0, float(w.hole_xy.x) - 1400.0)
+	prompt.cancel()
+	_prompts_on = true
+	_prompt_i = 0
+	_miss_t = 0.0
+	_attempt += 1
+	_attempt_failed = false
+	_player.teleport_to(Vector2(x, generator.surface_y(x) - 40.0), Vector2(maxf(_entry_speed, 1100.0), 0.0))
+	print("[TUTO] remis avant le trou du balancier (essai ", _attempt + 1, ")")
+	if _full_help() and not record_mode:
+		_begin_demo(true, 0.0)
+
+
 ## [DOJO 2.23] Tombé dans la k-ième crevasse de l'atelier SAUT : remis
 ## 1 000 px avant, avec au moins 1 100 px/s d'élan ; l'invite de cette
 ## crevasse reviendra (après 3 ratés : ralenti + geste dessiné).
@@ -1695,7 +1777,7 @@ func _course_fall_check(px: float) -> bool:
 			if best > -INF:
 				rx = best
 			_player.teleport_to(Vector2(rx, generator.surface_y(rx) - 40.0), Vector2(1100.0, 0.0))
-			stage.big("Plouf !", "", 0.8, TutoStage.ORANGE)
+			stage.big("Plouf" + "\u202f" + "!", "", 0.8, TutoStage.ORANGE)
 			print("[TUTO] course : remis avant le trou x=%d" % g.x)
 			return true
 	return false

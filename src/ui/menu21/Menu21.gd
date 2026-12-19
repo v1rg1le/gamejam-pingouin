@@ -982,11 +982,16 @@ const ENDLESS := "res://src/levels/LevelEndless.tscn"
 ##   [clé, nom (MAJUSCULES), couleur du bandeau, gestes (lignes « · »),
 ##    phrase de la carte détaillée, scène du niveau ("" = pas encore construit)].
 ## Ajouter le niveau d'une ceinture = remplir sa scène ici (2.23 : la blanche).
+## [DOJO 2.23] Section de user://pinpouin.cfg : ceintures obtenues (clé =
+## la ceinture, true) et « bandeau » = la couleur portée par Pinpouin.
+const DOJO_SECTION := "dojo"
 const DOJO_BELTS := [
 	["entree", "ENTRÉE", Color(0.59, 0.78, 0.94), "Glisser, PUMP · Saut",
 		"Pompe dans les descentes, saute les crevasses, puis le grand saut et une course d'une minute.", TUTORIAL],   # [DOJO 2.23] nouveau tuto ; avant : « 3 ateliers avec le Maître (PUMP, saut, petit trou), puis une course. »
+	# [DOJO 2.23] la blanche a son niveau : le tuto lancé avec
+	# BateauGenerator.dojo_belt = "blanche" (même scène, autres ateliers)
 	["blanche", "BLANCHE", Color(0.96, 0.96, 0.96), "Grappin",
-		"Accroche, balancier, tire, cheminée. L'épreuve : 5 accroches sans tomber.", ""],
+		"Accroche, balancier, tire, cheminée. L'épreuve : 5 balanciers sans tomber.", TUTORIAL],
 	["jaune", "JAUNE", Color(1.0, 0.847, 0.29), "Figure · puis Vrille",
 		"Petit et grand tremplin. L'épreuve : 3 vrilles en 60 s dans le half-pipe.", ""],
 	["orange", "ORANGE", Color(1.0, 0.59, 0.24), "Combo",

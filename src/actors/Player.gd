@@ -469,6 +469,9 @@ func _ready():
 	aim.name = "AimIndicator"
 	aim.player = self
 	add_child(aim)
+	# [DOJO 2.23] bandeau de la dernière ceinture obtenue (HeadBand.gd ; rien
+	# sans ceinture : le bandeau noir d'origine reste tel quel)
+	HeadBand.attach(self)
 	# [MIGRATION GODOT 4.7] Reproduire la physique de Godot 3 :
 	# - MOTION_MODE_FLOATING = pas de notion de "sol" moteur (le jeu utilise ses
 	#   propres raycasts), exactement comme move_and_slide(v) sans up_direction en G3.

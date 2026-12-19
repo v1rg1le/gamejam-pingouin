@@ -448,7 +448,12 @@ func _grid(body: Control, columns: int) -> GridContainer:
 
 
 ## Lance un niveau (et le note comme « dernier niveau » pour « Reprendre »).
+## [DOJO 2.23] Script du niveau du tuto (pas de class_name) : sa variable
+## statique `dojo_belt` dit quelle ceinture lancer.
+const BATEAU_GEN := preload("res://src/levels/tutorial/BateauGenerator.gd")
+
 func _launch(path: String) -> void:
+	BATEAU_GEN.dojo_belt = ""   # [DOJO 2.23] hors des cartes du dojo, le tuto est l'Entrée
 	var err := get_tree().change_scene_to_file(path)
 	if err != 0:
 		print("ERROR: ", err)
@@ -704,21 +709,22 @@ func _build_dojo(body: Control) -> void:
 	var next_i := -1
 	for i in Menu21.DOJO_BELTS.size():
 		var belt: Array = Menu21.DOJO_BELTS[i]
-		var done: bool = tuto_done if belt[0] == "entree" else false
+		var done: bool = tuto_done if belt[0] == "entree" else bool(cfg.get_value(Menu21.DOJO_SECTION, belt[0], false))   # [DOJO 2.23]
 		if not done and String(belt[5]) != "" and next_i < 0:
 			next_i = i
 	for i in Menu21.DOJO_BELTS.size():
 		var belt: Array = Menu21.DOJO_BELTS[i]
 		var path: String = belt[5]
-		var done: bool = tuto_done if belt[0] == "entree" else false
+		var done: bool = tuto_done if belt[0] == "entree" else bool(cfg.get_value(Menu21.DOJO_SECTION, belt[0], false))   # [DOJO 2.23]
 		var status := "✔  obtenue" if done else ("▶  à toi !" if i == next_i else ("à faire" if path != "" else "bientôt"))
 		var c := _dojo_card(belt, i > 0, status, done, i == next_i)
 		if path != "":
 			c.set_meta("level", path)   # focus sur cette carte en revenant du tuto
-		var go: Callable = _launch.bind(path) if path != "" else Callable()
+		# [DOJO 2.23] lancer la carte = le niveau avec la bonne ceinture
+		var go: Callable = _dojo_launch.bind(String(belt[0]), path) if path != "" else Callable()
 		c.pressed.connect(func():
 			if path != "":
-				_launch(path)
+				go.call()
 			else:
 				_dojo_show(belt, go))
 		c.focus_entered.connect(_dojo_show.bind(belt, go))
@@ -762,7 +768,7 @@ func _build_dojo(body: Control) -> void:
 	h.add_child(_dojo_go)
 	(_ui21.footer_right as Control).add_child(Menu21.hint_label("Rien n'est verrouillé : le Maître conseille seulement l'ordre.", 17, false))
 	var first: Array = Menu21.DOJO_BELTS[maxi(next_i, 0)]
-	_dojo_show(first, _launch.bind(first[5]) if String(first[5]) != "" else Callable())
+	_dojo_show(first, _dojo_launch.bind(String(first[0]), String(first[5])) if String(first[5]) != "" else Callable())
 
 
 ## [DOJO 2.22] Une carte de ceinture : bandeau dessiné, « CEINTURE », nom,
@@ -827,6 +833,13 @@ func _dojo_card(belt: Array, is_belt: bool, status: String, done: bool, hot: boo
 	for l in [k, n, g, st]:
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return c
+
+
+## [DOJO 2.23] Lance le niveau d'une carte du dojo : l'Entrée (le tuto) ou
+## une ceinture (même scène, BATEAU_GEN.dojo_belt dit laquelle).
+func _dojo_launch(key: String, path: String) -> void:
+	_launch(path)   # (remet dojo_belt à "")
+	BATEAU_GEN.dojo_belt = "" if key == "entree" else key   # la scène se charge à l'image suivante
 
 
 ## [DOJO 2.22] Panneau du bas : la carte choisie, et ce que fait ENTRER.
