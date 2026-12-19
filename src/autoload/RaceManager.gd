@@ -786,7 +786,8 @@ func _show_start_help() -> void:
 	# [CRÉATEUR 1.45] ni dans un niveau dessiné (on y revient à chaque essai)
 	# [DOJO 2.28] ni dans le half-pipe des ceintures jaune et orange (le Maître guide)
 	if not Settings.help_on_start or NetSession.in_race or level_path.ends_with("LevelBateau.tscn") \
-			or level_path.ends_with("LevelDojoHalfPipe.tscn") or _is_any_drawn_level():
+			or level_path.ends_with("LevelDojoHalfPipe.tscn") or level_path.ends_with("LevelDojoPiste.tscn") \
+			or _is_any_drawn_level():   # [DOJO 2.30] (piste des ceintures verte, bleue, noire)
 		return
 	var text := TutorialSign.resolve_text(START_HELP_TEXT + (START_HELP_SCORE if has_finish and not Settings.is_chill() else ""))
 	# [MODES 1.25] en Chill : pas de score, on reste dans le half-pipe d'arrivée

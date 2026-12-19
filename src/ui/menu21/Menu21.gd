@@ -987,6 +987,8 @@ const ENDLESS := "res://src/levels/LevelEndless.tscn"
 const DOJO_SECTION := "dojo"
 ## [DOJO 2.28] niveau des ceintures jaune et orange (grand half-pipe, HalfPipeDojo.gd)
 const DOJO_HALF_PIPE := "res://src/levels/LevelDojoHalfPipe.tscn"
+## [DOJO 2.30] niveau des ceintures verte, bleue et noire (piste en zones, PisteDojo.gd)
+const DOJO_PISTE := "res://src/levels/LevelDojoPiste.tscn"
 const DOJO_BELTS := [
 	["entree", "ENTRÉE", Color(0.59, 0.78, 0.94), "Glisser, PUMP · Saut",
 		"Pompe dans les descentes, saute les crevasses, puis le grand saut et une course d'une minute.", TUTORIAL],   # [DOJO 2.23] nouveau tuto ; avant : « 3 ateliers avec le Maître (PUMP, saut, petit trou), puis une course. »
@@ -1006,12 +1008,15 @@ const DOJO_BELTS := [
 		"Figure, 3 figures, vrille, dans un grand half-pipe. L'épreuve : 3 vrilles en 60 s.", DOJO_HALF_PIPE],
 	["orange", "ORANGE", Color(1.0, 0.59, 0.24), "Combo",
 		"Figure + vrille, combo ×3, un combo sur chaque mur. L'épreuve : 3 combos ×3 en 90 s.", DOJO_HALF_PIPE],
+	# [DOJO 2.30] verte, bleue, noire ont leur niveau : une piste en zones
+	# (plat, bosses lisses, bosses dures), PisteDojo.belt dit laquelle jouer
+	# (plan 11b). Avant : « bientôt ».
 	["verte", "VERTE", Color(0.43, 0.78, 0.47), "Feet ride · Beak",
-		"Se poser debout, puis sur le bec. L'épreuve : alterner les deux.", ""],
+		"Se poser debout, puis sur le bec, sur le plat puis dans les bosses. L'épreuve : alterner les deux, 6 fois.", DOJO_PISTE],
 	["bleue", "BLEUE", Color(0.35, 0.59, 0.9), "Back foot",
-		"Tenir l'équilibre 1 à 3 s. L'épreuve : 3 s sans tomber.", ""],
+		"Tenir l'équilibre 1 puis 2 s, puis dans les bosses. L'épreuve : 3 s dans les bosses dures.", DOJO_PISTE],
 	["noire", "NOIRE", Color(0.16, 0.16, 0.19), "Beak ride · Plongeon",
-		"Turbo sur le bec et PUMP en l'air. L'épreuve : battre le fantôme du Maître.", ""],
+		"Turbo sur le bec, plonger dans les bosses. L'épreuve : battre le fantôme du Maître.", DOJO_PISTE],
 ]
 
 

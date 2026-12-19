@@ -456,6 +456,8 @@ const BATEAU_GEN := preload("res://src/levels/tutorial/BateauGenerator.gd")
 ## plutôt que lu par son class_name : le cache des classes n'est pas toujours
 ## à jour hors de l'éditeur.
 const HP_DOJO := preload("res://src/levels/tutorial/HalfPipeDojo.gd")
+## [DOJO 2.30] Script de la piste des ceintures verte, bleue et noire (même idée).
+const PISTE_DOJO := preload("res://src/levels/tutorial/PisteDojo.gd")
 
 func _launch(path: String) -> void:
 	BATEAU_GEN.dojo_belt = ""   # [DOJO 2.23] hors des cartes du dojo, le tuto est l'Entrée
@@ -854,6 +856,9 @@ func _dojo_launch(key: String, path: String) -> void:
 	if path == Menu21.DOJO_HALF_PIPE:
 		BATEAU_GEN.dojo_belt = ""
 		HP_DOJO.belt = key
+	if path == Menu21.DOJO_PISTE:   # [DOJO 2.30]
+		BATEAU_GEN.dojo_belt = ""
+		PISTE_DOJO.belt = key
 
 
 ## [DOJO 2.22] Panneau du bas : la carte choisie, et ce que fait ENTRER.

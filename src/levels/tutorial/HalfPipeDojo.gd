@@ -33,7 +33,12 @@ class_name HalfPipeDojo
 #    - decks de 1 280 px au lieu de 512 (LevelDojoHalfPipe.tscn) ;
 #    - ARRIVÉE (l'arche FinishGate et son faisceau jaune) sur le deck de droite,
 #      aux 62 % du deck en partant du half-pipe : la franchir = quitter le
-#      niveau (retour à l'écran du dojo), à tout moment.
+#      niveau (retour à l'écran du dojo).
+#  [DOJO 2.30] retour de l'équipe : « ne montre le halo jaune que si le joueur a
+#  réussi l'épreuve ; il ne peut pas sortir par l'arrivée s'il n'a pas fini,
+#  juste par le menu ». L'arche est posée cachée et ne s'ouvre (visible,
+#  franchissable) qu'une fois la ceinture obtenue (_win) ; avant, seul le menu
+#  pause permet de partir.
 #  Les réussites se lisent dans le juge des figures (TrickScore.last_bank_items,
 #  au moment où les points sont encaissés, donc à l'atterrissage).
 # =============================================================================
@@ -404,6 +409,7 @@ func _add_exit_gate() -> void:
 	hp.add_child(gate)
 	gate.remove_from_group("finish_gate")
 	gate.set("_finished", true)
+	gate.visible = _belt_done   # [DOJO 2.30] cachée tant que l'épreuve n'est pas réussie
 	_gate = gate
 	_gate_x = hp.global_position.x + pos.x
 	_gate_y = hp.global_position.y + deck_y
@@ -416,6 +422,9 @@ func _check_exit() -> void:
 	if _leaving or _gate_x == INF:
 		return
 	var x: float = _player.global_position.x
+	if not _belt_done:
+		_prev_x = x   # [DOJO 2.30] arrivée fermée avant la ceinture : on passe dessous sans rien
+		return
 	var crossed: bool = _prev_x < _gate_x and x >= _gate_x and _player.global_position.y < _gate_y + 200.0
 	_prev_x = x
 	if not crossed:
@@ -444,5 +453,8 @@ func _win() -> void:
 	counter.set_goal("", 0)
 	stage.hide_tracker()
 	stage.big("Ceinture %s" % belt + NNBSP + "!", "Ton bandeau change de couleur.", 2.6, TutoStage.GREEN)
+	# [DOJO 2.30] l'arrivée apparaît (halo jaune) : on peut sortir par là
+	if _gate is Node2D and is_instance_valid(_gate):
+		_gate.visible = true
 	HeadBand.refresh_all(get_tree())
 	print("[DOJO] ceinture obtenue : ", belt)
