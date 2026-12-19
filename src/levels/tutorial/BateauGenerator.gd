@@ -1341,37 +1341,109 @@ static var dojo_belt := ""        ## "" = l'Entrée (le tuto) ; "blanche", … =
 # SAUT DE L'ANGE finit la ceinture, le 2e BALANCIER est retiré (5 ateliers).
 # Avant (2.24-2.26) : ["hook", "swing", "swing", "cliff", "chimney"]
 const BELT_KEYS := {"blanche": ["hook", "swing", "wave", "giant", "dive"]}
-## Épreuve de la ceinture blanche : 5 balanciers au-dessus de vrais trous,
-## sans aucune aide ; réussie = les 5 passés sans tomber (« 5 accroches sans
-## tomber », choix de l'équipe). Tombé = on recommence l'épreuve au début.
-## Une ligne par balancier : [élan (descente), longueur du trou, montée de l'autre bord].
-const TRIAL_BLANCHE := [[1800.0, 2000.0, 100.0], [1500.0, 2200.0, 150.0], [1500.0, 2400.0, 200.0],
-	[1500.0, 2200.0, 100.0], [1500.0, 2400.0, 200.0]]
-const TRIAL_FISH_UP := 600.0      ## bloc du balancier : px au-dessus du bord de départ (comme l'atelier)
+## Épreuve de la ceinture blanche.
+# [ÉPREUVE 2.28] plan « 10-epreuve-blanche-jaune-orange » validé (19/12) :
+# demande de l'équipe, « enlève les accroches avec les 5 succès, juste 5 trous
+# de plus en plus durs avec une ou plusieurs plateformes pour passer les gaps ».
+# Avant (2.23-2.27) : 5 balanciers identiques sous un bloc-poisson, « 5
+# accroches sans tomber », et une chute faisait recommencer l'épreuve au début.
+# Maintenant : 5 trous de plus en plus longs, chacun avec 1 à 3 PLATEFORMES
+# FLOTTANTES en glace (on s'accroche dessous au grappin, ou on se pose dessus) ;
+# tombé = remis avant le trou raté (TutorialCoach._trial_check) ; l'épreuve est
+# réussie quand on s'est posé après le 5e trou.
+## Une ligne par trou :
+##   elan  : longueur de la descente d'élan (pente 0,15) avant le trou ;
+##   gap   : longueur du trou (px) ;
+##   rise  : l'autre bord est plus HAUT de ce nombre de px ;
+##   plats : plateformes [fraction du trou (x), hauteur au-dessus du bord de
+##           départ, largeur].
+const TRIAL_BLANCHE := [
+	{"elan": 1800.0, "gap": 1600.0, "rise": 0.0, "plats": [[0.5, 600.0, 260.0]]},
+	{"elan": 1500.0, "gap": 2200.0, "rise": 100.0, "plats": [[0.5, 650.0, 200.0]]},
+	{"elan": 1500.0, "gap": 2800.0, "rise": 0.0, "plats": [[0.33, 600.0, 200.0], [0.70, 650.0, 200.0]]},
+	{"elan": 1500.0, "gap": 3200.0, "rise": 150.0, "plats": [[0.30, 650.0, 170.0], [0.68, 700.0, 170.0]]},
+	{"elan": 1500.0, "gap": 3800.0, "rise": 200.0, "plats": [[0.24, 650.0, 150.0], [0.52, 750.0, 150.0], [0.80, 700.0, 150.0]]},
+]
+const TRIAL_PLAT_THICK := 44.0    ## [ÉPREUVE 2.28] épaisseur d'une plateforme flottante (px)
 var trial_holes: Array = []       ## [DOJO 2.23] trous de l'épreuve : [Vector2(début, fin)…]
-var trial_start := 0.0            ## [DOJO 2.23] x où l'on recommence l'épreuve après une chute
+var trial_start := 0.0            ## [DOJO 2.23] x du début de l'épreuve
+var trial_starts: Array = []      ## [ÉPREUVE 2.28] x du début de la descente d'élan de chaque trou (remise après une chute)
+var trial_plats: Array = []       ## [ÉPREUVE 2.28] centres des plateformes, par trou : [[Vector2…]…] (bots, caméra)
 
 
 ## [DOJO 2.23] Épreuve de la ceinture blanche (à la place de la course finale).
+## [ÉPREUVE 2.28] 5 trous à plateformes (voir TRIAL_BLANCHE).
 func _build_trial_blanche() -> void:
 	_lay_profile([[900.0, 60.0]])
 	_final_x = _tail.x
 	trial_start = _final_x + 200.0
 	for t in TRIAL_BLANCHE:
-		_lay_profile([[float(t[0]), float(t[0]) * 0.15], [500.0, 0.0]])   # élan, puis un petit plat au bord
+		trial_starts.append(_tail.x + 100.0)   # on sera remis ici (début de la descente) si on tombe dans ce trou
+		var elan: float = float(t.elan)
+		_lay_profile([[elan, elan * 0.15], [500.0, 0.0]])   # élan, puis un petit plat au bord
 		var hx0: float = _tail.x
 		var edge_y: float = _tail.y
-		var hx1: float = hx0 + float(t[1])
-		gaps.append({"x": hx0, "len": float(t[1]), "rise": float(t[2])})
+		var g: float = float(t.gap)
+		var hx1: float = hx0 + g
+		gaps.append({"x": hx0, "len": g, "rise": float(t.rise)})
 		trial_holes.append(Vector2(hx0, hx1))
-		var fish = fish_res.instantiate()
-		fish.position = Vector2((hx0 + hx1) * 0.5, edge_y - TRIAL_FISH_UP)
-		add_child(fish)
-		_tail = {"x": hx1, "y": edge_y - float(t[2]), "slope": 0.0, "seed": "", "off": 0.0}
+		var centers: Array = []
+		for pl in t.plats:
+			var c := Vector2(hx0 + float(pl[0]) * g, edge_y - float(pl[1]))
+			_add_platform(c, float(pl[2]))
+			centers.append(c)
+		trial_plats.append(centers)
+		_tail = {"x": hx1, "y": edge_y - float(t.rise), "slope": 0.0, "seed": "", "off": 0.0}
 		_lay_profile([[500.0, 0.0]])   # on se pose à plat sur l'autre bord
 	_lay_profile([[1500.0, 150.0]])
 	finish_x = int(_tail.x)
 	_lay_profile([[2500.0, 150.0]])
+
+
+## [ÉPREUVE 2.28] Plateforme flottante en glace (épreuve de la blanche) :
+## un pavé aux coins arrondis, même glace que la piste, neige sur le dessus.
+## Calque « ground » (2) comme les sols : le grappin s'y accroche (dessous ou
+## côtés) et on peut se poser dessus. Groupe grapple_hold : les bots et le
+## pilote automatique la trouvent comme les autres prises.
+func _add_platform(center: Vector2, width: float) -> void:
+	var hw := width * 0.5
+	var hh := TRIAL_PLAT_THICK * 0.5
+	var r := minf(hh, 18.0)   # rayon des coins arrondis
+	var pts := PackedVector2Array()
+	# contour dans le sens horaire (écran) : coins arrondis par quarts de cercle
+	var corners := [Vector2(hw - r, -hh + r), Vector2(hw - r, hh - r), Vector2(-hw + r, hh - r), Vector2(-hw + r, -hh + r)]
+	var start_deg := [-90.0, 0.0, 90.0, 180.0]
+	for i in 4:
+		for k in 7:
+			var ang := deg_to_rad(start_deg[i] + 15.0 * k)
+			pts.append(corners[i] + Vector2(cos(ang), sin(ang)) * r)
+	var body := StaticBody2D.new()
+	body.add_to_group("grapple_hold")    # [PILOTE AUTO 2.16] prises trouvées par ce groupe
+	body.add_to_group("trial_platform")  # [ÉPREUVE 2.28] (bots hors projet)
+	body.collision_layer = 2
+	body.position = center
+	var col := CollisionPolygon2D.new()
+	col.build_mode = CollisionPolygon2D.BUILD_SEGMENTS
+	col.polygon = pts
+	body.add_child(col)
+	var fill := Polygon2D.new()
+	fill.color = Color(0.694118, 0.862745, 0.956863, 1)   # même bleu que sol.tscn
+	fill.polygon = pts
+	body.add_child(fill)
+	var rim := Line2D.new()
+	rim.points = pts
+	rim.closed = true
+	rim.width = 6.0
+	rim.default_color = Color(0.25, 0.55, 0.85, 1)        # bord bleu plus foncé (comme les prises rondes)
+	body.add_child(rim)
+	var snow := Line2D.new()                               # neige sur le dessus
+	snow.points = PackedVector2Array([Vector2(-hw + 6.0, -hh), Vector2(hw - 6.0, -hh)])
+	snow.width = 10.0
+	snow.default_color = Color(0.96, 0.98, 1.0, 1)
+	snow.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	snow.end_cap_mode = Line2D.LINE_CAP_ROUND
+	body.add_child(snow)
+	add_child(body)
 
 
 ## [TUTO 2.10] Ligne de départ de la course finale (INF tant qu'elle n'est pas posée).

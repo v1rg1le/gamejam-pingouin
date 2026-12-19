@@ -763,10 +763,10 @@ func respawn_sample(x: float):
 		# ou grand saut : generator.respawn_points) ; avant (2.10-2.22) : avant
 		# le seul petit trou de la course
 		# [DOJO 2.23] épreuve d'une ceinture : on recommence au début
+		# [ÉPREUVE 2.28] non : avant le trou en cours (plan 10 validé), le
+		# compteur garde les trous déjà passés
 		if generator.dojo_belt != "":
-			var tx: float = generator.trial_start
-			_trial_count = 0
-			counter.set_count(0)
+			var tx: float = _trial_retry_x()
 			return {"pos": Vector2(tx, generator.surface_y(tx) - 40.0), "vel": Vector2(900.0, 0.0)}
 		var rx: float = final_x + 200.0
 		for r in generator.respawn_points:
@@ -1001,9 +1001,11 @@ func _start_final() -> void:
 	# [DOJO 2.23] épreuve d'une ceinture : sans aide, compteur des accroches
 	if generator.dojo_belt != "":
 		_trial_count = 0
-		counter.set_goal("ACCROCHES", generator.trial_holes.size())
+		# [ÉPREUVE 2.28] « TROUS » et « 5 trous, sans aide. » (avant : « ACCROCHES »,
+		# « 5 balanciers, sans tomber. »)
+		counter.set_goal("TROUS", generator.trial_holes.size())
 		bubble.cheer()
-		bubble.say("ÉPREUVE", "%d balanciers, sans tomber." % generator.trial_holes.size())
+		bubble.say("ÉPREUVE", "%d trous, sans aide." % generator.trial_holes.size())
 		bubble.set_skip_visible(false)
 		stage.hide_tracker()
 		stage.big("GO" + "\u202f" + "!", "sans aide", 1.1, TutoStage.GREEN)
@@ -1872,13 +1874,16 @@ func _build_next() -> void:
 		final_x = generator.build_final()
 
 
-## [DOJO 2.23] Épreuve d'une ceinture : un balancier passé (posé sur l'autre
-## bord) = une accroche de plus ; tombé dans un trou = on recommence
-## l'épreuve au début (« sans tomber »).
+## [DOJO 2.23] Épreuve d'une ceinture : un trou passé (posé sur l'autre bord)
+## = un de plus au compteur.
+## [ÉPREUVE 2.28] tombé dans un trou = remis au début de la descente d'élan de
+## CE trou (plan 10 validé : « pas tout depuis le début »), les trous déjà
+## passés restent comptés. Avant (2.23-2.27) : l'épreuve recommençait au début.
 func _trial_check(px: float) -> void:
 	if generator.dojo_belt == "" or generator.trial_holes.is_empty():
 		return
 	var py: float = _player.global_position.y
+	_trial_camera(px)   # [ÉPREUVE 2.28]
 	for k in generator.trial_holes.size():
 		var h: Vector2 = generator.trial_holes[k]
 		if k == _trial_count and px > h.y + 60.0 and _player.is_on_ground and py < generator.surface_y(px) + 30.0:
@@ -1887,13 +1892,50 @@ func _trial_check(px: float) -> void:
 			Sfx.play("figure_ok", -4.0)
 			stage.burst("%d / %d" % [_trial_count, generator.trial_holes.size()], _player)
 		elif px > h.x - 50.0 and px < h.y + 50.0 and py > generator.surface_y(h.x - 1.0) + 300.0:
-			_trial_count = 0
-			counter.set_count(0)
-			var x: float = generator.trial_start
+			var x: float = _trial_retry_x()
 			_player.teleport_to(Vector2(x, generator.surface_y(x) - 40.0), Vector2(900.0, 0.0))
-			stage.big("Plouf" + "\u202f" + "!", "L'épreuve recommence.", 1.2, TutoStage.ORANGE)
-			print("[DOJO] épreuve : tombé au balancier %d, on recommence" % (k + 1))
+			stage.big("Plouf" + "\u202f" + "!", "Encore ce trou.", 1.2, TutoStage.ORANGE)
+			print("[DOJO] épreuve : tombé au trou %d, remis avant ce trou" % (k + 1))
 			return
+
+
+## [ÉPREUVE 2.28] Caméra de l'épreuve : les plateformes flottent 600 à 750 px
+## au-dessus du bord ; vu en capture, au moment de sauter dans le trou, elles
+## étaient hors de l'écran (par le haut). Du bas de la descente d'élan à
+## l'autre bord, la caméra garde dans le cadre la prochaine plateforme devant
+## Pinpouin (ou celle sous laquelle il se balance) et la suivante, ou l'autre
+## bord du trou pour la dernière. Ce n'est pas une aide : juste voir où l'on va.
+func _trial_camera(px: float) -> void:
+	var cam = _player.camera
+	if cam == null or not "focus_point" in cam:
+		return
+	cam.focus_point = null
+	cam.focus_point2 = null
+	var k := _trial_count
+	if k >= generator.trial_holes.size() or generator.trial_plats.size() <= k:
+		return
+	var h: Vector2 = generator.trial_holes[k]
+	if px < h.x - 900.0 or px > h.y + 100.0:
+		return
+	var pts: Array = generator.trial_plats[k].duplicate()
+	pts.append(Vector2(h.y + 150.0, generator.surface_y(h.y + 150.0)))   # l'autre bord
+	for i in pts.size():
+		var c: Vector2 = pts[i]
+		if c.x > px - 150.0:
+			cam.focus_point = c
+			if i + 1 < pts.size():
+				cam.focus_point2 = pts[i + 1]
+			return
+
+
+## [ÉPREUVE 2.28] x où l'on est remis pendant l'épreuve : début de la descente
+## d'élan du prochain trou à passer (le 1er si la liste est vide : ancienne
+## épreuve, ou un niveau sans trial_starts).
+func _trial_retry_x() -> float:
+	var starts: Array = generator.trial_starts
+	if starts.is_empty():
+		return generator.trial_start
+	return float(starts[clampi(_trial_count, 0, starts.size() - 1)])
 
 
 ## [DOJO 2.23] Tombé dans le trou du balancier : remis 1 400 px avant le

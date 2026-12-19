@@ -51,6 +51,14 @@ var b = pow(0.01,1/length)
 ## demande de Manu, « qu'on puisse utiliser le half-pipe à la fin » ; ces
 ## blocs, juste au-dessus des bords, coupaient les grands sauts.
 @export var with_blocks: bool = true
+## [DOJO 2.28] true = map_width est recalculé au _ready avec les valeurs de la
+## scène (height, deck_length, flat_bottom_length). Sans ça, map_width garde
+## les valeurs PAR DÉFAUT (il est calculé à la création du nœud, avant que la
+## scène ne règle les @export) : un half-pipe agrandi dans une .tscn serait
+## coupé. Le Gruyère surprise refait map_width lui-même (GruyereGenerator) ;
+## le half-pipe des ceintures jaune et orange (LevelDojoHalfPipe.tscn) met
+## cette case à true.
+@export var auto_width: bool = false
 
 
 #Permet d'avoir la position de la fin (x,y) y=end_height x=map_width * NUMERO MAP + SOMME DES GAP
@@ -59,6 +67,8 @@ var end_y = 0
 
 func _ready() -> void:
 	add_to_group("half_pipe")   # [BONUS 1.20] RaceManager repère le half-pipe d'arrivée (figures bonus)
+	if auto_width:   # [DOJO 2.28] (voir auto_width)
+		map_width = 2 * deck_length + 2 * height + flat_bottom_length
 #	print("b=")
 #	print(b)
 	randomize()

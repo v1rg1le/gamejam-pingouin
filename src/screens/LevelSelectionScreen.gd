@@ -451,6 +451,11 @@ func _grid(body: Control, columns: int) -> GridContainer:
 ## [DOJO 2.23] Script du niveau du tuto (pas de class_name) : sa variable
 ## statique `dojo_belt` dit quelle ceinture lancer.
 const BATEAU_GEN := preload("res://src/levels/tutorial/BateauGenerator.gd")
+## [DOJO 2.28] Script du half-pipe des ceintures jaune et orange (sa variable
+## statique `belt` dit quelle ceinture jouer). Préchargé (comme BATEAU_GEN)
+## plutôt que lu par son class_name : le cache des classes n'est pas toujours
+## à jour hors de l'éditeur.
+const HP_DOJO := preload("res://src/levels/tutorial/HalfPipeDojo.gd")
 
 func _launch(path: String) -> void:
 	BATEAU_GEN.dojo_belt = ""   # [DOJO 2.23] hors des cartes du dojo, le tuto est l'Entrée
@@ -844,6 +849,11 @@ func _dojo_card(belt: Array, is_belt: bool, status: String, done: bool, hot: boo
 func _dojo_launch(key: String, path: String) -> void:
 	_launch(path)   # (remet dojo_belt à "")
 	BATEAU_GEN.dojo_belt = "" if key == "entree" else key   # la scène se charge à l'image suivante
+	# [DOJO 2.28] ceintures du grand half-pipe (jaune, orange) : même idée,
+	# la variable statique HalfPipeDojo.belt dit laquelle jouer
+	if path == Menu21.DOJO_HALF_PIPE:
+		BATEAU_GEN.dojo_belt = ""
+		HP_DOJO.belt = key
 
 
 ## [DOJO 2.22] Panneau du bas : la carte choisie, et ce que fait ENTRER.

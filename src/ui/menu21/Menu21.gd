@@ -985,6 +985,8 @@ const ENDLESS := "res://src/levels/LevelEndless.tscn"
 ## [DOJO 2.23] Section de user://pinpouin.cfg : ceintures obtenues (clé =
 ## la ceinture, true) et « bandeau » = la couleur portée par Pinpouin.
 const DOJO_SECTION := "dojo"
+## [DOJO 2.28] niveau des ceintures jaune et orange (grand half-pipe, HalfPipeDojo.gd)
+const DOJO_HALF_PIPE := "res://src/levels/LevelDojoHalfPipe.tscn"
 const DOJO_BELTS := [
 	["entree", "ENTRÉE", Color(0.59, 0.78, 0.94), "Glisser, PUMP · Saut",
 		"Pompe dans les descentes, saute les crevasses, puis le grand saut et une course d'une minute.", TUTORIAL],   # [DOJO 2.23] nouveau tuto ; avant : « 3 ateliers avec le Maître (PUMP, saut, petit trou), puis une course. »
@@ -993,11 +995,17 @@ const DOJO_BELTS := [
 	["blanche", "BLANCHE", Color(0.96, 0.96, 0.96), "Grappin",
 		# [DOJO 2.27] nouveaux ateliers (avant : « Accroche, balancier, tire, cheminée. … ») ;
 		# phrase plus montrée dans le dojo depuis la 2.27 (juste le titre).
-		"Accroche, balancier, vague, balançoire géante, saut de l'ange. L'épreuve : 5 balanciers sans tomber.", TUTORIAL],
+		# [ÉPREUVE 2.28] épreuve : 5 trous à plateformes (avant : « 5 balanciers sans tomber »)
+		"Accroche, balancier, vague, balançoire géante, saut de l'ange. L'épreuve : 5 trous de plus en plus durs.", TUTORIAL],
+	# [DOJO 2.28] jaune et orange ont leur niveau : un grand half-pipe sans les
+	# deux blocs (plan 10 validé), HalfPipeDojo.belt dit quelle ceinture jouer.
+	# Avant : « Petit et grand tremplin. L'épreuve : 3 vrilles en 60 s dans le
+	# half-pipe. » et « Figure + vrille, combo ×3, combo depuis le balancier.
+	# L'épreuve : au half-pipe. » (pas de niveau : « bientôt »).
 	["jaune", "JAUNE", Color(1.0, 0.847, 0.29), "Figure · puis Vrille",
-		"Petit et grand tremplin. L'épreuve : 3 vrilles en 60 s dans le half-pipe.", ""],
+		"Figure, 3 figures, vrille, dans un grand half-pipe. L'épreuve : 3 vrilles en 60 s.", DOJO_HALF_PIPE],
 	["orange", "ORANGE", Color(1.0, 0.59, 0.24), "Combo",
-		"Figure + vrille, combo ×3, combo depuis le balancier. L'épreuve : au half-pipe.", ""],
+		"Figure + vrille, combo ×3, un combo sur chaque mur. L'épreuve : 3 combos ×3 en 90 s.", DOJO_HALF_PIPE],
 	["verte", "VERTE", Color(0.43, 0.78, 0.47), "Feet ride · Beak",
 		"Se poser debout, puis sur le bec. L'épreuve : alterner les deux.", ""],
 	["bleue", "BLEUE", Color(0.35, 0.59, 0.9), "Back foot",
@@ -1005,6 +1013,14 @@ const DOJO_BELTS := [
 	["noire", "NOIRE", Color(0.16, 0.16, 0.19), "Beak ride · Plongeon",
 		"Turbo sur le bec et PUMP en l'air. L'épreuve : battre le fantôme du Maître.", ""],
 ]
+
+
+## [DOJO 2.28] Geste(s) d'une ceinture (« Figure · puis Vrille »…), "" si inconnue.
+static func dojo_belt_skill(key: String) -> String:
+	for b in DOJO_BELTS:
+		if b[0] == key:
+			return String(b[3])
+	return ""
 
 
 ## Nom affiché d'un niveau du jeu ("" si inconnu).
