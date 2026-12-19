@@ -43,6 +43,13 @@ extends Node2D
 @export var ceiling_length: float = 1600.0
 @export var ceiling_period: float = 4200.0
 @export var ceiling_clearance: float = 450.0   # comme le plafond du tutoriel : visible à l'écran, hors de portée d'un simple saut
+# [CHILL 2.34] 917 : ceiling_clearance = 750 dans LevelChill917.tscn (nœud
+# BoucleInfinie). Retour de l'équipe (19/12) : « remonte un peu les
+# plateformes au-dessus du sol, on a tendance à se les prendre avec une
+# bosse ; ce sont des plateformes pour s'agripper avec le grappin ». Mesuré
+# au script : à 450, il ne restait que 340 à 420 px entre la piste et le
+# dessous des plafonds ; à 750, 640 à 720 px, toujours à portée du grappin
+# (1 200 px). 704 garde 450.
 @export var ceiling_margin: float = 1500.0   # pas de plafond au tout début / à la toute fin
 
 # [BOOSTS 1.94] Demande de l'équipe : « des boosts dans d'autres niveaux

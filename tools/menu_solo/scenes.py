@@ -8,7 +8,7 @@
 #  réduits pour rester petits face au décor.
 #  Lancer depuis la racine du projet :  python3 tools/menu_solo/scenes.py
 #  (écrit sprites/ui/menu_solo/solo_*.png). Lorem peut aussi redessiner ces
-#  4 images à la main : mêmes noms, même format (Niveaux et Créations 240 × 180, Glisse libre 320 × 180, dojo 272 × 108).
+#  4 images à la main : mêmes noms, même format (Niveaux 320 × 200, Créations 240 × 180, Glisse libre 320 × 180, dojo 272 × 108).
 # =============================================================================
 import sys, os, math, random
 ICI=os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0,ICI)
@@ -230,30 +230,38 @@ def ice_ground(s,f,x0,x1,pal=None):  # [2.32] s.w donne la largeur
     for x in range(x0,x1):
         y=int(round(f(x))); s.rect(x,y,x,HH-1,M)
 def scene_niveaux():
-    # [2.33] plus d'arche (demande de l'équipe, 19/12) : une course lisse et
-    # vivante : une longue descente en courbe qui finit sur un tremplin,
-    # Pinpouin en plein saut au-dessus du vide (trajectoire en pointillés),
-    # une 2e plateforme qui ondule plus bas, et une piste plus haute au loin.
-    w=240
-    img=sky(PAL['nuit'],w); far_glacier(img,PAL['nuit'])
-    # piste lointaine (en haut à droite), plus fine
-    f0=curve_fn([(120,50),(160,58),(200,48),(240,54)])
-    real_ice(img,f0,124,w,bottom=lambda x: f0(x)+10,seed=7,size=30)
-    # 1re plateforme : descente en courbe puis tremplin qui relève
-    f1=curve_fn([(0,70),(30,78),(64,104),(92,116),(108,110),(116,102)])
-    real_ice(img,f1,0,117,seed=3)
-    # 2e plateforme : réception en pente douce, puis une bosse ronde
-    f2=curve_fn([(150,132),(172,140),(196,146),(214,138),(230,132),(250,138)])
-    real_ice(img,f2,150,w,seed=5)
+    # [2.34] « plus proche des vrais niveaux : là on a l'impression que le
+    # niveau est tout petit par rapport à Pinpouin » (équipe, 19/12) :
+    #   - le VRAI fond des niveaux (Background_clouds / _mountains /
+    #     _glacier, étirés en largeur comme dans les scènes : échelle 10 × 5) ;
+    #   - des pistes en rubans de glace qui serpentent, comme dans 704 ou
+    #     Nice Slope (glace des niveaux : real_ice) ;
+    #   - Pinpouin plus petit que dans la 2.33 (~22 px pour 320 de large ; en
+    #     jeu : 64 px pour un écran de 1 280), posé sur le glacier clair pour
+    #     qu'on le voie bien.
+    w,h=320,200
+    bg=Image.new('RGBA',(320,308),(0,0,0,0))
+    for n in ('Background_clouds','Background_mountains','Background_glacier'):
+        bg.alpha_composite(Image.open(SP+'levels/'+n+'.png').convert('RGBA'))
+    bg=bg.resize((640,308),Image.NEAREST).crop((160,46,160+w,46+h))
+    img=Image.new('RGBA',(w,h)); img.alpha_composite(bg)
+    T=24   # épaisseur des rubans de glace
+    # piste du haut : longue descente qui serpente puis remonte en tremplin
+    fa=curve_fn([(-10,56),(40,66),(84,92),(124,88),(164,112),(198,128),(214,124),(222,116)])
+    real_ice(img,fa,0,223,bottom=lambda x: fa(x)+T,seed=3,size=40)
+    # piste du bas : réception, puis de grandes vagues jusqu'au bord
+    fb=curve_fn([(262,150),(284,160),(306,154),(330,164)])
+    real_ice(img,fb,262,w,bottom=lambda x: fb(x)+T,seed=5,size=40)
+    # piste lointaine qui croise l'écran plus bas, à gauche (on devine la suite)
+    fc=curve_fn([(-10,172),(40,182),(90,176),(140,192),(190,198)])
+    real_ice(img,fc,0,190,bottom=lambda x: fc(x)+T,seed=7,size=40)
     d=ImageDraw.Draw(img)
-    # trajectoire du saut (arc en pointillés), Pinpouin au sommet
-    arc=lambda u: (116+u*84, 100+u*44-math.sin(u*math.pi)*34)   # du tremplin à la réception
-    for t in range(0,40,2):
-        x,y=arc(t/40)
-        if not (0.28<t/40<0.52): d.point((int(x),int(y)),fill=H)
-    pg=small('Ninja-Chinstrap_fly.png',30)
-    x,y=arc(0.4); put(img,pg,x,y+10)
-    for yy,l in ((0,8),(4,12),(8,6)): d.line((int(x)-30,int(y)-4+yy,int(x)-30+l,int(y)-4+yy),fill=H)
+    # Pinpouin en plein saut entre le tremplin et la réception (arc en pointillés)
+    arc=lambda u: (222+u*48, 116+u*36-math.sin(u*math.pi)*30)
+    for t in range(0,30,2):
+        x,y=arc(t/30)
+        if not (0.3<t/30<0.62): d.point((int(x),int(y)),fill=H)
+    x,y=arc(0.46); put(img,small('Ninja-Chinstrap_fly.png',22),x,y+6)
     return img
 # ---------------------------------------------------------------- GLISSE LIBRE
 def scene_libre():

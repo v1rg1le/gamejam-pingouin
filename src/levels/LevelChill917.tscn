@@ -18,6 +18,7 @@ texture_repeat = 2
 
 [node name="BoucleInfinie" type="Node2D" parent="."]
 script = ExtResource( 92 )
+ceiling_clearance = 750.0
 
 [node name="ParallaxBackground" type="ParallaxBackground" parent="."]
 script = ExtResource( 91 )

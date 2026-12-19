@@ -96,25 +96,25 @@ world_seed = "ANTAAAALEO"
 noise_period = 1050
 
 [node name="sol5" parent="Plateforms" instance=ExtResource( 1 )]
-position = Vector2( -16863, -1743.89 )
+position = Vector2( -33400, -1743.89 )
 scale = Vector2( -1, -1 )
 collision_layer = 2
-map_width = 76800
+map_width = 60263
 polygon_large = 640
 world_seed = "ANTAAAALEO"
 noise_period = 1050
 
 [node name="StaticBody2D" parent="Plateforms" instance=ExtResource( 2 )]
-position = Vector2( 6951.85, -720.814 )
+position = Vector2( 6951.85, -602.814 )
 
 [node name="StaticBody2D2" parent="Plateforms" instance=ExtResource( 2 )]
-position = Vector2( 8431.85, -656.814 )
+position = Vector2( 8081.85, -457.814 )
 
 [node name="StaticBody2D3" parent="Plateforms" instance=ExtResource( 2 )]
 position = Vector2( 12199.8, -896.814 )
 
 [node name="StaticBody2D4" parent="Plateforms" instance=ExtResource( 2 )]
-position = Vector2( 13295.8, -640.814 )
+position = Vector2( 13295.8, -402.814 )
 
 [node name="StaticBody2D5" parent="Plateforms" instance=ExtResource( 2 )]
 position = Vector2( 5039.85, -752.814 )
