@@ -2061,3 +2061,9 @@ Retours de l'équipe sur la 2.33 (19/12).
 
 - **Menu principal** (`src/screens/MainScreen.gd`, `_build_title21`) : maquette « I. Titre seul, centré » choisie par l'équipe (planche 17). Le titre est seul en haut, centré et plus grand (190 px minimum au lieu de 150). Dessous, les boutons prennent toute la largeur de l'écran : SOLO (70 %) + MULTI, Reprendre, puis « Créer des niveaux » et « Options » côte à côte. Le grand Pinpouin animé (3 images) reste dans la scène mais caché (`visible = false`) : rien n'est supprimé.
 - **Image NIVEAUX du menu Solo** (`sprites/ui/menu_solo/solo_niveaux.png`, générée par `tools/menu_solo/scenes.py`) : version « 1. L'accroche en plein saut » choisie sur la planche 15. Fond de nuit comme Glisse libre, tremplin à gauche, Pinpouin en plein saut accroché par le grappin à un bloc de glace, réception à droite.
+
+## 148. Version 2.36 : dessins des figures corrigés par Virgile (version 2.36)
+
+- **Correctif de Virgile** (commit `93875b1` du 13/12, fusionné dans `0def83a`) : position et rotation des dessins `sprites/pingouin/tricks/boule2.png`, `etoile_ninja.png` et `plie.png` (Étoile ninja et Carpe ont maintenant le bec vers l'avant). Les fichiers `.import` gardent leurs uid d'origine pour ne casser aucune référence (son commit les avait régénérés).
+- Aucun code à changer : depuis la 2.14, la direction du bec et le centre de chaque figure sont lus dans les pixels du dessin (`Player.beak_px_info`), les nouveaux dessins sont donc pris en compte tout seuls (vérifié au film des figures, avec et sans vrille).
+- La **Toupie reste la figure par défaut** (`Settings.fixed_trick = 0`, 2.31).
