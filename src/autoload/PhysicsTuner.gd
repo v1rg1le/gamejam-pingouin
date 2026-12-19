@@ -42,6 +42,18 @@ const PARAMS = [
 	["landing_speed_keep", "Vitesse gardée à l'atterrissage", 0.0, 1.0, 0.05],
 	# [GRAPPIN SANS FREIN 1.53] garder la vitesse à l'accroche (1 = défaut depuis 1.96, 0 = ancien grappin)
 	["hook_keep_speed", "Grappin : garder la vitesse à l'accroche (1/0)", 0.0, 1.0, 1.0],
+	# [GRAPPIN SPEEDRUNNERS 2.25] nouveau grappin (options > Développeur : ancien)
+	["hook_air_drag_factor", "Grappin : part de l'air accroché (1 = ancien)", 0.0, 1.0, 0.05],
+	["hook_swing_push", "Grappin : élan ▶ dans la descente (px/s²)", 0.0, 1200.0, 25.0],
+	["hook_whip_bonus", "Coup de fouet : gain (part de la vitesse)", 0.0, 1.0, 0.01],
+	["hook_whip_cap", "Coup de fouet : gain max (px/s)", 0.0, 1500.0, 25.0],
+	["hook_whip_perfect_bonus", "Coup de fouet PARFAIT : gain", 0.0, 1.0, 0.01],
+	["hook_whip_perfect_cap", "Coup de fouet PARFAIT : gain max (px/s)", 0.0, 2000.0, 25.0],
+	["hook_whip_min_deg", "Coup de fouet : angle mini (°)", 0.0, 90.0, 1.0],
+	["hook_whip_max_deg", "Coup de fouet : angle maxi (°)", 0.0, 90.0, 1.0],
+	["hook_whip_perfect_min_deg", "PARFAIT : angle mini (°)", 0.0, 90.0, 1.0],
+	["hook_whip_perfect_max_deg", "PARFAIT : angle maxi (°)", 0.0, 90.0, 1.0],
+	["hook_whip_time", "Coup de fouet : durée sans freinage (s)", 0.0, 3.0, 0.1],
 	["air_pump_gravity", "Gravité en pumpant en l'air (×)", 1.0, 4.0, 0.1],   # [PUMP EN L'AIR 1.27]
 	["trick_boost_base", "Boost d'une figure réussie (px/s)", 0.0, 600.0, 10.0],   # [BOOST FIGURE 1.30]
 	["trick_boost_per_combo", "Boost en plus par figure du combo", 0.0, 300.0, 10.0],

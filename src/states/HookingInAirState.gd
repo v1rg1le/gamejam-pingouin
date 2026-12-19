@@ -179,6 +179,23 @@ func swing(player: CharacterBody2D, delta):
 		if absf(tv) < SWING_PUMP_MAX:
 			player._velocity += tdir * sgn * SWING_PUMP_ACCEL * delta
 
+	# [GRAPPIN SPEEDRUNNERS 2.25] LE BALANCIER PREND DE L'ÉLAN : tenir la
+	# flèche dans le sens du mouvement pendant la DESCENTE de l'arc pousse
+	# Pinpouin le long de l'arc (player.hook_swing_push px/s²), comme quand on
+	# se penche en avant sur une balançoire. Rien dans la montée (on ne peut
+	# pas tourner autour du crochet en tenant la flèche). Ancien grappin
+	# (options > Développeur) : rien.
+	if player.new_hook() and player.hook_swing_push > 0.0:
+		var tdir2 := Vector2(-radius_dir.y, radius_dir.x)   # tangente à l'arc
+		var tv2: float = player._velocity.dot(tdir2)
+		if absf(tv2) > 20.0:
+			var move_dir := tdir2 * signf(tv2)               # sens du mouvement sur l'arc
+			var held := Input.get_axis("move_left", "move_right")
+			# descente : le mouvement sur l'arc va vers le bas ; flèche tenue
+			# du même côté que le mouvement horizontal
+			if move_dir.y > 0.05 and held != 0.0 and signf(held) == signf(move_dir.x):
+				player._velocity += move_dir * player.hook_swing_push * delta
+
 	# [GRAPPIN] composante radiale de la vitesse : v·r̂.
 	# Identique à l'ancien `cos(acos(r·v / (|r||v|))) * |v|` mais sans division
 	# par |v| (qui donnait NaN quand la vitesse était nulle).
@@ -281,6 +298,11 @@ func exit(player: CharacterBody2D) -> void:
 	# [BRUITAGES 1.34] on lâche une corde accrochée (pas un lancer dans le vide)
 	if player.chain.hooked:
 		Sfx.play("grappin_lacher", -4.0)
+		# [GRAPPIN SPEEDRUNNERS 2.25] coup de fouet si on lâche en remontant
+		# vers l'avant. Seulement en balancier (crochet au-dessus) et en l'air :
+		# pas en traction vers le bas, ni quand on touche le sol accroché.
+		if not mode_pull and not player.is_on_ground:
+			player.hook_whip()
 	player.chain.release()
 
 func enter(player: CharacterBody2D, _previous_state: PlayerState) -> void:

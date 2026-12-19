@@ -262,6 +262,54 @@ const DRAG_REF_SLOPE_DEG := 10.0
 @export var trick_boost_per_combo: float = 90.0
 ## Durée pendant laquelle la vitesse max est relevée (s).
 @export var trick_boost_time: float = 1.6
+# =============================================================================
+#  [GRAPPIN SPEEDRUNNERS 2.25] Le grappin fait GAGNER de la vitesse, façon
+#  SpeedRunners (demande de l'équipe du 19/12, plan 6-grappin-speedrunners
+#  validé) :
+#   1. accroché, l'air freine moins (hook_air_drag_factor × la résistance
+#      normale) ;
+#   2. tenir la flèche dans le sens du mouvement pendant la DESCENTE du
+#      balancier pousse Pinpouin le long de l'arc (hook_swing_push, px/s²),
+#      voir HookingInAirState.swing() ;
+#   3. « coup de fouet » au lâcher : lâcher en remontant vers l'avant (angle
+#      de la vitesse entre hook_whip_min_deg et hook_whip_max_deg au-dessus de
+#      l'horizontale) donne +hook_whip_bonus de vitesse (au plus
+#      hook_whip_cap px/s) ; au milieu de la fenêtre (« PARFAIT ! »), le bonus
+#      et le plafond « parfait ». Ce gain n'est pas freiné par l'air pendant
+#      hook_whip_time secondes et la traînée devient rose (même mécanique que
+#      le boost des figures). Voir hook_whip() plus bas.
+#  Tout est réglable au panneau F2. Settings.old_hook (options > Développeur)
+#  remet l'ancien grappin pour comparer (provisoire).
+# =============================================================================
+## Part de la résistance de l'air gardée pendant qu'on est accroché (1 = comme avant).
+@export var hook_air_drag_factor: float = 0.4
+## Poussée le long de l'arc en tenant ▶/◀ dans la descente du balancier (px/s²).
+@export var hook_swing_push: float = 300.0
+## Coup de fouet : gain en part de la vitesse (0,25 = +25 %) et plafond (px/s).
+@export var hook_whip_bonus: float = 0.25
+@export var hook_whip_cap: float = 600.0
+## Coup de fouet « PARFAIT ! » : gain et plafond.
+@export var hook_whip_perfect_bonus: float = 0.35
+@export var hook_whip_perfect_cap: float = 800.0
+## Fenêtre d'angle du coup de fouet (degrés au-dessus de l'horizontale) et
+## fenêtre « parfait » au milieu. En mode enfant, la fenêtre normale est
+## élargie à hook_whip_kid_min_deg..hook_whip_kid_max_deg.
+@export var hook_whip_min_deg: float = 15.0
+@export var hook_whip_max_deg: float = 50.0
+@export var hook_whip_perfect_min_deg: float = 28.0
+@export var hook_whip_perfect_max_deg: float = 38.0
+@export var hook_whip_kid_min_deg: float = 5.0
+@export var hook_whip_kid_max_deg: float = 65.0
+## Durée pendant laquelle le gain du coup de fouet n'est pas freiné (s).
+@export var hook_whip_time: float = 0.8
+## Signal pour l'affichage (« COUP DE FOUET ! » / « PARFAIT ! »), le tuto, les bots.
+signal hook_whipped(amount: float, perfect: bool)
+
+## [GRAPPIN SPEEDRUNNERS 2.25] Nouveau grappin actif ? (faux si l'équipe a
+## remis l'ancien dans les options > Développeur)
+func new_hook() -> bool:
+	return not Settings.old_hook
+
 var _trick_boost_left: float = 0.0     # temps restant du boost en cours
 var _trick_boost_extra: float = 0.0    # px/s ajoutés aux plafonds pendant le boost
 
@@ -629,7 +677,8 @@ func _apply_soft_speed_caps(delta: float) -> void:
 		# glace si l'on glisse accroché) freine : avant, rien ne freinait et
 		# seul le plafond de 1000 px/s par axe tenait la vitesse
 		if realistic_physics >= 0.5:
-			_apply_air_drag_and_friction(delta)
+			# [GRAPPIN SPEEDRUNNERS 2.25] l'air freine moins quand on est accroché
+			_apply_air_drag_and_friction(delta, hook_air_drag_factor if new_hook() else 1.0)
 		return
 	# [PHYSIQUE RÉELLE 1.49] nouveau calcul (air + frottement) ; l'ancien
 	# (plafonds doux) reste juste en dessous, utilisé si realistic_physics = 0
@@ -688,7 +737,9 @@ func terminal_speed_on_slope(slope_deg: float) -> float:
 ## [PHYSIQUE RÉELLE 1.49] Applique la résistance de l'air (partout) et le
 ## frottement de glisse (au sol) sur _velocity, avant move_and_slide().
 ## Appelée par _apply_soft_speed_caps (aussi pendant le grappin depuis 1.68).
-func _apply_air_drag_and_friction(delta: float) -> void:
+## [GRAPPIN SPEEDRUNNERS 2.25] air_scale : multiplie la résistance de l'air
+## seule (pas le frottement du sol). 1 partout, sauf accroché au grappin.
+func _apply_air_drag_and_friction(delta: float, air_scale: float = 1.0) -> void:
 	var speed := _velocity.length()
 	if speed < 0.5:
 		return
@@ -705,7 +756,7 @@ func _apply_air_drag_and_friction(delta: float) -> void:
 	var dragged_speed := maxf(speed - boost_part, 0.0)
 
 	# --- 1. Résistance de l'air : décélération k·v², au sol comme en l'air
-	var decel := drag_coefficient() * dragged_speed * dragged_speed
+	var decel := drag_coefficient() * dragged_speed * dragged_speed * air_scale
 	last_air_decel = decel   # [DEV 1.72] affiché sous le compteur de vitesse
 
 	# --- 2. Frottement de glisse (au sol seulement) : μ·g·cos θ.
@@ -1879,6 +1930,71 @@ func trick_boost(combo: int) -> void:
 	_velocity += dir * amount
 	_trick_boost_left = trick_boost_time
 	_trick_boost_extra = amount
+
+
+## [GRAPPIN SPEEDRUNNERS 2.25] Coup de fouet au lâcher du grappin.
+## Appelé par HookingInAirState.exit() au moment où le joueur lâche une corde
+## accrochée, en l'air. Regarde l'angle de la vitesse : en montée vers
+## l'avant dans la fenêtre => gain de vitesse. Renvoie le gain (0 = lâcher
+## normal, trop tôt ou trop tard : rien n'est perdu).
+func hook_whip() -> float:
+	if not new_hook() or is_on_ground:
+		return 0.0
+	var speed := _velocity.length()
+	if speed < 100.0 or _velocity.y >= 0.0:
+		return 0.0   # il ne monte pas : lâcher normal
+	# angle au-dessus de l'horizontale, quel que soit le côté (gauche/droite)
+	var ang := rad_to_deg(atan2(-_velocity.y, absf(_velocity.x)))
+	var lo := hook_whip_kid_min_deg if Settings.kid_mode else hook_whip_min_deg
+	var hi := hook_whip_kid_max_deg if Settings.kid_mode else hook_whip_max_deg
+	if ang < lo or ang > hi:
+		return 0.0
+	var perfect := ang >= hook_whip_perfect_min_deg and ang <= hook_whip_perfect_max_deg
+	var amount := minf(speed * (hook_whip_perfect_bonus if perfect else hook_whip_bonus),
+		hook_whip_perfect_cap if perfect else hook_whip_cap)
+	if amount <= 0.0:
+		return 0.0
+	_velocity += _velocity / speed * amount
+	# Réutilise la mécanique du boost de figure (part non freinée par l'air,
+	# qui décroît linéairement, + traînée rose). Elle décroît sur
+	# trick_boost_time : on règle la part de départ pour qu'elle vaille
+	# `amount` au début et 0 après hook_whip_time secondes.
+	var t := maxf(hook_whip_time, 0.05)
+	_trick_boost_left = t
+	_trick_boost_extra = amount * trick_boost_time / t
+	Sfx.play("boost", -4.0, 1.25 if perfect else 1.05)
+	emit_signal("hook_whipped", amount, perfect)
+	_show_whip_text(perfect)
+	return amount
+
+
+## [GRAPPIN SPEEDRUNNERS 2.25] Petit texte rose qui monte au-dessus de
+## Pinpouin (« COUP DE FOUET ! » ou « PARFAIT ! ») puis disparaît.
+## Ajouté au parent du pingouin (le niveau) pour ne pas tourner avec lui.
+func _show_whip_text(perfect: bool) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var label := Label.new()
+	label.text = "PARFAIT !" if perfect else "COUP DE FOUET !"
+	label.add_theme_font_size_override("font_size", 40 if perfect else 30)
+	label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.75))
+	label.add_theme_color_override("font_outline_color", Color(0.1, 0.05, 0.15))
+	label.add_theme_constant_override("outline_size", 8)
+	label.z_index = 50
+	parent.add_child(label)
+	# Le texte SUIT Pinpouin (vu au 1er essai : posé dans le niveau, il
+	# restait loin derrière lui, qui part vite après le coup de fouet) et
+	# monte doucement au-dessus de sa tête pendant 0,9 s.
+	var follow := func(k: float) -> void:
+		if is_instance_valid(label) and is_inside_tree():
+			label.global_position = global_position + Vector2(-label.size.x * 0.5, -130.0 - 70.0 * k)
+	follow.call(0.0)
+	var tw := label.create_tween()
+	tw.set_parallel(true)
+	tw.tween_method(follow, 0.0, 1.0, 0.9)
+	tw.tween_property(label, "modulate:a", 0.0, 0.55).set_delay(0.35)
+	tw.chain().tween_callback(label.queue_free)
 
 
 

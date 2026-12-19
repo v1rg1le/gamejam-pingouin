@@ -538,6 +538,11 @@ func _build_tabs() -> void:
 	var fps := _new_switch("ShowFps", "Afficher les images par seconde", Settings.show_fps,
 		func(v): Settings.set_option("show_fps", v),
 		"En haut à gauche, partout dans le jeu. 60 i/s = parfait ;\nen dessous de 30, ça saccade : note le niveau et l'endroit.")
+	# [GRAPPIN SPEEDRUNNERS 2.25] interrupteur provisoire pour comparer avec
+	# l'ancien grappin (à retirer si le nouveau est validé par l'équipe)
+	var old_hook := _new_switch("OldHook", "Ancien grappin (2.24)", Settings.old_hook,
+		func(v): Settings.set_option("old_hook", v),
+		"Sans l'élan du balancier (▶ dans la descente) ni le coup de fouet\nau lâcher, et l'air freine comme avant. Pour comparer.")
 	var trick_title: Label = game_box.get_node("MusicTitle").duplicate()
 	trick_title.name = "TrickTitle"
 	trick_title.text = "Touche FIGURE"
@@ -705,6 +710,7 @@ func _build_tabs() -> void:
 	_move(["PhysicsPanel", "ShowSpeed"], game_box, _pages["dev"])
 	_pages["dev"].add_child(coefs)
 	_pages["dev"].add_child(fps)   # [SORTIE 1.93]
+	_pages["dev"].add_child(old_hook)   # [GRAPPIN SPEEDRUNNERS 2.25]
 	_pages["dev"].add_child(trick_title)
 	_pages["dev"].add_child(trick_choice)
 	_build_keys_page(_pages["touches"])   # [TOUCHES 2.6]

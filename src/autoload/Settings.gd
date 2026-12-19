@@ -148,6 +148,12 @@ var show_coefs: bool = false
 ## tests sur téléphone : « 60 i/s » = parfait, en dessous de 30 ça saccade.
 ## Coupé par défaut.
 var show_fps: bool = false
+## [GRAPPIN SPEEDRUNNERS 2.25] Revenir à l'ANCIEN grappin (celui de la 2.24 :
+## l'air freine normalement accroché, pas de poussée ▶ dans la descente du
+## balancier, pas de « coup de fouet » au lâcher). Demande de l'équipe :
+## pouvoir comparer les deux, onglet « Développeur » des options. Coupé par
+## défaut (= nouveau grappin). À retirer si le nouveau grappin est validé.
+var old_hook: bool = false
 var _fps_layer: CanvasLayer = null   # calque tout en haut (créé au 1er affichage)
 var _fps_label: Label = null
 var _fps_timer := 0.0
@@ -339,6 +345,7 @@ func _load_options() -> void:
 		free_zoom = bool(cfg.get_value("options", "free_zoom", false))
 		show_coefs = bool(cfg.get_value("options", "show_coefs", false))
 		show_fps = bool(cfg.get_value("options", "show_fps", false))   # [SORTIE 1.93]
+		old_hook = bool(cfg.get_value("options", "old_hook", false))   # [GRAPPIN SPEEDRUNNERS 2.25]
 		fixed_trick = clampi(int(cfg.get_value("options", "fixed_trick", -1)), -1, TRICKS.size() - 1)
 		# [FOND 1.75] thèmes du fond (par défaut : falaise sans fond + nuit étoilée)
 		bg_glacier_theme = clampi(int(cfg.get_value("options", "bg_glacier_theme", 1)), 0, BG_GLACIER_THEMES.size() - 1)
