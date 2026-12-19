@@ -166,6 +166,7 @@ var sustain := false            # le ralenti continue après l'appui, jusqu'au s
 ## touche près de Pinpouin, SANS ralenti, sans gel et sans geste dessiné.
 ## TutorialCoach la demande tant que le joueur n'a pas raté 3 fois l'atelier.
 var text_only := false
+var no_key := false   # [DOJO 2.23] texte seul SANS la touche dessinée (2e et 3e situation)
 var _scale := SLOW_SCALE        # vitesse du ralenti de cette invite (SLOW_SCALE ou DEEP_SLOW_SCALE)
 var _sustaining := false        # … et c'est en cours
 var _sustain_ms := 0
@@ -246,7 +247,10 @@ func show_prompt(p_action: String, p_text: String, p_mode := "press", p_freeze :
 	target_world = extra.get("target", null)
 	sustain = bool(extra.get("sustain", false))
 	text_only = bool(extra.get("text_only", false))   # [DOJO 2.21]
-	if text_only:
+	no_key = bool(extra.get("no_key", false))          # [DOJO 2.23]
+	# [DOJO 2.23] « slow » : texte seul MAIS au ralenti (plan du nouveau tuto :
+	# « Lâche ! » à la 1re montée, « Pompe ! » à la 1re descente de bosse)
+	if text_only and not bool(extra.get("slow", false)):
 		p_freeze = false   # ni gel ni ralenti
 		sustain = false
 	_scale = DEEP_SLOW_SCALE if bool(extra.get("deep", false)) else SLOW_SCALE
@@ -529,7 +533,8 @@ func _draw_ring() -> void:
 			# à la manette, le bouton entouré qui bat au doigt), toujours sans
 			# ralenti, sans doigt ni geste (ceux-là viennent après 3 ratés).
 			g["plain"] = true
-			GestureArt.draw(_ring, g, t)
+			if not no_key:   # [DOJO 2.23] « nokey » : le verbe seul
+				GestureArt.draw(_ring, g, t)
 		# LE verbe, au-dessus de Pinpouin (petit « pop » à l'apparition)
 		var k := clampf((now - _verb_ms) / 220.0, 0.0, 1.0)
 		var pop := 0.6 + 0.4 * ease(k, 0.35) + 0.08 * sin(k * PI)

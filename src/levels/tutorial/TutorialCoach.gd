@@ -219,6 +219,9 @@ var _next_built_for := -1             # [TUTO 2.10] atelier pour lequel la suite
 ## pose au bout du couloir, hors de l'écran). Avec un grand dézoom, la
 ## décision vient juste un peu plus tôt ; le joueur ne voit jamais de bout.
 const VIEW_MARGIN := 400.0
+## [DOJO 2.23] Nouveau tuto : suivi des situations de chaque atelier.
+var _zone_done := {}                  # PUMP : descentes déjà comptées (indice -> true) ; SAUT : crevasses décidées
+var _launch_asked := {}               # grand saut : tremplins pour lesquels « Saute ! » a déjà été montré
 
 
 func _init() -> void:
@@ -330,6 +333,13 @@ func _physics_process(delta: float) -> void:
 		_prev_state = _player._states.current
 		return
 
+	# 0. [DOJO 2.23] tremplin du grand saut (début de la course finale) :
+	# « Saute ! » au bord, texte + touche, sans ralenti, une fois par tremplin
+	_update_launch(px)
+	# 0 bis. [DOJO 2.23] tombé dans un trou de la course finale (ou sous un
+	# grand saut) : remis tout de suite un peu avant, sans attendre la chute
+	if _course_fall_check(px):
+		return
 	# 1. Course finale
 	if not _final_started and px >= final_x:
 		_start_final()
@@ -340,6 +350,11 @@ func _physics_process(delta: float) -> void:
 	# [TUTO 1.56b] seulement une fois posé : avant, l'atelier recommençait EN
 	# PLEIN VOL (« On recommence ! » pendant qu'on faisait la figure, vu dans
 	# la vidéo de l'équipe), alors que le saut pouvait encore réussir
+	# [DOJO 2.23] ateliers « réussi au bout » (PUMP, SAUT du nouveau tuto) :
+	# au bout de l'atelier, assez de situations réussies = atelier réussi
+	if _index >= 0 and not _completed and workshops[_index].get("finish_at_end", false) \
+			and px >= workshops[_index].x1 and _count >= int(workshops[_index].need):
+		_complete()
 	if _index >= 0 and not _completed and px >= workshops[_index].x1 and _player.is_on_ground:
 		if generator.lazy:
 			# [TUTO 2.10] plus de retour en arrière : la copie est posée devant
@@ -353,7 +368,9 @@ func _physics_process(delta: float) -> void:
 	# 2 quater. [DOJO 2.22] le bout du couloir va entrer dans l'écran : on
 	# aiguille maintenant (raté : la copie de l'atelier, au bout du couloir)
 	if generator.lazy and _index >= 0 and not _completed and _retry == null and _tail_in_view():
-		_retry_now("loop", false)
+		# [DOJO 2.23] (atelier « réussi au bout » : seulement une fois au bout)
+		if not workshops[_index].get("finish_at_end", false) or px >= workshops[_index].x1:
+			_retry_now("loop", false)
 
 	# 2 bis. [TUTO 2.10] décision après l'atterrissage du tremplin
 	if _decide_t > 0.0:
@@ -391,6 +408,38 @@ func _watch(delta: float) -> void:
 	var st = sm.current
 	var w: Dictionary = workshops[_index]
 	match w.key:
+		"hills":
+			# [DOJO 2.23] PUMP : une descente compte (une seule fois) quand on y a
+			# pompé PUMP_STROKE_TIME s au sol en descendant
+			var hx: float = _player.global_position.x
+			if st.sub_state_name == "PUMPING" and _player.is_on_ground and _player._velocity.y > 10.0:
+				for k in w.downs.size():
+					if not _zone_done.has(k) and hx >= float(w.downs[k][0]) and hx <= float(w.downs[k][1]) + 100.0:
+						_stroke += delta
+						if _stroke >= PUMP_STROKE_TIME:
+							_zone_done[k] = true
+							_stroke = 0.0
+							_success()
+						break
+			else:
+				_stroke = 0.0
+		"crevasses":
+			# [DOJO 2.23] SAUT : chaque crevasse passée (au-dessus de l'autre
+			# bord) = +1 ; tombé dedans = « Plouf ! » et remis un peu avant la
+			# même crevasse, avec son élan (il réessaie tout de suite)
+			var cx: float = _player.global_position.x
+			var cy: float = _player.global_position.y
+			for k in w.holes.size():
+				if _zone_done.has(k):
+					continue
+				var hv: Vector2 = w.holes[k]
+				if cx > hv.y + 60.0 and cy < generator.surface_y(cx) + 30.0:
+					_zone_done[k] = true
+					_success()
+				elif cx > hv.x - 100.0 and cx < hv.y + 100.0 and cy > generator.surface_y(hv.x - 1.0) + 300.0:
+					_fail("fall")
+					_respawn_before_gap(k)
+					return
 		"pump":
 			# un coup de PUMP = appui tenu au sol dans une descente, puis relâché
 			# (la piste du tuto descend presque partout : un joueur peut garder
@@ -645,10 +694,13 @@ func _on_died() -> void:
 ## « 2 s en arrière », pouvait renvoyer au-dessus du grand trou du balancier).
 func respawn_sample(x: float):
 	if _final_started:
-		var g = generator.final_gap()
+		# [DOJO 2.23] juste avant le dernier passage dangereux atteint (crevasse
+		# ou grand saut : generator.respawn_points) ; avant (2.10-2.22) : avant
+		# le seul petit trou de la course
 		var rx: float = final_x + 200.0
-		if g != null and x > g.x - 200.0:
-			rx = g.x - 1200.0
+		for r in generator.respawn_points:
+			if float(r) < x and float(r) > rx:
+				rx = float(r)
 		return {"pos": Vector2(rx, generator.surface_y(rx) - 40.0), "vel": Vector2(1100.0, 0.0)}
 	if _index < 0:
 		return null
@@ -707,6 +759,7 @@ func _enter(i: int) -> void:
 	_attempt = 0               # [TUTO 2.10]
 	_attempt_failed = false
 	_decide_t = -1.0
+	_zone_done = {}            # [DOJO 2.23]
 	var w: Dictionary = workshops[i]
 	var text: String = w.text
 	# [TUTO 1.55] plus de pause en entrant : on fige plutôt au moment du geste
@@ -735,21 +788,37 @@ func _success() -> void:
 	counter.set_count(_count)
 	var w: Dictionary = workshops[_index]
 	print("[TUTO] réussite ", _count, "/", w.need, " (", w.key, ")")
+	# [DOJO 2.23] atelier « réussi au bout » : chaque situation réussie donne
+	# « +1 », l'atelier est réussi au bout (les invites des situations
+	# suivantes restent : la 2e et la 3e bosse, la 3e crevasse)
+	if w.get("finish_at_end", false):
+		Sfx.play("figure_ok", -4.0)
+		stage.burst("+1", _player)
+		return
 	if _count >= w.need:
-		_completed = true
-		prompt.cancel()   # [TUTO 1.55]
-		bubble.cheer()
-		# [TUTO 2.5] le nom de la technique éclate près de Pinpouin (avec le
-		# « ding » de réussite) et la pastille du repère passe au ✓ vert
-		stage.burst(String(w.get("success", BRAVO[_index % BRAVO.size()])), _player)
-		_done_flags[_index] = true
-		stage.set_tracker(_index, workshops.size(), w.title, _done_flags)
-		_update_skip()
-		_decide_t = -1.0
-		_build_next()   # [TUTO 2.10] la suite de la piste
+		_complete()
 	else:
 		Sfx.play("figure_ok", -4.0)
 		stage.burst("+1", _player)
+
+
+## [DOJO 2.23] L'atelier en cours est réussi (sorti de _success, pour les
+## ateliers « réussi au bout »).
+func _complete() -> void:
+	if _completed:
+		return
+	var w: Dictionary = workshops[_index]
+	_completed = true
+	prompt.cancel()   # [TUTO 1.55]
+	bubble.cheer()
+	# [TUTO 2.5] le nom de la technique éclate près de Pinpouin (avec le
+	# « ding » de réussite) et la pastille du repère passe au ✓ vert
+	stage.burst(String(w.get("success", BRAVO[_index % BRAVO.size()])), _player)
+	_done_flags[_index] = true
+	stage.set_tracker(_index, workshops.size(), w.title, _done_flags)
+	_update_skip()
+	_decide_t = -1.0
+	_build_next()   # [TUTO 2.10] la suite de la piste
 
 
 func _fail(reason: String) -> void:
@@ -900,6 +969,15 @@ func _update_prompts(delta := 0.0) -> void:
 	if _prompt_i >= list.size():
 		return
 	var p: Dictionary = list[_prompt_i]
+	# [DOJO 2.23] invite liée à une zone (« zone:downs:1 ») ou à une crevasse
+	# (« gap:2 ») déjà derrière Pinpouin : on passe à la suivante (sinon elle
+	# attendrait un moment qui ne reviendra plus et bloquerait les autres)
+	if _moment_passed(String(p.when), workshops[_index]):
+		if prompt.is_active():
+			prompt.miss()
+		_prompt_i += 1
+		_miss_t = 0.0
+		return
 	# [TUTO 2.5] invite en cours au GRAND RALENTI : le jeu continue, le moment
 	# peut passer (tremplin derrière, déjà au sol…). Après MISS_GRACE s (temps
 	# du jeu) hors du moment, l'invite s'efface ; elle reviendra au prochain
@@ -954,6 +1032,10 @@ func _update_prompts(delta := 0.0) -> void:
 		extra["scale"] = base * (1.0 - EASE_SLOW * ease)
 	# [DOJO 2.21] texte seul (ni ralenti, ni geste dessiné) avant DEMO_AFTER_FAILS ratés
 	extra["text_only"] = not _full_help()
+	# [DOJO 2.23] « slow » : ralenti même en texte seul (1re montée, 1re
+	# descente de bosse) ; « nokey » : le texte seul, sans la touche dessinée
+	extra["slow"] = bool(p.get("slow", false))
+	extra["no_key"] = bool(p.get("nokey", false)) and not _full_help()
 	prompt.show_prompt(p.action, p.text, mode, p.get("freeze", true), extra)
 
 
@@ -1051,7 +1133,7 @@ func _already_done(p: Dictionary) -> bool:
 					if _player.global_position.x > lip and _player.global_position.x - lip < 900.0:
 						return true
 				return false
-			if when == "before_gap":
+			if when == "before_gap" or when.begins_with("gap:"):
 				return not ground   # [DOJO 2.21] déjà en l'air avant le trou
 			return _jumped or st == _player._states.jumping         # atelier saut : déjà sauté
 		"trix":
@@ -1080,6 +1162,11 @@ func _already_done(p: Dictionary) -> bool:
 				return t != null and _player.chain.tip.distance_to(t) < 200.0
 			return when == "under_roof"
 		"pump":
+			# [DOJO 2.23] « Lâche ! » (mode release) : déjà fait = ne pompe pas
+			# (on lit la TOUCHE : en montée, le PUMP tenu ne fait rien depuis la
+			# 2.15, l'état n'est donc pas « PUMPING » même touche enfoncée)
+			if String(p.get("mode", "press")) == "release":
+				return not Input.is_action_pressed("pump")
 			return st.sub_state_name == "PUMPING"
 	return false
 
@@ -1141,6 +1228,28 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 		if t5 == null or not _player.chain.hooked or _player.chain.tip.distance_to(t5) < 150.0:
 			return false
 		return _hooked_t > 0.4 and vel.x * signf(t5.x - pos.x) < 60.0
+	if when.begins_with("zone:"):
+		# [DOJO 2.23] « zone:downs:k » / « zone:ups:k » : au sol, au début de la
+		# k-ième descente (en descendant) ou montée (en montant)
+		var zp: PackedStringArray = when.split(":")
+		var zl: Array = w.get(zp[1], [])
+		var zk := int(zp[2])
+		if zk >= zl.size() or not ground:
+			return false
+		var za: float = float(zl[zk][0])
+		var zb: float = float(zl[zk][1])
+		var early: float = minf(500.0, (zb - za) * 0.6)
+		if pos.x < za or pos.x > za + early:
+			return false
+		return vel.y > 20.0 if zp[1] == "downs" else vel.y < -20.0
+	if when.begins_with("gap:"):
+		# [DOJO 2.23] k-ième crevasse : au sol, juste avant le bord
+		var gk := int(when.substr(4))
+		var hl: Array = w.get("holes", [])
+		if gk >= hl.size():
+			return false
+		var hx0: float = float(hl[gk].x)
+		return ground and pos.x < hx0 and hx0 - pos.x < LIP_WINDOW + 120.0
 	if when.begins_with("over:"):
 		# accroché, et au-dessus du n-ième mur de la falaise (on peut lâcher)
 		var n := int(when.substr(5)) - 1
@@ -1509,6 +1618,9 @@ func _begin_retry() -> void:
 		return   # (réussi entre-temps : la copie n'est plus qu'un bout de piste)
 	_attempt += 1
 	_attempt_failed = false
+	_zone_done = {}   # [DOJO 2.23] nouvel essai : situations à refaire
+	_count = 0
+	counter.set_count(0)
 	_jumped = false
 	_stroke = 0.0
 	_hook_t = 0.0
@@ -1541,6 +1653,86 @@ func _build_next() -> void:
 			workshops[_index + 1] = generator.build_workshop(workshops[_index + 1], 0, _label(_index + 1, 0))
 	else:
 		final_x = generator.build_final()
+
+
+## [DOJO 2.23] Tombé dans la k-ième crevasse de l'atelier SAUT : remis
+## 1 000 px avant, avec au moins 1 100 px/s d'élan ; l'invite de cette
+## crevasse reviendra (après 3 ratés : ralenti + geste dessiné).
+func _respawn_before_gap(k: int) -> void:
+	var w: Dictionary = workshops[_index]
+	var x: float = maxf(float(w.x0) + 150.0, float(w.holes[k].x) - 1000.0)
+	prompt.cancel()
+	_prompts_on = true
+	_miss_t = 0.0
+	var list: Array = w.get("prompts", [])
+	for i in list.size():
+		if String(list[i].when) == "gap:%d" % k:
+			_prompt_i = i
+	_player.teleport_to(Vector2(x, generator.surface_y(x) - 40.0), Vector2(maxf(_entry_speed, 1100.0), 0.0))
+	print("[TUTO] remis avant la crevasse %d" % k)
+
+
+## [DOJO 2.23] Course finale (et grands sauts) : tombé bien sous le bord d'un
+## trou = remis au dernier point sûr (generator.respawn_points) avec élan.
+## Renvoie vrai s'il vient d'être remis.
+func _course_fall_check(px: float) -> bool:
+	if not "launches" in generator or generator.launches.is_empty():
+		return false
+	var first: float = float(generator.launches[0].lip) - 1.0
+	var py: float = _player.global_position.y
+	for g in generator.gaps:
+		if float(g.x) < first or px < float(g.x) - 50.0 or px > float(g.x) + float(g.len) + 50.0:
+			continue
+		var low: float = maxf(generator.surface_y(float(g.x) - 1.0), generator.surface_y(float(g.x) + float(g.len) + 1.0))
+		if py > low + 250.0:
+			# le point sûr le plus proche AVANT ce trou (avant une crevasse :
+			# 900 px avant ; avant un grand saut : au début des flèches de boost)
+			var rx: float = float(g.x) - 900.0
+			var best := -INF
+			for r in generator.respawn_points:
+				if float(r) < float(g.x) and float(r) > best:
+					best = float(r)
+			if best > -INF:
+				rx = best
+			_player.teleport_to(Vector2(rx, generator.surface_y(rx) - 40.0), Vector2(1100.0, 0.0))
+			stage.big("Plouf !", "", 0.8, TutoStage.ORANGE)
+			print("[TUTO] course : remis avant le trou x=%d" % g.x)
+			return true
+	return false
+
+
+## [DOJO 2.23] Le moment d'une invite liée à un endroit est-il derrière
+## Pinpouin (zone finie, crevasse passée) ?
+func _moment_passed(when: String, w: Dictionary) -> bool:
+	var x: float = _player.global_position.x
+	if when.begins_with("zone:"):
+		var zp: PackedStringArray = when.split(":")
+		var zl: Array = w.get(zp[1], [])
+		var zk := int(zp[2])
+		return zk < zl.size() and x > float(zl[zk][1])
+	if when.begins_with("gap:"):
+		var gk := int(when.substr(4))
+		var hl: Array = w.get("holes", [])
+		return gk < hl.size() and x > float(hl[gk].x) + 10.0
+	return false
+
+
+## [DOJO 2.23] Grand saut (tremplins à boost de la course finale) : au sol,
+## juste avant le bord, « Saute ! » avec la touche, sans ralenti, une seule
+## fois par tremplin ; pendant la course finale aussi (2e grand saut : texte
+## seul). Rien si une autre invite est déjà là.
+func _update_launch(px: float) -> void:
+	if prompt.is_active() or not _player.is_on_ground or not "launches" in generator:
+		return
+	for k in generator.launches.size():
+		var l: Dictionary = generator.launches[k]
+		if _launch_asked.has(k):
+			continue
+		if px < float(l.lip) and float(l.lip) - px < LIP_WINDOW + 260.0 and px > float(l.x0) - 200.0:
+			_launch_asked[k] = true
+			prompt.show_prompt("jump", "Saute" + "\u202f" + "!", "press", false, {"text_only": true, "no_key": k > 0})
+			print("[TUTO] invite jump (grand saut %d)" % k)
+			return
 
 
 ## [DOJO 2.22] Le bout de la piste posée est-il presque dans l'écran (à moins

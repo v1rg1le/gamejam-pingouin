@@ -984,7 +984,7 @@ const ENDLESS := "res://src/levels/LevelEndless.tscn"
 ## Ajouter le niveau d'une ceinture = remplir sa scène ici (2.23 : la blanche).
 const DOJO_BELTS := [
 	["entree", "ENTRÉE", Color(0.59, 0.78, 0.94), "Glisser, PUMP · Saut",
-		"3 ateliers avec le Maître (PUMP, saut, petit trou), puis une course.", TUTORIAL],
+		"Pompe dans les descentes, saute les crevasses, puis le grand saut et une course d'une minute.", TUTORIAL],   # [DOJO 2.23] nouveau tuto ; avant : « 3 ateliers avec le Maître (PUMP, saut, petit trou), puis une course. »
 	["blanche", "BLANCHE", Color(0.96, 0.96, 0.96), "Grappin",
 		"Accroche, balancier, tire, cheminée. L'épreuve : 5 accroches sans tomber.", ""],
 	["jaune", "JAUNE", Color(1.0, 0.847, 0.29), "Figure · puis Vrille",

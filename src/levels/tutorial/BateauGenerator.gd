@@ -288,6 +288,48 @@ var workshop_specs = [
 		"text": "Saute par-dessus le trou", "success": "Hop !",
 		"prompts": [{"action": "jump", "when": "before_gap", "text": "Saute !"}],
 		"hints": ["Saute avant le bord", "Garde ta vitesse"]},
+	# -------------------------------------------------------------------------
+	# [DOJO 2.23] NOUVEAU TUTO (plan « 5-nouveau-tuto » validé par l'équipe le
+	# 19/12 : « plus fun, moins monotone »). Deux ateliers seulement, chacun
+	# avec PLUSIEURS situations du même geste :
+	# PUMP (« hills ») : un peu de plat, une bonne descente, puis 3 bosses.
+	#   La 1re bosse est un peu moins haute (retour de l'équipe : « si le
+	#   joueur pompe un peu, il doit quand même passer avec l'élan ») ; toutes
+	#   se passent même sans pomper (mesuré au bot). Aide : « Pompe ! » + la
+	#   touche dans la descente ; à la 1re montée « Lâche ! » et à la 1re
+	#   descente de bosse « Pompe ! » AU RALENTI ; ensuite le texte seul.
+	#   Réussi = avoir pompé dans 2 descentes (sur 4), compté au bout.
+	#   Réglages : lead (plat), descent [longueur, dénivelé], bumps
+	#   [[hauteur, demi-largeur]…], flat (entre deux bosses), tail (fin).
+	{"key": "hills", "len": 0, "need": 2, "finish_at_end": true, "title": "PUMP", "short": "PUMP",
+		# Mesuré au bot : Pinpouin arrive à ~1 400 px/s ; avec une descente de
+		# 2 600 px et des bosses de 1 300 px de large, il s'envolait au sommet
+		# (la piste tournait plus vite que sa trajectoire) et ne touchait plus
+		# les descentes : impossible d'y pomper. Descente et bosses allongées
+		# pour qu'il reste collé à la neige (courbure < g / v²).
+		"hills": {"lead": 700.0, "descent": [4200.0, 1100.0], "bumps": [[220.0, 1900.0], [330.0, 2100.0], [280.0, 2000.0]],
+			"flat": 300.0, "tail": 700.0},
+		"text": "Pompe dans les descentes", "success": "Vitesse !",
+		"prompts": [{"action": "pump", "when": "zone:downs:0", "text": "Pompe !", "hold": true},
+			{"action": "pump", "when": "zone:ups:0", "text": "Lâche !", "mode": "release", "slow": true},
+			{"action": "pump", "when": "zone:downs:1", "text": "Pompe !", "hold": true, "slow": true},
+			{"action": "pump", "when": "zone:ups:1", "text": "Lâche !", "mode": "release", "nokey": true},
+			{"action": "pump", "when": "zone:downs:2", "text": "Pompe !", "hold": true, "nokey": true},
+			{"action": "pump", "when": "zone:ups:2", "text": "Lâche !", "mode": "release", "nokey": true},
+			{"action": "pump", "when": "zone:downs:3", "text": "Pompe !", "hold": true, "nokey": true}],
+		"hints": ["Dans la pente !", "Lâche en montée"]},
+	# SAUT (« crevasses ») : 3 crevasses de plus en plus larges (l'autre bord
+	# un peu plus haut : sans sauter, on tape le bord). Tombé = un toboggan le
+	# ramène sur la piste juste après. Réussi = 2 crevasses sur 3 passées,
+	# compté au bout. Le grand saut (tremplin à boost) est au début de la
+	# course finale : on l'a dans tous les cas, même après « Passer ».
+	{"key": "crevasses", "len": 0, "need": 2, "finish_at_end": true, "title": "SAUT", "short": "SAUT",
+		"crevasses": {"lead": 1500.0, "gaps": [320.0, 400.0, 480.0], "between": 1300.0},
+		"text": "Saute par-dessus les crevasses", "success": "Propre !",
+		"prompts": [{"action": "jump", "when": "gap:0", "text": "Saute !"},
+			{"action": "jump", "when": "gap:1", "text": "Saute !", "nokey": true},
+			{"action": "jump", "when": "gap:2", "text": "Saute !", "nokey": true}],
+		"hints": ["Saute avant le bord", "Prends ton envol !"]},
 ]
 
 ## [DOJO 2.21] L'ENTRÉE du dojo (le tuto) n'utilise plus que ces ateliers,
@@ -298,7 +340,9 @@ var workshop_specs = [
 # bot, Pinpouin arrive sur la bosse à ~1 700 px/s même sans pomper (la piste
 # du tuto descend), il faudrait une bosse de ~1 800 px pour qu'il cale ; et le
 # PUMP ne marche plus en montée depuis la 2.15. Gardé pour un autre usage.
-const ENTRY_KEYS := ["pump", "jump", "gap"]
+# [DOJO 2.23] nouveau tuto : PUMP (descente + 3 bosses) puis SAUT (3
+# crevasses) ; avant (2.21-2.22) : ["pump", "jump", "gap"]
+const ENTRY_KEYS := ["hills", "crevasses"]
 ## [DOJO 2.21] Ateliers posés par CE niveau : ENTRY_KEYS par défaut. Une
 ## ceinture du dojo pourra en donner une autre liste (clés de workshop_specs).
 var workshop_keys: Array = ENTRY_KEYS
@@ -566,6 +610,7 @@ func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, 
 	var w: Dictionary = {}
 	for k in spec:   # copie de la ligne d'origine (sans les positions d'un atelier déjà posé)
 		if k in ["key", "len", "need", "ramps", "roof", "hole", "cliff", "chimney", "title", "short", "bump", "gap",   # [DOJO 2.21] bump, gap
+				"hills", "crevasses", "finish_at_end",   # [DOJO 2.23]
 				"text", "success", "prompts", "hints", "intro", "done_text"]:
 			w[k] = spec[k].duplicate(true) if spec[k] is Array or spec[k] is Dictionary else spec[k]
 	w.ease = ease
@@ -652,6 +697,10 @@ func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, 
 		targets["swing"] = w.targets["swing"]
 		# [TUTO 2.10] toboggan de secours sous le trou
 		w.fail_exit = _add_slide(hx0 - 120.0, edge_y + SLIDE_DROP, w.x1 + SLIDE_PAST)
+	elif w.has("hills"):
+		_build_hills(w, ease, link)   # [DOJO 2.23] PUMP : plat, descente, 3 bosses
+	elif w.has("crevasses"):
+		_build_crevasses(w, ease, link)   # [DOJO 2.23] SAUT : 3 crevasses
 	else:
 		_lay(_noise_src(ox0), length, link)
 		w.x1 = _tail.x
@@ -698,6 +747,101 @@ func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, 
 	return w
 
 
+# =============================================================================
+#  [DOJO 2.23] Pièces du nouveau tuto (plan « 5-nouveau-tuto », 19/12)
+# -----------------------------------------------------------------------------
+#  Toutes faites de RACCORDS LISSES (_add_link : courbe de Hermite, même rendu
+#  et même collision que la piste, aucun nouvel asset) : on décrit le profil
+#  par des pas [dx, dy] (dy > 0 = ça descend) avec une pente nulle à chaque
+#  point, donc un sommet de bosse ou un creux est toujours arrondi.
+# =============================================================================
+## Pose à la suite du bout de la piste les pas [dx, dy] (relatifs). Le 1er pas
+## part avec la pente du bout de la piste (pas de cassure), les suivants
+## partent et arrivent à plat. Renvoie la liste des points posés.
+func _lay_profile(steps: Array) -> Array:
+	var pts: Array = []
+	for i in steps.size():
+		var st: Array = steps[i]
+		var xa: float = _tail.x
+		var ya: float = _tail.y
+		var sa: float = float(_tail.slope) if i == 0 else 0.0
+		var xb: float = xa + float(st[0])
+		var yb: float = ya + float(st[1])
+		_add_link(xa, ya, sa, xb, yb, 0.0, float(_tail.get("thick", ground_thickness)))
+		_tail = {"x": xb, "y": yb, "slope": 0.0, "seed": "", "off": 0.0}
+		pts.append(Vector2(xb, yb))
+	return pts
+
+
+## Une bosse posée à la suite : montée [demi, -h] puis descente [demi, +h].
+## Renvoie {up: [x0, x1], down: [x1, x2]}.
+func _lay_bump(h: float, half: float) -> Dictionary:
+	var x0: float = _tail.x
+	_lay_profile([[half, -h]])
+	var x1: float = _tail.x
+	_lay_profile([[half, h]])
+	return {"up": [x0, x1], "down": [x1, _tail.x]}
+
+
+## [DOJO 2.23] Atelier PUMP (« hills ») : plat, bonne descente, 3 bosses.
+## Zones suivies par TutorialCoach : w.downs (descentes : la grande puis le
+## côté descendant de chaque bosse) et w.ups (côté montant de chaque bosse).
+## Copie facilitée : bosses 40 px moins hautes par essai.
+func _build_hills(w: Dictionary, ease: int, link: float) -> void:
+	var hs: Dictionary = w.hills
+	# raccord depuis la piste d'avant (le bout du couloir), puis le plat
+	if link > 0.0:
+		_lay_profile([[link, link * LINK_SLOPE]])
+	w.x0 = _tail.x
+	_lay_profile([[float(hs.lead), 0.0]])
+	var d0: float = _tail.x
+	_lay_profile([[float(hs.descent[0]), float(hs.descent[1])]])
+	w.downs = [[d0, _tail.x]]
+	w.ups = []
+	for b in hs.bumps:
+		_lay_profile([[float(hs.flat), 0.0]])
+		var z: Dictionary = _lay_bump(maxf(120.0, float(b[0]) - 40.0 * ease), float(b[1]))
+		w.ups.append(z.up)
+		w.downs.append(z.down)
+	_lay_profile([[float(hs.tail), 0.0]])
+	w.x1 = _tail.x
+
+
+## [DOJO 2.23] Atelier SAUT (« crevasses ») : 3 crevasses à la suite. Chaque
+## crevasse : bord de départ, vrai trou, autre bord GAP_RISE px plus haut
+## (sans sauter, on tape le bord), qui est directement l'élan vers la
+## crevasse suivante. w.holes : [Vector2(début, fin)…] des trous.
+## Tombé dans une crevasse : TutorialCoach remet Pinpouin un peu avant, avec
+## son élan (_quick_respawn), et il réessaie la même crevasse.
+## (Premier essai, comme le PETIT TROU de la 2.22 : autre bord court + marche
+## vers le bas + toboggan dessous. Raté au bot : à ~1 700 px/s, Pinpouin
+## s'envolait à la marche (600 px de chute) et volait 4 000 px, par-dessus
+## tout l'élan de la crevasse suivante : impossible de sauter au bon endroit.)
+## Copie facilitée : crevasses 40 px plus courtes par essai (au moins 280).
+func _build_crevasses(w: Dictionary, ease: int, link: float) -> void:
+	var cv: Dictionary = w.crevasses
+	w.holes = []
+	w.x0 = INF
+	for i in cv.gaps.size():
+		var run: float = float(cv.lead) if i == 0 else float(cv.between)
+		# élan avant le trou : le relief de l'ancienne piste (panneau « ! » au bout)
+		var ox: float = _orig_x0("jump") + 1300.0 * i
+		if i == 0:
+			_lay(_noise_src(ox), run, link, true)
+			w.x0 = _tail.x - run
+		else:
+			_lay_profile([[300.0, 0.0]])   # on se pose à plat sur l'autre bord
+			_lay(_noise_src(ox), run - 300.0, 200.0, true)
+		var g_len: float = maxf(280.0, float(cv.gaps[i]) - 40.0 * ease)
+		var gx0: float = _tail.x
+		gaps.append({"x": gx0, "len": g_len, "rise": GAP_RISE})
+		w.holes.append(Vector2(gx0, gx0 + g_len))
+		_tail = {"x": gx0 + g_len, "y": _tail.y - GAP_RISE, "slope": 0.0, "seed": "", "off": 0.0}
+	w.hole_xy = w.holes[0]   # (clé lue par l'ancien code du petit trou)
+	_lay_profile([[400.0, 0.0], [900.0, 80.0]])
+	w.x1 = _tail.x
+
+
 ## [TUTO 2.10] Toboggan de secours sous le trou du balancier : de (xa, ya),
 ## pente SLIDE_ANGLE_DEG, jusqu'à x = xb. Renvoie son bout {x, y, slope} (le
 ## départ du raccord vers la copie de l'atelier).
@@ -730,36 +874,137 @@ func slide_y(x: float) -> float:
 	return INF
 
 
-## [TUTO 2.10] La course finale, au bout de la piste posée (comme avant :
-## 800 px de piste, la ligne de départ, tremplins, petit trou, arrivée).
+## [DOJO 2.23] La course finale du nouveau tuto (plan « 5-nouveau-tuto »,
+## validé le 19/12) : d'abord le GRAND SAUT (flèches de boost, tremplin, vide)
+## qui pose Pinpouin sur la course ; puis ~1 minute qui reprend ce que le
+## joueur a vu, en plus dur et sans invite : descente raide et bosses
+## serrées, crevasses plus larges, double crevasse, grosses bosses, un 2e
+## grand saut, une crevasse en descente, l'arche. Pas de grappin.
+## Les crevasses de la course sont de vrais trous (pas de toboggan) : tombé,
+## Pinpouin réapparaît un peu avant (respawn_points, lu par TutorialCoach).
+## Avant (2.10-2.22) : 800 px de piste, la ligne, un petit trou, l'arrivée.
+## Le programme de la course : une ligne par morceau.
+##   ["prof", [[dx, dy]…]]           profil lisse (dy > 0 : ça descend)
+##   ["bumps", [h…], demi, plat]      bosses à la suite
+##   ["gap", longueur, montée]        vraie crevasse (montée > 0 : bord d'arrivée plus haut)
+##   ["launch", plat, h, vide, chute] flèches de boost sur le plat, tremplin, grand vide
+##   ["line"]                         ligne de départ (la course commence ici)
+##   ["gate"]                         l'arche d'arrivée
+const FINAL_PLAN := [
+	["launch", 1700.0, 220.0, 1400.0, 380.0],
+	["prof", [[5200.0, 1500.0], [500.0, 0.0]]],
+	["line"],
+	# 1. descente raide + 4 bosses serrées
+	["prof", [[1800.0, 750.0]]],
+	["bumps", [200.0, 250.0, 230.0, 270.0], 450.0, 120.0],
+	# 2. crevasse de 520 px, bord d'arrivée plus haut
+	["prof", [[1700.0, 220.0]]],
+	["gap", 520.0, 60.0],
+	# 3. double crevasse, sans repos
+	["prof", [[1500.0, 160.0]]],
+	["gap", 430.0, 40.0],
+	# (île entre les deux : un saut à ~1 700 px/s fait ~1 800 px de long :
+	# plus courte, on retombait dans la 2e crevasse)
+	["prof", [[1300.0, 20.0]]],
+	["gap", 470.0, 40.0],
+	# 4. longue descente + grosses bosses
+	["prof", [[900.0, 0.0], [3600.0, 1300.0]]],
+	["bumps", [380.0, 430.0, 360.0], 800.0, 220.0],
+	# 5. deuxième grand saut : tremplin à boost au-dessus d'un grand vide
+	["launch", 1900.0, 200.0, 1200.0, 300.0],
+	["prof", [[3600.0, 1000.0], [400.0, 0.0]]],
+	# 6. bosses moyennes, puis une crevasse en descente (bord d'arrivée plus bas)
+	["bumps", [260.0, 300.0, 260.0, 300.0, 280.0], 550.0, 160.0],
+	["prof", [[1500.0, 380.0]]],
+	["gap", 500.0, -150.0],
+	# 6 bis. une 2e double crevasse, puis encore une longue descente à bosses
+	["prof", [[1200.0, 100.0]]],
+	["gap", 450.0, 50.0],
+	["prof", [[1300.0, 20.0]]],
+	["gap", 500.0, 50.0],
+	["prof", [[800.0, 0.0], [3000.0, 900.0]]],
+	["bumps", [300.0, 340.0, 300.0, 360.0], 900.0, 200.0],
+	# 7. encore une crevasse large et une descente vers l'arrivée
+	["prof", [[1800.0, 260.0]]],
+	["gap", 560.0, 50.0],
+	["prof", [[3000.0, 500.0]]],
+	["bumps", [240.0, 280.0], 600.0, 200.0],
+	["prof", [[2200.0, 300.0]]],
+	["gate"],
+	["prof", [[2600.0, 150.0]]],
+]
+const GAP_FLAT := 800.0           # [DOJO 2.23] plat posé avant chaque crevasse de la course finale
+# [DOJO 2.23] force des flèches de boost avant le tremplin (orange). Au bot, à
+# 0,35 (jaune) Pinpouin arrivait au 2e tremplin à ~1 000 px/s après les
+# grosses bosses et tombait dans le vide.
+const LAUNCH_BOOST := 0.6
+const LAUNCH_ARROWS := 5          # [DOJO 2.23] … nombre de flèches sur le plat
+const BOOST_SCENE := preload("res://src/levels/boost/BoostArea.tscn")
+var launches: Array = []          ## [DOJO 2.23] tremplins du grand saut : [{x0, lip}] (invite « Saute ! »)
+var respawn_points: Array = []    ## [DOJO 2.23] x sûrs avant chaque crevasse / grand saut de la course
+
+
 func build_final() -> float:
 	if _final_built:
 		return _final_x
 	_final_built = true
-	var ox := _orig_x0("")          # bout de l'ancienne piste des ateliers
-	var lead := 800.0
-	var to_gap: float = lead + float(final_gap_at)
-	_lay(_noise_src(ox), to_gap, LINK_LEN, true)   # jusqu'au petit trou (panneau « ! »)
-	_final_x = _tail.x - to_gap + lead
-	for r in final_ramps:
-		_add_ramp(_final_x + float(r), ramp_height)
-	var gx: float = _tail.x
-	var gy: float = _tail.y
-	gaps.append({"x": gx, "len": float(final_gap_length), "rise": -float(final_gap_drop)})
-	finish_x = int(_final_x + final_length)
-	var x2: float = gx + float(final_gap_length)
-	var rest: float = float(finish_x + 2500) - x2
-	var sol2 = _add_sol(Vector2(x2, 0), int(rest) + UNIT_SIZE, bump_height, ground_thickness, world_seed + "_2", 0.0)
-	sol2.position.y = (gy + float(final_gap_drop)) - sol2.map_height * sol2._noise(0.0)
-	_segments.append({"x": x2, "sol": sol2})
-	track_length = int(x2 + rest)
-	_tail = {"x": x2 + rest, "y": surface_y(x2 + rest), "slope": 0.0, "seed": "", "off": 0.0}
+	var start_x: float = _tail.x
+	for step in FINAL_PLAN:
+		match String(step[0]):
+			"prof":
+				_lay_profile(step[1])
+			"bumps":
+				for h in step[1]:
+					_lay_profile([[float(step[3]), 0.0]])
+					_lay_bump(float(h), float(step[2]))
+			"gap":
+				# un plat avant le bord : Pinpouin y est posé (au bot, juste après
+				# une descente, il était encore en l'air au bord et ne pouvait
+				# pas sauter : il tapait l'autre bord à chaque fois)
+				_lay_profile([[GAP_FLAT, 0.0]])
+				respawn_points.append(_tail.x - GAP_FLAT + 100.0)
+				var gx: float = _tail.x
+				gaps.append({"x": gx, "len": float(step[1]), "rise": float(step[2])})
+				_tail = {"x": gx + float(step[1]), "y": _tail.y - float(step[2]), "slope": 0.0, "seed": "", "off": 0.0}
+				# l'autre bord commence par un petit plat (on s'y pose bien à plat)
+				_lay_profile([[300.0, 0.0]])
+			"launch":
+				respawn_points.append(_tail.x + 100.0)
+				var x0: float = _tail.x
+				_lay_profile([[float(step[1]), 0.0]])
+				var lip: float = _tail.x
+				var h: float = float(step[2])
+				var rw: float = 2.0 * h / tan(deg_to_rad(ramp_lip_angle_deg))
+				_add_ramp(lip - rw, h)
+				# flèches de boost sur le plat, avant le tremplin
+				for k in LAUNCH_ARROWS:
+					var bx: float = x0 + 200.0 + k * 260.0
+					if bx > lip - rw - 100.0:
+						break
+					var ba = BOOST_SCENE.instantiate()
+					ba.position = Vector2(bx, surface_y(bx) - 6.0)
+					ba.boost_strength = LAUNCH_BOOST
+					ba.arrow_scale = 2.5
+					ba.in_air = false
+					ba.z_index = 5
+					add_child(ba)
+				launches.append({"x0": lip - rw, "lip": lip})
+				# le grand vide, puis l'atterrissage plus bas
+				gaps.append({"x": lip, "len": float(step[3]), "rise": -float(step[4])})
+				_tail = {"x": lip + float(step[3]), "y": _tail.y + float(step[4]), "slope": 0.0, "seed": "", "off": 0.0}
+			"line":
+				_final_x = _tail.x
+			"gate":
+				finish_x = int(_tail.x)
+	if _final_x <= 0.0:
+		_final_x = start_x
+	track_length = int(_tail.x)
 	# [TUTO 2.18] le tuto est toujours en Chill : plus de « le chrono part ici »
 	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°17, tuto toujours sans chrono
 	#   avant : « "COURSE FINALE ▶" if Settings.is_chill() else "COURSE FINALE\nle chrono part ici ▶" »
 	_add_sign(_final_x, "COURSE FINALE ▶")
 	_gate.position = Vector2(finish_x, surface_y(finish_x))   # [TUTO 2.10] l'arche vient ici
-	print("[TUTO] course finale posée : départ x=%d, arrivée x=%d" % [_final_x, finish_x])
+	print("[TUTO] course finale posée : départ x=%d, arrivée x=%d (%d px)" % [_final_x, finish_x, finish_x - _final_x])
 	return _final_x
 
 

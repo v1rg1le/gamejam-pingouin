@@ -649,7 +649,12 @@ func _two_line_button(btn: Button, big: String, small: String) -> void:
 	var col := VBoxContainer.new()
 	col.set_anchors_preset(Control.PRESET_FULL_RECT)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.add_theme_constant_override("separation", -4)
+	# [DOJO 2.22b] retour de l'équipe (19/12) : « (Tutoriel) » touchait
+	# « ★ DOJO ». Un vrai espace entre les deux lignes (avant : -4 px, les
+	# deux textes se chevauchaient) ; le petit texte est un peu plus petit et
+	# le bloc reste centré dans le bouton de 86 px (4 px : mesuré à l'écran,
+	# la police laisse déjà un peu de marge autour des lettres).
+	col.add_theme_constant_override("separation", 4)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.add_child(col)
 	var a := Label.new()
@@ -662,7 +667,7 @@ func _two_line_button(btn: Button, big: String, small: String) -> void:
 	var b := Label.new()
 	b.text = small
 	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.add_theme_font_size_override("font_size", 17)
+	b.add_theme_font_size_override("font_size", 16)   # [DOJO 2.22b] avant : 17
 	b.add_theme_color_override("font_color", Menu21.MUTE)
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(b)
