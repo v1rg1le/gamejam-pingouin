@@ -18,12 +18,22 @@ class_name HalfPipeDojo
 #    - des ATELIERS, l'un après l'autre, avec le Maître : au bon moment du saut,
 #      le verbe (1 à 3 mots) et la touche dessinée (ActionPrompt), au grand
 #      ralenti pour les ateliers « nouveau geste », en texte seul ensuite ;
-#    - puis une ÉPREUVE sans aide, chronométrée :
-#        jaune  : 3 vrilles en 60 s ;
-#        orange : 3 combos ×3 en 90 s.
-#      Temps écoulé = l'épreuve recommence (compteur et chrono à zéro).
+#    - puis une ÉPREUVE sans aide :
+#        jaune  : 3 vrilles ;
+#        orange : 3 combos ×3.
 #    - réussie : la ceinture est obtenue (écran du dojo : « ✔ obtenue ») et son
 #      bandeau va sur Pinpouin (HeadBand.gd). Le half-pipe reste libre ensuite.
+#  [DOJO 2.28 bis] retour de l'équipe (19/12) : « laisse le joueur faire autant
+#  de figures qu'il veut (pas de temps imparti, même pour les figures demandées,
+#  et pas de respawn à part si le joueur tombe). Il passera l'arrivée, avec le
+#  halo jaune habituel, s'il veut quitter la zone. Plateforme plate du
+#  half-pipe plus grande, l'arrivée sur le bord (pas totalement) pour éviter
+#  que le joueur sorte sans le vouloir. »
+#    - plus de chrono dans l'épreuve (avant : 60 s / 90 s, puis tout recommençait) ;
+#    - decks de 1 280 px au lieu de 512 (LevelDojoHalfPipe.tscn) ;
+#    - ARRIVÉE (l'arche FinishGate et son faisceau jaune) sur le deck de droite,
+#      aux 62 % du deck en partant du half-pipe : la franchir = quitter le
+#      niveau (retour à l'écran du dojo), à tout moment.
 #  Les réussites se lisent dans le juge des figures (TrickScore.last_bank_items,
 #  au moment où les points sont encaissés, donc à l'atterrissage).
 # =============================================================================
@@ -66,10 +76,14 @@ const STEPS := {
 }
 
 ## Épreuve de chaque ceinture : quoi compter, combien, en combien de secondes.
+## [DOJO 2.28 bis] plus de temps imparti (« time » retiré : 60 s / 90 s en 2.28).
 const TRIALS := {
-	"jaune": {"what": "spin", "need": 3, "time": 60.0, "goal": "VRILLES", "text": "3 vrilles en 60 s"},
-	"orange": {"what": "combo3", "need": 3, "time": 90.0, "goal": "COMBOS ×3", "text": "3 combos ×3 en 90 s"},
+	"jaune": {"what": "spin", "need": 3, "goal": "VRILLES", "text": "3 vrilles"},
+	"orange": {"what": "combo3", "need": 3, "goal": "COMBOS ×3", "text": "3 combos ×3"},
 }
+const FINISH_GATE_RES := preload("res://src/levels/FinishGate.tscn")
+const GATE_DECK_FRAC := 0.62    ## [DOJO 2.28 bis] l'arrivée aux 62 % du deck de droite (depuis le half-pipe)
+const EXIT_SCENE := "res://src/screens/LevelSelectionScreen.tscn"
 
 const HELP_AFTER_FAILS := 3     ## ratés dans un atelier « texte seul » avant le ralenti + geste dessiné
 const RISE_MIN_AIR := 0.08      ## s en l'air avant l'invite « rise » (le décollage est bien fini)
@@ -95,10 +109,13 @@ var _next_t := -1.0             # compte à rebours avant l'atelier suivant
 var _welcome_t := 0.0
 var _pump_hint := false         # « Pompe ! » déjà montré au départ
 var _trial_on := false
-var _trial_left := 0.0          # s restantes dans l'épreuve
 var _trial_count := 0
-var _trial_shown_s := -1        # dernière seconde affichée dans le repère
 var _belt_done := false         # ceinture obtenue (le half-pipe est libre ensuite)
+var _gate = null                # [DOJO 2.28 bis] l'arche d'arrivée (sortie du niveau)
+var _gate_x := INF              # x de la ligne d'arrivée
+var _gate_y := 0.0              # y du deck sous l'arche
+var _leaving := false
+var _prev_x := 0.0
 
 
 func _ready() -> void:
@@ -139,6 +156,9 @@ func _physics_process(delta: float) -> void:
 	# le compteur (sous Pinpouin) s'efface pendant une invite : la touche
 	# dessinée se pose au même endroit (vu en capture : « VR[E]LLE »)
 	counter.modulate.a = 0.0 if prompt.is_active() else 1.0
+	if _gate == null:
+		_add_exit_gate()
+	_check_exit()
 	if prompt.is_frozen():
 		return
 	_air_t = 0.0 if _player.is_on_ground else _air_t + delta
@@ -155,7 +175,9 @@ func _physics_process(delta: float) -> void:
 	if _belt_done:
 		return
 	# « Pompe ! » une fois au départ, dans la première descente (texte seul)
-	if not _pump_hint and _player.is_on_ground and _player._velocity.y > 150.0:
+	# ([DOJO 2.28 bis] seulement dans une vraie pente : Pinpouin penché de plus
+	# de 20°, pas en retombant sur le deck au départ)
+	if not _pump_hint and _player.is_on_ground and _player._velocity.y > 150.0 and absf(_player.rotation) > 0.35:
 		_pump_hint = true
 		prompt.show_prompt("pump", "Pompe" + NNBSP + "!", "press", false, {"text_only": true})
 	# atelier suivant après une réussite (laisser lire l'éclat)
@@ -165,8 +187,7 @@ func _physics_process(delta: float) -> void:
 			_enter(_index + 1)
 		return
 	if _trial_on:
-		_update_trial(delta)
-		return
+		return   # [DOJO 2.28 bis] épreuve sans chrono : tout se passe dans _on_banked
 	_update_prompts()
 
 
@@ -355,27 +376,59 @@ func _on_banked(_points: int, _total: int, _label: String) -> void:
 func _start_trial() -> void:
 	_trial_on = true
 	_trial_count = 0
-	_trial_left = float(TRIALS[belt].time)
-	_trial_shown_s = -1
 	counter.set_goal(String(TRIALS[belt].goal), int(TRIALS[belt].need))
+	stage.set_tracker(_steps.size(), _steps.size() + 1, "ÉPREUVE", _done_list(_steps.size()))
 	bubble.cheer()
 	stage.big("GO" + NNBSP + "!", String(TRIALS[belt].text) + ", sans aide", 1.6, TutoStage.GREEN)
 	print("[DOJO HP] épreuve : ", TRIALS[belt].text)
 
 
-func _update_trial(delta: float) -> void:
-	_trial_left -= delta
-	var s := int(ceil(maxf(_trial_left, 0.0)))
-	if s != _trial_shown_s:
-		_trial_shown_s = s
-		stage.set_tracker(_steps.size(), _steps.size() + 1, "ÉPREUVE · %d s" % s, _done_list(_steps.size()))
-	if _trial_left <= 0.0:
-		# temps écoulé : on recommence (compteur et chrono à zéro)
-		stage.big("Temps écoulé", "L'épreuve recommence.", 1.6, TutoStage.ORANGE)
-		print("[DOJO HP] épreuve : temps écoulé (%d / %d)" % [_trial_count, int(TRIALS[belt].need)])
-		_trial_count = 0
-		counter.set_count(0)
-		_trial_left = float(TRIALS[belt].time)
+# -----------------------------------------------------------------------------
+#  [DOJO 2.28 bis] Arrivée = sortie du niveau
+# -----------------------------------------------------------------------------
+## Pose l'arche d'arrivée (FinishGate : arche d'origine + faisceau jaune +
+## « ARRIVÉE ») sur le deck de droite. Elle ne sert que de repère : on la
+## retire du groupe « finish_gate » (sinon RaceManager ferait de ce niveau une
+## course chronométrée) et on neutralise son arrivée à elle (_finished) ; la
+## sortie est gérée ici (_check_exit).
+func _add_exit_gate() -> void:
+	var hp = get_tree().get_first_node_in_group("half_pipe")
+	if hp == null:
+		_gate = false   # (pas de half-pipe : pas d'arrivée)
+		return
+	var right_deck_x: float = hp.deck_length + 2.0 * hp.height + hp.flat_bottom_length
+	var deck_y: float = -hp.height - hp.deck_length_start
+	var pos := Vector2(right_deck_x + GATE_DECK_FRAC * hp.deck_length, deck_y - 7.0 * 64.0 / 8.0)
+	var gate = FINISH_GATE_RES.instantiate()
+	gate.position = pos
+	hp.add_child(gate)
+	gate.remove_from_group("finish_gate")
+	gate.set("_finished", true)
+	_gate = gate
+	_gate_x = hp.global_position.x + pos.x
+	_gate_y = hp.global_position.y + deck_y
+	_prev_x = _player.global_position.x
+
+
+## Pinpouin franchit la ligne de l'arche (de gauche à droite, au-dessus du
+## deck ou en l'air au-dessus) : on quitte le niveau, retour à l'écran du dojo.
+func _check_exit() -> void:
+	if _leaving or _gate_x == INF:
+		return
+	var x: float = _player.global_position.x
+	var crossed: bool = _prev_x < _gate_x and x >= _gate_x and _player.global_position.y < _gate_y + 200.0
+	_prev_x = x
+	if not crossed:
+		return
+	_leaving = true
+	prompt.cancel()
+	Menu21.solo_page = "dojo"   # on retrouve l'écran du dojo
+	stage.big("À bientôt" + NNBSP + "!", "", 1.2, TutoStage.GREEN)
+	print("[DOJO HP] arrivée franchie : sortie du niveau")
+	await get_tree().create_timer(1.2, true, false, true).timeout
+	if is_inside_tree():
+		Engine.time_scale = 1.0
+		get_tree().change_scene_to_file(EXIT_SCENE)
 
 
 ## Épreuve réussie : la ceinture est obtenue (même enregistrement que la blanche).

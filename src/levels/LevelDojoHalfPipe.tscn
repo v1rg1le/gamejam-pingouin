@@ -59,6 +59,7 @@ collision_mask = 7
 
 [node name="HalfPipe" parent="Plateforms" instance=ExtResource( 1 )]
 height = 768.0
+deck_length = 1280.0
 flat_bottom_length = 768.0
 with_finish = false
 with_blocks = false

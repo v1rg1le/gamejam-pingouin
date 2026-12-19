@@ -363,7 +363,9 @@ var workshop_specs = [
 	# descend de block_down px (deux fois au plus).
 	{"key": "wave", "len": 0, "need": 1, "title": "LA VAGUE", "short": "VAGUE",
 		"wave": {"lead": 400.0, "descent": [1500.0, 211.0], "flat": 250.0, "r": 900.0, "deg": 85.0,
-			"wall": 240.0, "top": 1400.0, "block_up": 300.0, "block_in": 200.0, "block_down": 150.0,
+			# [VAGUE 2.28 bis] mur droit selon l'essai (wall_ease[ease]) : voir _build_wave
+			"wall": 240.0, "wall_ease": [720.0, 480.0, 240.0],
+			"top": 1400.0, "block_up": 300.0, "block_in": 200.0, "block_down": 150.0,
 			"tail": [1500.0, 300.0]},
 		"text": "Monte, accroche, tire", "success": "Sur la crête !",
 		"prompts": [{"action": "pump", "when": "wave_descent", "text": "Pompe !", "hold": true},
@@ -1023,6 +1025,21 @@ func _build_wave(w: Dictionary, _ease: int, link: float) -> void:
 	# petit mur raide (même angle) jusqu'à la lèvre
 	var p: Vector2 = top[top.size() - 1]
 	var wall: float = float(c.wall)
+	# [VAGUE 2.28 bis] retour de l'équipe (19/12, capture) : « si l'on loupe le
+	# passage, le bloc s'encastre dans le sol » (avant, chaque raté descendait
+	# le bloc de 150 px : au 2e raté il rentrait dans la lèvre). Demande :
+	# allonger la partie droite de la paroi pour qu'il FAILLE le grappin, puis
+	# la raccourcir à chaque raté, le bloc restant toujours à la même hauteur
+	# au-dessus du haut de la paroi. Le mur droit dépend donc de l'essai (copie
+	# de l'atelier posée devant, ease 0 / 1 / 2) :
+	#   essai 1 : 720 px (lèvre à ~1 540 px du bas : mesuré au bot, PUMP à fond,
+	#             on monte au plus à ~1 500 px : la lèvre est hors de portée) ;
+	#   essai 2 : 480 px (~1 300 px) ; essai 3 et suivants : 240 px (~1 060 px,
+	#             la vague de la 2.27).
+	# Le bloc reste block_up px au-dessus du replat et block_in px après la lèvre.
+	if c.has("wall_ease"):
+		var we: Array = c.wall_ease
+		wall = float(we[clampi(_ease, 0, we.size() - 1)])
 	var lip := Vector2(p.x + wall / tan(deg_to_rad(deg)), p.y - wall)
 	top.append(lip)
 	# lèvre à peine arrondie, puis le replat
@@ -1043,6 +1060,9 @@ func _build_wave(w: Dictionary, _ease: int, link: float) -> void:
 
 ## [CEINTURE 2.27] La vague après un raté : le bloc descend de block_down px
 ## (appelé par TutorialCoach, deux fois au plus).
+## [VAGUE 2.28 bis] plus appelée (le bloc s'encastrait dans la lèvre) : un raté
+## pose maintenant une copie de la vague au mur plus court (wall_ease). Gardée
+## pour ne rien casser.
 func lower_wave_block(w: Dictionary) -> void:
 	if not w.has("wave_block") or not is_instance_valid(w.wave_block):
 		return

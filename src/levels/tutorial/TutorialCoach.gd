@@ -589,9 +589,21 @@ func _watch(delta: float) -> void:
 				_still_t += delta
 			if back or (_player.chain.hooked and _still_t > HOOK_STILL_TIME):
 				_still_t = 0.0
+				# [VAGUE 2.28 bis] avant : le bloc descendait de 150 px (il finissait
+				# encastré dans la lèvre, retour de l'équipe) et Pinpouin était remis
+				# avant la descente. Maintenant : une COPIE de la vague est posée
+				# devant, avec un mur droit plus court (BateauGenerator, wall_ease),
+				# le bloc toujours à la même hauteur au-dessus du haut de la paroi ;
+				# Pinpouin est remis au début de cette copie (son raccord rend
+				# l'élan), et _begin_retry lance le nouvel essai.
+				if generator.lazy:
+					if _retry == null:
+						_retry_now("still" if not back else "fall", false)
+					if _retry != null:
+						_player.teleport_to(Vector2(float(_retry.x0) + 20.0, generator.surface_y(float(_retry.x0) + 20.0) - 40.0),
+								Vector2(maxf(_entry_speed, 900.0), 0.0))
+						return
 				_fail("still" if not back else "fall")
-				if _fails <= 2:
-					generator.lower_wave_block(w)   # bloc plus bas après un raté (deux fois au plus)
 				_respawn_at(float(w.desc[0]) - 300.0, _entry_speed)
 				return
 		"giant", "dive":
