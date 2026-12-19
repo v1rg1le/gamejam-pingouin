@@ -261,6 +261,7 @@ func _on_node_added(node: Node) -> void:
 	else:
 		_reset_race()
 		level_path = ""   # menus : pas de course
+		AvalancheMode.leave()   # [AVALANCHE 2.39] retour aux menus : fin de la partie d'Avalanche
 		# [RÈGLES 1.90] plus de fond ni de musique imposés par un niveau du créateur
 		Settings.level_glacier_theme = -1
 		Settings.level_sky_theme = -1
@@ -414,6 +415,10 @@ func _start_race() -> void:
 		var kid = preload("res://src/ui/race/KidAssist.gd").new()
 		kid.setup(_player)
 		get_tree().current_scene.add_child(kid)
+	# [AVALANCHE 2.39] partie d'« Avalanche ! » (Solo contre des bots, ou Multi) :
+	# le Sans fin reçoit l'arbitre du mode (bots, avalanche, manches, écran)
+	if AvalancheMode.active and level_path.ends_with("LevelEndless.tscn"):
+		get_tree().current_scene.add_child.call_deferred(AvalancheMode.new())
 	# [VITESSE 1.48] compteur de vitesse du pingouin local (option « Afficher la
 	# vitesse de Pinpouin »). Créé dans TOUS les niveaux, solo comme multi ; il
 	# reste caché tant que l'option est coupée (F3 l'allume en pleine partie).

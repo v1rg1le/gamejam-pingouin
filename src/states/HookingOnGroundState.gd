@@ -23,14 +23,14 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 	if player._states.current != self:
 		return
 
-	if !Input.is_action_pressed("hook"):
+	if !player.inp.is_action_pressed("hook"):
 		print('to ground')
 		player._states.go_to_state(player, "on_ground")
 		return  # [GRAPPIN]
 
 	# Hook physics
 	if player.chain.hooked:
-		pull_factor = 2 if Input.is_action_pressed("pull") else 1  # [GRAPPIN] se réinitialise
+		pull_factor = 2 if player.inp.is_action_pressed("pull") else 1  # [GRAPPIN] se réinitialise
 
 		# [GRAPPIN] direction globale (avant : to_local dans un repère qui tourne avec le pingouin)
 		var direction_chain = (player.chain.tip - player.global_position).normalized() # * CHAIN_PULL
@@ -57,9 +57,9 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 		# de 75°), crochet au-dessus de Pinpouin -> il peut se hisser en
 		# pumpant (même formule et même impulsion que PumpState). Ailleurs,
 		# accroché au sol, rien ne change.
-		if Input.is_action_pressed("pump") and player.chain.tip.y < player.global_position.y \
+		if player.inp.is_action_pressed("pump") and player.chain.tip.y < player.global_position.y \
 				and _on_wall(player):
-			if Input.is_action_just_pressed("pump"):
+			if player.inp.is_action_just_pressed("pump"):
 				player.apply_pump_impulse()   # +pump_impulse au nouvel appui
 			player.apply_pump_accel(delta)    # accélération continue du pump
 

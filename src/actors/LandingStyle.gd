@@ -368,10 +368,10 @@ func _update_slow_idle(grounded: bool, hooked: bool) -> void:
 		return
 	var st = player._states.current
 	var anims := {"SLIDING": "sliding", "RUNNING": "running", "PUMPING": "pumping", "IDLE": "idle"}
-	var moving_input: bool = absf(Input.get_action_strength("move_right") - Input.get_action_strength("move_left")) > 0.1
+	var moving_input: bool = absf(player.inp.get_action_strength("move_right") - player.inp.get_action_strength("move_left")) > 0.1
 	var still_slow: bool = grounded and not hooked and st.super_state_name == "ON_GROUND" \
 		and player._velocity.length() <= FEET_MIN_SPEED and ride_pose != "feet"
-	if not still_slow or moving_input or Input.is_action_pressed("pump"):
+	if not still_slow or moving_input or player.inp.is_action_pressed("pump"):
 		_slow_idle = false
 		# on rend à l'état au sol son animation (s'il est toujours au sol)
 		if st.super_state_name == "ON_GROUND" and anims.has(st.sub_state_name):
@@ -537,7 +537,7 @@ func _update_tail_balance(delta: float, grounded: bool, hooked: bool) -> void:
 		return
 	# touche « vers l'avant » / « vers l'arrière » selon le sens de la glisse :
 	# en allant à droite, horaire = bec vers l'avant (comme pour le nose)
-	var input: float = (Input.get_action_strength("rotate_horaire") - Input.get_action_strength("rotate_trigo")) * player.facing
+	var input: float = (player.inp.get_action_strength("rotate_horaire") - player.inp.get_action_strength("rotate_trigo")) * player.facing
 	# [MANUAL 1.97] dans la zone du manual : penche moins vite, se redresse
 	# lentement et tangue un peu (voir l'en-tête « MANUAL »)
 	var in_zone: bool = _in_manual_zone()
@@ -748,7 +748,7 @@ func _update_feet_visual(delta: float) -> void:
 			spr.play(&"idle" if _slow_idle else &"glide_feet")
 		# [TAIL 1.50] + l'inclinaison choisie au clavier (vers le ventre / le dos)
 		spr.rotation = (tail_tilt - drawn - lean) * player.facing
-		var crouch: bool = Input.is_action_pressed("pump")    # PUMP : il se tasse
+		var crouch: bool = player.inp.is_action_pressed("pump")    # PUMP : il se tasse
 		spr.scale = Vector2(1.06, 0.88) if crouch else Vector2.ONE
 		spr.offset = Vector2(0, -15 + (3.0 if crouch else 0.0) + sin(_bob_t * 14.0) * 0.6)
 	elif _feet_visual:

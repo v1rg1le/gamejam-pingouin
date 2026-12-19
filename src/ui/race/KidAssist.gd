@@ -107,6 +107,144 @@ var _holds: Array = []             # prises « poisson » du niveau (relevées u
 
 ## [RÈGLES 1.90] Le niveau a-t-il des ponts magiques posés à la main ?
 ## (le générateur des niveaux du créateur, s'il en a au moins un ; sinon null)
+# =============================================================================
+#  [AVALANCHE 2.39] MODE BOT : le pilote joue un Pinpouin bot
+# -----------------------------------------------------------------------------
+#  Pour le mode « Avalanche ! » (Solo contre 1 à 7 bots), chaque bot est un vrai
+#  Pinpouin (Player.tscn, is_bot = true) joué par CE pilote, qui sait déjà
+#  avancer, PUMP dans les descentes, se balancer et grimper au grappin.
+#  Différences avec le pilote du mode enfant :
+#   - il appuie sur la manette du bot (bot_inp, PlayerInput.gd) et pas sur les
+#     touches du jeu (_press / _release ci-dessous ; pour le joueur, rien ne
+#     change : ce sont toujours Input.action_press / action_release) ;
+#   - il joue tout de suite et tout le temps (bot_active), sans écran, sans
+#     bandeau, sans « Coup de pouce ! » ni pont magique : un bot peut tomber ;
+#   - il SAUTE au bord des îles du Sans fin et au-dessus des pics (le pilote du
+#     mode enfant comptait sur le pont magique) ;
+#   - son niveau (bot_level) : 0 Débutant (saute un peu au hasard, vise moins
+#     bien, oublie souvent PUMP), 1 Moyen, 2 Ninja (PUMP comme un bon joueur,
+#     vise juste, figures pendant les longs vols pour le boost).
+# =============================================================================
+var bot_inp: PlayerInput = null    # manette du bot (null : pilote du joueur, comme avant)
+var bot_level := 1                 # 0 Débutant, 1 Moyen, 2 Ninja
+var bot_active := false            # posé par AvalancheMode (GO… élimination)
+var _bot_rng := RandomNumberGenerator.new()
+var _bot_jump_hold := 0.0          # s restantes d'appui sur SAUT
+var _bot_lazy_t := 0.0             # s restantes sans PUMP (Débutant / Moyen : il « oublie »)
+var _bot_lazy_next := 1.0
+var _bot_jump_off := 0.0           # décalage du saut pour l'île en cours (px, + = trop tôt)
+var _bot_jump_island := -1
+var _bot_tricked := false         # figure déjà lancée pendant ce vol (Ninja)
+const BOT_LAZY := [0.55, 0.25, 0.0]          # part du temps sans PUMP, par niveau (le reste du temps : PUMP dès que ça descend)
+const BOT_AIM_NOISE := [16.0, 6.0, 0.0]    # erreur de visée du grappin (degrés)
+const BOT_JUMP_NOISE := [180.0, 70.0, 10.0]   # erreur sur le moment du saut (px)
+const BOT_TRICKS := false                    # Ninja : figures pendant les longs vols (voir _bot_physics)
+const BOT_PUMP_VY := [25.0, 15.0, 5.0]       # PUMP en descendant plus vite que ça (comme un joueur : presque toujours)
+
+
+## Appuie sur une action : la manette du bot, ou les touches du jeu (joueur).
+func _press(action: String) -> void:
+	if bot_inp != null:
+		bot_inp.press(action)
+	else:
+		Input.action_press(action)
+
+
+## Lâche une action : la manette du bot, ou les touches du jeu (joueur).
+func _release(action: String) -> void:
+	if bot_inp != null:
+		bot_inp.release(action)
+	else:
+		Input.action_release(action)
+
+
+## [AVALANCHE 2.39] Fait de ce pilote le cerveau d'un Pinpouin bot.
+func setup_bot(p, level: int, seed_value: int) -> void:
+	bot_inp = p.inp
+	bot_level = clampi(level, 0, 2)
+	_bot_rng.seed = seed_value
+	player = p
+	# le cerveau joue AVANT le Pinpouin à chaque image physique (les « vient
+	# d'être appuyée » de la manette sont prêts quand Pinpouin les lit)
+	process_physics_priority = -10
+
+
+## [AVALANCHE 2.39] Image physique du bot : manette, pilote, saut, niveau.
+func _bot_physics(delta: float) -> void:
+	bot_inp.begin_frame()
+	if not bot_active or player.process_mode == Node.PROCESS_MODE_DISABLED or player._respawning:
+		bot_inp.release_all()
+		return
+	if not pilot:
+		pilot = true
+		player.death_guard = Callable()   # un bot peut tomber (pas de pont magique)
+		_hook_target = null
+		_climb_target = null
+	var was_hook: bool = bot_inp.is_action_pressed("hook")
+	_update_pilot(delta)
+	# --- PUMP selon le niveau (et « oublis » du Débutant / du Moyen) ---
+	_bot_lazy_next -= delta
+	if _bot_lazy_next <= 0.0:
+		_bot_lazy_next = _bot_rng.randf_range(0.6, 1.6)
+		_bot_lazy_t = _bot_lazy_next if _bot_rng.randf() < BOT_LAZY[bot_level] else 0.0
+	_bot_lazy_t -= delta
+	if player.is_on_ground and player._velocity.y > BOT_PUMP_VY[bot_level] and _bot_lazy_t <= 0.0:
+		_press("pump")
+	else:
+		_release("pump")
+	# --- visée du grappin moins juste selon le niveau (au moment de l'appui) ---
+	if not was_hook and bot_inp.is_action_pressed("hook") and player.pilot_aim != Vector2.ZERO:
+		player.pilot_aim = player.pilot_aim.rotated(deg_to_rad(_bot_rng.randf_range(-1.0, 1.0) * BOT_AIM_NOISE[bot_level]))
+	# --- saut au bord des îles du Sans fin, et au-dessus des pics ---
+	_bot_jump(delta)
+	# --- Ninja : une figure pendant les longs vols (boost de figure) ---
+	# (coupé : mesuré aux parties de bots le 20/12, les figures le faisaient
+	# chuter plus souvent qu'elles ne le faisaient gagner ; BOT_TRICKS = true
+	# pour les remettre)
+	if BOT_TRICKS and bot_level == 2 and not player.is_on_ground and not player.chain.hooked and not player.chain.flying and _hook_target == null and not _bot_tricked:
+		var hit := _flight(player.get_world_2d().direct_space_state)
+		if hit.t > PILOT_TRICK_AIR and not hit.hold:
+			_press("trix")
+			_bot_tricked = true
+	elif player.is_on_ground:
+		_bot_tricked = false
+		_release("trix")
+	else:
+		_release("trix")
+
+
+## [AVALANCHE 2.39] Saut au bord de l'île (repris du bot de validation du Sans fin).
+func _bot_jump(delta: float) -> void:
+	_bot_jump_hold -= delta
+	var g = get_tree().get_first_node_in_group("endless")
+	if g == null:
+		return
+	var x: float = player.global_position.x
+	var c = g.chunk_at(x)
+	if c == null:
+		return
+	if int(c.index) != _bot_jump_island:
+		_bot_jump_island = int(c.index)
+		_bot_jump_off = _bot_rng.randf_range(-1.0, 1.0) * BOT_JUMP_NOISE[bot_level]
+	var lead: float = maxf(70.0, player._velocity.x * 0.10) + _bot_jump_off
+	var want := false
+	if player.is_on_ground and x > c.island_end.x - lead and x < c.island_end.x + 10.0:
+		want = true
+	# pics au sol devant : petit saut juste avant
+	if player.is_on_ground and not want:
+		for k in g.chunks:
+			for sp in k.get("spikes", []):
+				if is_instance_valid(sp) and absf(sp.global_rotation) < 1.2:
+					var dx: float = sp.global_position.x - sp.width * 0.5 - x
+					if dx > 0.0 and dx < maxf(90.0, player._velocity.x * 0.16):
+						want = true
+	if want:
+		_press("jump")
+		_bot_jump_hold = 0.15
+	elif _bot_jump_hold <= 0.0:
+		_release("jump")
+
+
 func _bridges():
 	var g = get_tree().get_first_node_in_group("kid_bridges")
 	if g == null or not g.has_method("kid_bridge_after") or DrawnLevel.bridge_points().is_empty():
@@ -122,7 +260,7 @@ func setup(p) -> void:
 
 
 func _on_player_died() -> void:
-	if not Settings.kid_mode:
+	if not Settings.kid_mode or bot_inp != null:   # [AVALANCHE 2.39] pas de pont magique pour un bot
 		return
 	# [ŒUF 1.59] niveau à points de passage : deux chutes de suite depuis le
 	# même point = on passe au point suivant (le « pont magique » de ce niveau)
@@ -169,7 +307,7 @@ func _on_player_died() -> void:
 
 
 func _on_player_respawned() -> void:
-	if not _bridge_pending:
+	if not _bridge_pending or bot_inp != null:   # [AVALANCHE 2.39]
 		return
 	_bridge_pending = false
 	var landing = null
@@ -239,6 +377,8 @@ func _ground_at(space: PhysicsDirectSpaceState2D, x: float, ref_y: float):
 
 
 func _ready() -> void:
+	if bot_inp != null:
+		return   # [AVALANCHE 2.39] cerveau d'un bot : pas d'écran ni de messages
 	layer = 60   # au-dessus du jeu et des boutons tactiles, sous les menus
 	_canvas = Control.new()
 	_canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -283,12 +423,18 @@ func _ready() -> void:
 
 
 func _show_toast(text: String) -> void:
+	if bot_inp != null:
+		return   # [AVALANCHE 2.39] pas de message pour un bot
 	_toast.text = text
 	_toast.visible = true
 	_toast_time = 2.0
 
 
 func _physics_process(delta: float) -> void:
+	if bot_inp != null:   # [AVALANCHE 2.39] cerveau d'un bot : rien d'autre
+		if player != null and is_instance_valid(player) and not get_tree().paused:
+			_bot_physics(delta)
+		return
 	if player == null or not is_instance_valid(player) or not Settings.kid_mode:
 		_set_hint(false)
 		return
@@ -354,6 +500,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if bot_inp != null:
+		return   # [AVALANCHE 2.39] cerveau d'un bot : pas d'écran
 	if _toast_time > 0.0:
 		_toast_time -= delta
 		_toast.visible = _toast_time > 0.0
@@ -399,6 +547,8 @@ func _draw_hint() -> void:
 ## le pilote rend la main tout de suite. Les appuis du pilote lui-même passent
 ## par Input.action_press : ils ne créent aucun évènement, on ne les voit pas ici.
 func _input(event: InputEvent) -> void:
+	if bot_inp != null:
+		return   # [AVALANCHE 2.39] les touches du joueur ne regardent pas les bots
 	var real := false
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		real = true
@@ -422,7 +572,8 @@ func _start_pilot() -> void:
 	_tricked = false
 	_holds.clear()
 	_scan_holds(get_tree().current_scene)
-	_pilot_badge.visible = true
+	if _pilot_badge != null:   # [AVALANCHE 2.39] (pas de bandeau pour un bot)
+		_pilot_badge.visible = true
 	_show_toast("Pilote automatique !")
 	print("[PILOTE AUTO] le pilote prend la main")
 
@@ -430,14 +581,15 @@ func _start_pilot() -> void:
 func _stop_pilot() -> void:
 	pilot = false
 	for a in PILOT_ACTIONS + ["pull"]:   # [PILOTE AUTO 2.16] « tirer » aussi
-		Input.action_release(a)
+		_release(a)
 	_climb_target = null
 	_land_t = 0.0
 	if player != null and is_instance_valid(player):
 		player.pilot_aim = Vector2.ZERO
 		player.death_guard = Callable()
 	_hook_target = null
-	_pilot_badge.visible = false
+	if _pilot_badge != null:   # [AVALANCHE 2.39]
+		_pilot_badge.visible = false
 	print("[PILOTE AUTO] l'enfant reprend la main")
 
 
@@ -456,10 +608,12 @@ func _update_pilot(delta: float) -> void:
 	# (jamais dans le tuto : les ateliers sont faits pour apprendre les gestes)
 	var on: bool = Settings.kid_autopilot and (RaceManager.racing or RaceManager.bonus_active) \
 		and not RaceManager.free_ride and not RaceManager.level_path.contains("LevelBateau")
+	if bot_inp != null:
+		on = bot_active   # [AVALANCHE 2.39] un bot joue dès le GO, sans attendre
 	_idle_t += delta
 	if pilot and not on:
 		_stop_pilot()
-	if not pilot and on and _idle_t > PILOT_DELAY:
+	if not pilot and on and _idle_t > PILOT_DELAY and bot_inp == null:
 		_start_pilot()
 	if not pilot:
 		return
@@ -468,7 +622,7 @@ func _update_pilot(delta: float) -> void:
 	# le grappin déviait le vol et faisait rater la luge suivante)
 	if player.get("sled_ride") != null or player.get("sled_flight"):
 		for a in ["move_right", "move_left", "pump", "trix", "hook"]:
-			Input.action_release(a)
+			_release(a)
 		_hook_target = null
 		player.pilot_aim = Vector2.ZERO
 		return
@@ -494,29 +648,29 @@ func _update_pilot(delta: float) -> void:
 	# poussant dans un sens puis dans l'autre, il finissait par sortir par le
 	# haut d'une paroi ; il se laisse aller et ne fait que des figures)
 	if RaceManager.bonus_active:
-		Input.action_release("move_right")
-		Input.action_release("move_left")
+		_release("move_right")
+		_release("move_left")
 	else:
-		Input.action_press("move_right" if fwd > 0.0 else "move_left")
-		Input.action_release("move_left" if fwd > 0.0 else "move_right")
+		_press("move_right" if fwd > 0.0 else "move_left")
+		_release("move_left" if fwd > 0.0 else "move_right")
 	# --- PUMP dans les descentes (moins souvent qu'un bon joueur) ---
 	# (pas dans le half-pipe du bonus : il finissait par en sortir, par le haut)
 	if player.is_on_ground and player._velocity.y > PILOT_PUMP_MIN_VY and not RaceManager.bonus_active:
-		Input.action_press("pump")
+		_press("pump")
 	else:
-		Input.action_release("pump")
+		_release("pump")
 	# --- figures pendant les longs vols --- (seulement au bonus : en course,
 	# le boost des figures rendait le pilote plus rapide que l'or)
 	if player.is_on_ground or not RaceManager.bonus_active:
 		_tricked = false
-		Input.action_release("trix")
+		_release("trix")
 	elif not player.chain.hooked and not _tricked and _hook_target == null:
 		var hit := _flight(space)
 		if hit.t > PILOT_TRICK_AIR and not hit.hold:
-			Input.action_press("trix")
+			_press("trix")
 			_tricked = true
 	else:
-		Input.action_release("trix")
+		_release("trix")
 	# --- grappin au-dessus des trous ---
 	# [PILOTE AUTO 2.16] prises : blocs « poisson » ET boules de glace (groupe
 	# « grapple_hold » : stalactites du bas de L'Œuf, cavernes…) ; une prise
@@ -563,7 +717,7 @@ func _update_pilot(delta: float) -> void:
 			_hook_target = best
 			_hook_t = 0.0
 			player.pilot_aim = (best - player.global_position).normalized()
-			Input.action_press("hook")
+			_press("hook")
 	elif _hook_target != null:
 		_hook_t += delta
 		var past: float = (player.global_position.x - _hook_target.x) * fwd
@@ -573,7 +727,7 @@ func _update_pilot(delta: float) -> void:
 				or (player.chain.hooked and beyond and player._velocity.y < 200.0 and _hook_t > 0.25 and not RaceManager.bonus_active):
 			# (pendant le bonus du half-pipe d'arrivée, l'ancienne règle seule : lâcher
 			# « dès que ça retombe au-delà » l'éjectait par-dessus la paroi)
-			Input.action_release("hook")
+			_release("hook")
 			_hook_target = null
 			player.pilot_aim = Vector2.ZERO
 	# --- ne tombe jamais : voir _pilot_guard (appelé par Player.die) ---
@@ -623,6 +777,14 @@ func _all_holds() -> Array:
 	for n in get_tree().get_nodes_in_group("grapple_hold"):
 		if is_instance_valid(n):
 			r.append(n.global_position)
+	# [AVALANCHE 2.39] bot dans le Sans fin : les prises des tronçons créés
+	# après son départ (le relevé de _scan_holds ne les connaît pas)
+	if bot_inp != null:
+		var g = get_tree().get_first_node_in_group("endless")
+		if g != null:
+			for k in g.chunks:
+				for a in k.anchors:
+					r.append(a)
 	return r
 
 
@@ -663,15 +825,15 @@ func _climb_update(space: PhysicsDirectSpaceState2D, delta: float, focus, raw_fo
 		# tenue, sans tirer) et on lâche une fois le sol juste dessous ; en
 		# l'air, on pousse vers ce côté
 		_land_t -= delta
-		Input.action_release("pull")
+		_release("pull")
 		_press_dir(_land_dir)
 		var below := PhysicsRayQueryParameters2D.create(pos, pos + Vector2(0, 700), player.collision_mask, [player.get_rid()])
 		var g := space.intersect_ray(below)
 		var over_ground: bool = not g.is_empty() and g.normal.y < -0.6 and not g.collider.is_in_group("grapple_hold")
 		if not player.chain.hooked or over_ground or _land_t <= 0.0:
-			Input.action_release("hook")
+			_release("hook")
 		else:
-			Input.action_press("hook")
+			_press("hook")
 		if player.is_on_ground:
 			_land_t = 0.0
 		return true
@@ -682,24 +844,24 @@ func _climb_update(space: PhysicsDirectSpaceState2D, delta: float, focus, raw_fo
 		# « arrivé » : à moins de 200 px sous la prise (la corde ne remonte pas
 		# plus haut ; les plateformes de L'Œuf sont 300 px sous leur prise)
 		if pos.y < h.y + 200.0 or _climb_t > CLIMB_HOLD_TIME or (player.is_on_ground and _climb_t > 0.8 and not player.chain.hooked and not player.chain.flying):
-			Input.action_release("pull")
+			_release("pull")
 			var nxt = _climb_pick(space, h.y - 80.0, focus)
 			_climb_target = nxt
 			_climb_t = 0.0
 			if nxt != null or pos.y >= h.y + 260.0:
-				Input.action_release("hook")   # vers la prise suivante (ou raté : on recommence)
+				_release("hook")   # vers la prise suivante (ou raté : on recommence)
 			else:
 				# plus de prise au-dessus : se poser à côté (corde encore tenue)
 				_land_dir = _ground_side(space, pos)
 				_land_t = CLIMB_LAND_TIME if _land_dir != 0.0 else 0.0
 				if _land_t <= 0.0:
-					Input.action_release("hook")
+					_release("hook")
 			player.pilot_aim = Vector2.ZERO if nxt == null else (nxt - pos).normalized()
 			return nxt != null or _land_t > 0.0
 		player.pilot_aim = (h - pos).normalized()
-		Input.action_press("hook")
-		Input.action_press("pull")
-		Input.action_release("pump")
+		_press("hook")
+		_press("pull")
+		_release("pump")
 		# se balancer vers la prise suivante (zigzag), sinon ne pas pousser
 		var nxt2 = _climb_pick(space, h.y - 80.0, focus)
 		_press_dir(signf(nxt2.x - pos.x) if nxt2 != null else 0.0)
@@ -729,18 +891,18 @@ func _climb_update(space: PhysicsDirectSpaceState2D, delta: float, focus, raw_fo
 	_climb_target = c
 	_climb_t = 0.0
 	player.pilot_aim = (c - pos).normalized()
-	Input.action_release("hook")   # relâché une image : le prochain appui part bien
+	_release("hook")   # relâché une image : le prochain appui part bien
 	return true
 
 
 ## Appuie sur ▶ (d > 0), ◀ (d < 0) ou rien (d = 0).
 func _press_dir(d: float) -> void:
-	Input.action_release("move_right")
-	Input.action_release("move_left")
+	_release("move_right")
+	_release("move_left")
 	if d > 0.0:
-		Input.action_press("move_right")
+		_press("move_right")
 	elif d < 0.0:
-		Input.action_press("move_left")
+		_press("move_left")
 
 
 ## Côté (-1 / +1) où il y a un sol à hauteur (de 60 px au-dessus à 450 px sous

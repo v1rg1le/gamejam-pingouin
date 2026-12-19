@@ -394,7 +394,7 @@ func _build_menu21() -> void:
 	Menu21.nav_bar(_ui21.footer_left, _go_back)
 	# page d'arrivée : celle d'avant (après une course), sinon le hub
 	_page = Menu21.solo_page
-	if _page not in ["hub", "niveaux", "libre", "dojo"]:   # [DOJO 2.22] + page du dojo
+	if _page not in ["hub", "niveaux", "libre", "dojo", "avalanche"]:   # [DOJO 2.22] + page du dojo ; [AVALANCHE 2.39] + Avalanche
 		_page = "hub"
 	_show_page(_page)
 
@@ -432,6 +432,10 @@ func _show_page(page: String) -> void:
 			#   avant : « Menu21.set_header(_ui21, "Niveaux", "Courses avec une arrivée") »
 			Menu21.set_header(_ui21, "Niveaux", "Des courses avec une arrivée")
 			_build_races(body, score_mode)
+		"avalanche":
+			# [AVALANCHE 2.39] choix du nombre de bots et de leur niveau
+			Menu21.set_header(_ui21, "Avalanche" + "\u202f" + "!", "Sème les bots. Le premier à 3 manches gagne.")
+			_build_avalanche(body)
 		"dojo":
 			# [DOJO 2.22] l'écran du dojo (le tuto en est l'Entrée)
 			Menu21.set_header(_ui21, "Dojo", "Le Maître t'attend. Une ceinture à la fois.")
@@ -545,6 +549,11 @@ func _build_hub(body: Control, score_mode: bool) -> void:
 			"go": func():
 				Menu21.custom_return = "res://src/screens/LevelSelectionScreen.tscn"
 				get_tree().change_scene_to_file("res://src/screens/MyLevelsScreen.tscn")},
+		# [AVALANCHE 2.39] nouveau mode : semer 1 à 7 bots sur un Sans fin,
+		# l'avalanche aux trousses (3 manches gagnées pour remporter la partie)
+		{"title": "Avalanche !", "button": "❄  AVALANCHE", "kind": "", "image": "solo_avalanche", "label": "AVALANCHE" + "\u202f" + "!", "tag": "contre des bots",
+			"sub": "Sème les bots, l'avalanche aux trousses",
+			"go": _show_page.bind("avalanche")},
 	]
 	# [MENU SOLO 2.32] Nouvelle disposition, maquette « 13b-menu-solo-niveaux-
 	# en-grand » validée par l'équipe (19/12) :
@@ -574,6 +583,8 @@ func _build_hub(body: Control, score_mode: bool) -> void:
 	# 2 et 3 = en bas à droite
 	for i in _hub_modes.size():
 		var mo: Dictionary = _hub_modes[i]
+		if i >= 2 and _hub_modes.size() > 4:
+			mo["font"] = 20   # [AVALANCHE 2.39] 3 tuiles dans la rangée du bas
 		var t := _hub_tile(mo)
 		match i:
 			0:
@@ -591,6 +602,40 @@ func _build_hub(body: Control, score_mode: bool) -> void:
 			t.set_meta("level", Menu21.TUTORIAL)   # focus après le tuto
 		t.pressed.connect(mo.go)
 		_cards21.append(t)
+
+
+## [AVALANCHE 2.39] Page « Avalanche ! » : combien de bots (1 à 7), leur niveau
+## (Débutant, Moyen, Ninja, ou Mélangé), les règles en trois lignes, et
+## « C'est parti ! ». Les choix restent pour la partie suivante (AvalancheMode).
+func _build_avalanche(body: Control) -> void:
+	var center := CenterContainer.new()
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(center)
+	var col := VBoxContainer.new()
+	col.custom_minimum_size = Vector2(620, 0)
+	col.add_theme_constant_override("separation", 14)
+	center.add_child(col)
+	var pic := TextureRect.new()
+	pic.texture = load(SOLO_IMG_DIR + "solo_avalanche.png")
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	pic.custom_minimum_size = Vector2(0, 170)
+	col.add_child(pic)
+	col.add_child(Menu21.section_label("Combien de bots" + "\u202f" + "?"))
+	var counts := []
+	for i in range(1, 8):
+		counts.append(str(i))
+	var count_row := Menu21.segmented(counts, AvalancheMode.bot_count - 1, func(i): AvalancheMode.bot_count = i + 1, 64)
+	col.add_child(count_row)
+	col.add_child(Menu21.section_label("Leur niveau"))
+	col.add_child(Menu21.segmented(AvalancheMode.LEVEL_NAMES, AvalancheMode.bot_level, func(i): AvalancheMode.bot_level = i, 130))
+	var rules := Menu21.hint_label("L'avalanche te suit et ne s'arrête jamais. Rattrapé, tu surfes dessus un instant : repasse devant, sinon elle t'emporte. Le dernier en course gagne la manche.", 17)
+	col.add_child(rules)
+	var go := Menu21.button("▶  C'est parti" + "\u202f" + "!", "primary", 300, 66, 24)
+	go.pressed.connect(func(): AvalancheMode.start_solo(AvalancheMode.bot_count, AvalancheMode.bot_level))
+	(_ui21.footer_right as Control).add_child(go)
+	_cards21.append(go)
 
 
 ## [MENU SOLO 2.32] Dossier des images des tuiles (pixel art dessiné par
@@ -668,7 +713,9 @@ func _hub_tile(mo: Dictionary) -> Button:
 	name_l.text = String(mo.label)
 	name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_l.add_theme_font_override("font", Menu21.FONT_BOLD)
-	name_l.add_theme_font_size_override("font_size", 34 if primary else 26)
+	# [AVALANCHE 2.39] trois tuiles en bas maintenant : leur nom un peu plus petit
+	# (« GLISSE LIBRE » était coupé) ; "font" donné par _build_hub
+	name_l.add_theme_font_size_override("font_size", int(mo.get("font", 34 if primary else 26)))
 	name_l.add_theme_color_override("font_color", Menu21.INK if primary else Color.WHITE)
 	name_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	txt.add_child(name_l)

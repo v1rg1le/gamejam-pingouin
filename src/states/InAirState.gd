@@ -25,7 +25,7 @@ var super_state_name = "IN AIR"
 func _handle_input(player: CharacterBody2D, delta: float) -> void:
 	super._handle_input(player, delta)
 
-	var input_speed = Input.get_action_strength("rotate_horaire") - Input.get_action_strength("rotate_trigo")
+	var input_speed = player.inp.get_action_strength("rotate_horaire") - player.inp.get_action_strength("rotate_trigo")
 
 	if input_speed != 0:
 		player.rotation = lerpf(player.rotation, player.rotation + rotation_speed * input_speed * delta, .8)
@@ -51,8 +51,8 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 		_update_flap(player, delta)
 
 	# [FIX VITESSE -> 0] pas de figure pendant le grappin (Shift = pull ET trix)
-	var is_hooking = player._states.current.sub_state_name == "HOOKING" or Input.is_action_pressed("hook")
-	if Input.is_action_just_pressed("trix") && player._states.current.sub_state_name != "TRIXING" && !is_hooking:
+	var is_hooking = player._states.current.sub_state_name == "HOOKING" or player.inp.is_action_pressed("hook")
+	if player.inp.is_action_just_pressed("trix") && player._states.current.sub_state_name != "TRIXING" && !is_hooking:
 		print('to trix')
 		player._states.go_to_state(player, "trixing")
 		return
@@ -63,23 +63,23 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 		player._states.go_to_state(player, "on_ground")
 		return  # [GRAPPIN] ne pas enchaîner d'autres transitions dans la même frame
 
-	if Input.is_action_just_pressed("hook"):
+	if player.inp.is_action_just_pressed("hook"):
 		print('to hook in air')
 		player._states.go_to_state(player, "hooking_in_air")
 		return
 
-	if Input.is_action_just_released("hook"):
+	if player.inp.is_action_just_released("hook"):
 		print('unhook in air')
 		player._states.hooking_in_air.exit(player)
 
-	if Input.is_action_just_pressed("jump") and !coyote_timer.is_stopped() and \
+	if player.inp.is_action_just_pressed("jump") and !coyote_timer.is_stopped() and \
 		!(player._states.current.sub_state_name in ["HOOKING", "TRIXING", "JUMPING"]) and \
 		player._velocity.y > 0:
 		print('to coyote jump !')
 		player._states.go_to_state(player, "jumping")
 
 	# pump léger sur l'axe y en l'air
-	if Input.is_action_just_pressed("pump") and player._velocity.y > 0:  # player going down
+	if player.inp.is_action_just_pressed("pump") and player._velocity.y > 0:  # player going down
 		player._velocity.y += player.gravity * delta * 3
 		print("pump")
 

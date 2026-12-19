@@ -357,6 +357,37 @@ def scene_creations():
         if i==3: d.polygon([(15,y+5),(21,y+8),(15,y+11)],fill=c); d.polygon([(20,y+5),(26,y+8),(20,y+11)],fill=c)
         if i==4: d.line((17,y+13,17,y+3),fill=c); d.polygon([(18,y+3),(25,y+5),(18,y+8)],fill=c)
     return img
+# ---------------------------------------------------------------- AVALANCHE
+def scene_avalanche():
+    # [AVALANCHE 2.39] 240 × 180 : une pente de glace qui descend vers la
+    # droite, l'avalanche qui déboule à gauche (rouleau de neige + poudre) et
+    # trois Pinpouin qui fuient devant (le plus en danger juste au bord).
+    w=240
+    img=sky(PAL['nuit'],W=w); far_glacier(img,PAL['nuit'],seed=6)
+    f=curve_fn([(-20,70),(60,92),(140,118),(200,132),(260,146)])
+    real_ice(img,f,0,w,seed=13,size=40)
+    d=ImageDraw.Draw(img); r=random.Random(21)
+    # le corps de l'avalanche (derrière son front, à gauche)
+    body=[(0,10)]
+    for x in range(0,92,4):
+        body.append((x,int(f(x)-62+6*math.sin(x*0.25))))
+    body+= [(92,int(f(92))),(0,int(f(0)))]
+    d.polygon(body,fill=(206,222,248,255))
+    # le rouleau : boules de neige au front
+    for i in range(22):
+        rr=r.randint(7,15); x=r.randint(48,98); y=int(f(x))-r.randint(6,58)
+        d.ellipse((x-rr,y-rr,x+rr,y+rr),fill=(248,252,255,255) if i%3 else (214,228,250,255))
+    # la poudre projetée devant
+    for i in range(46):
+        x=r.randint(96,150); y=int(f(x))-r.randint(8,70); a=r.randint(1,3)
+        d.ellipse((x-a,y-a,x+a,y+a),fill=(238,246,255,255))
+    # trois Pinpouin qui fuient (de profil, en glisse), de plus en plus loin
+    for x,sz in ((118,15),(160,16),(205,17)):
+        p=small('Ninja-Chinstrap_slide.png',sz)
+        ang=-math.degrees(math.atan2(f(x+6)-f(x-6),12))
+        p=p.rotate(ang,resample=Image.NEAREST,expand=True)
+        put(img,p,x,int(f(x))+2)
+    return img
 if __name__=='__main__':
     # Images des 4 tuiles du menu Solo (2.32), taille native : le jeu les
     # agrandit en « pixels nets » (filtre au plus proche).
@@ -365,6 +396,7 @@ if __name__=='__main__':
     scene_niveaux().save(os.path.join(out,'solo_niveaux.png'))
     scene_libre().save(os.path.join(out,'solo_libre.png'))
     scene_creations().save(os.path.join(out,'solo_creations.png'))
+    scene_avalanche().save(os.path.join(out,'solo_avalanche.png'))   # [AVALANCHE 2.39]
     # DOJO : « plan serré » de nuit choisi par l'équipe (19/12) : recadré sur
     # le dojo, le torii et les élèves
     scene_dojo('nuit').crop((8,44,280,152)).save(os.path.join(out,'solo_dojo.png'))

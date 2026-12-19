@@ -9,8 +9,8 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 	# frame (saut, grappin, atterrissage...), on ne superpose pas une 2e transition.
 	if player._states.current != self:
 		return
-	if Input.get_action_strength("move_right") - Input.get_action_strength("move_left") != 0:
-		var input_speed = Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
+	if player.inp.get_action_strength("move_right") - player.inp.get_action_strength("move_left") != 0:
+		var input_speed = player.inp.get_action_strength("move_right") - player.inp.get_action_strength("move_left")
 		player.direction.x = input_speed
 		player._velocity.x = lerp(player._velocity.x, player.max_speed.x * input_speed, _get_h_weight(player, input_speed))
 		player._states.current = player._states.running

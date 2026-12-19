@@ -12,7 +12,7 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 #	if player.direction.y == -1:
 #		player._velocity.y = player.max_speed.y * player.direction.y * delta
 	
-	if Input.is_action_just_pressed("hook"):
+	if player.inp.is_action_just_pressed("hook"):
 		print("hoooook")
 		player._states.go_to_state(player, "hooking_in_air")
 

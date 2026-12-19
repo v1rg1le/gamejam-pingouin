@@ -110,7 +110,8 @@ func _ready() -> void:
 	if _player != null:
 		_player.global_position = Vector2(250, surface_y(chunks[0], 250) - 60)
 	# [SANS FIN 1.33] mode Score : compteur de mètres, 3 vies, médailles
-	if not force_chill and not Settings.is_chill() and _player != null:
+	# [AVALANCHE 2.39] pas de compteur, de vies ni de médailles dans « Avalanche ! »
+	if not force_chill and not Settings.is_chill() and _player != null and not AvalancheMode.active:
 		score = preload("res://src/levels/endless/EndlessScore.gd").new()
 		score.setup(_player)
 		get_parent().add_child.call_deferred(score)
@@ -575,9 +576,28 @@ func _physics_process(_delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("player")
 		return
 	var px: float = _player.global_position.x
-	while _next_start.x < px + build_ahead:
+	# [AVALANCHE 2.39] plusieurs Pinpouin (le joueur + les bots) : le terrain se
+	# construit devant le PREMIER et ne s'efface que derrière le DERNIER encore
+	# en course (un Pinpouin éliminé porte la méta "av_out"). Sans bots : rien
+	# ne change (une seule position, celle du joueur).
+	var racers: Array = [_player]
+	for b in get_tree().get_nodes_in_group("avalanche_bot"):
+		if is_instance_valid(b) and not b.has_meta("av_out"):
+			racers.append(b)
+	var ahead_x := px
+	var behind_x := INF
+	for r in racers:
+		ahead_x = maxf(ahead_x, r.global_position.x)
+		if not r.has_meta("av_out"):
+			behind_x = minf(behind_x, r.global_position.x)
+	if behind_x == INF:
+		behind_x = ahead_x   # tout le monde éliminé (fin de manche) : rien à garder derrière
+	while _next_start.x < ahead_x + build_ahead:
 		_add_chunk(_pick_type(), maxf(next_len_min, rng.randf_range(island_min, island_max)))
-	while chunks.size() > 2 and chunks[0].gap_end < px - free_behind:
+	# [AVALANCHE 2.39] l'avalanche se dessine sur le terrain jusqu'à ~9 000 px
+	# derrière son front : on garde un peu plus de terrain derrière le dernier
+	var keep := free_behind + (4000.0 if AvalancheMode.active else 0.0)
+	while chunks.size() > 2 and chunks[0].gap_end < behind_x - keep:
 		for n in chunks[0].nodes:
 			if is_instance_valid(n):
 				n.queue_free()
@@ -590,6 +610,17 @@ func _physics_process(_delta: float) -> void:
 		last_ground_chunk = c
 	if c != null:
 		_player.fall_death_y = maxf(maxf(c.island_end.y, c.landing_y), c.get("deep_y", -INF)) + 1400.0
+	# [AVALANCHE 2.39] même suivi pour chaque bot (son île, sa limite de chute)
+	for b in racers:
+		if b == _player:
+			continue
+		var bx: float = b.global_position.x
+		var bc = chunk_at(bx)
+		if bc == null:
+			continue
+		if b.is_on_ground and bx >= bc.island_start.x - 50.0 and bx <= bc.island_end.x + 50.0:
+			b.set_meta("endless_chunk", bc)
+		b.fall_death_y = maxf(maxf(bc.island_end.y, bc.landing_y), bc.get("deep_y", -INF)) + 1400.0
 
 
 ## Tronçon dont l'île ou le trou contient x (null si avant le départ).
@@ -605,16 +636,25 @@ func chunk_at(x: float):
 ## [CHUTE COURTE 1.51] vitesse de départ après une réapparition (px/s)
 const RESPAWN_SPEED := 1000.0
 
-func respawn_sample(x: float):
+func respawn_sample(x: float, who = null):
 	# l'île de départ du trou raté = la dernière île où il a glissé (en tombant,
 	# le pingouin peut dériver sous l'île SUIVANTE : chunk_at(x) la donnerait,
 	# et on sauterait le trou raté)
 	var c = last_ground_chunk
+	# [AVALANCHE 2.39] un bot : SA dernière île (pas celle du joueur)
+	if who != null and who != _player:
+		c = who.get_meta("endless_chunk", null)
 	if c == null or not chunks.has(c):
 		c = chunk_at(x)
 	if c == null:
 		return null
 	var rx: float = c.island_start.x + 350.0
+	# [AVALANCHE 2.39] dans « Avalanche ! », on repart juste avant le trou raté
+	# (900 px avant le bord), plus vite (1 400 px/s) : le début de l'île serait
+	# presque toujours DANS l'avalanche (une chute serait toujours éliminatoire)
+	if AvalancheMode.active:
+		rx = maxf(rx, c.island_end.x - 900.0)
+		return {"pos": Vector2(rx, surface_y(c, rx) - 30.0), "vel": Vector2(AvalancheMode.RESPAWN_SPEED, 0.0)}
 	# [CHUTE COURTE 1.51] on repart à 1000 px/s (avant : 450) : après une chute,
 	# on ne « rame » plus plusieurs secondes pour retrouver de la vitesse
 	# (retour de l'équipe : l'attente après une chute était frustrante)

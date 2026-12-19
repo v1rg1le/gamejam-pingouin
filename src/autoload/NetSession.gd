@@ -68,6 +68,7 @@ var last_mode: int = -1                  # dernier mode choisi dans le salon (-1
 const CHILL_STAY_TIME = 60.0             # s après la dernière arrivée (Chill)
 const CHILL_FINISH_TIMEOUT = 150.0       # s après la 1re arrivée (Chill)
 var race_level: String = ""
+var race_kind: String = ""   # [AVALANCHE 2.39] "" ou "avalanche:N" (manche N)
 var last_results: Array = [] # [[nom, temps], ...] de la dernière course
 var last_level_index: int = 0   # dernière course choisie par l'hôte (salon)
 var pending_message: String = ""  # message à afficher en arrivant au salon (ex. "L'hôte a quitté")
@@ -457,10 +458,12 @@ func lobby_choice() -> Dictionary:
 
 # --- Course ----------------------------------------------------------------------
 ## Hôte : lance une course sur un niveau pour tous les joueurs.
-func start_race(level_path: String, mode: int = 0) -> void:
+## [AVALANCHE 2.39] `kind` : "" (course normale) ou "avalanche:N" (manche N du
+## mode « Avalanche ! », voir AvalancheMode.net_round_start).
+func start_race(level_path: String, mode: int = 0, kind: String = "") -> void:
 	if not is_host():
 		return
-	_rpc_start.rpc(level_path, randi(), mode)   # [MODES 1.25] + le mode de jeu
+	_rpc_start.rpc(level_path, randi(), mode, kind)   # [MODES 1.25] + le mode de jeu
 
 
 ## [MULTI CRÉATEUR 1.91] Hôte : lance une course sur un niveau du créateur
@@ -487,11 +490,13 @@ func _rpc_start_drawn(size: int, bytes: PackedByteArray, seed_value: int, mode: 
 		get_tree().change_scene_to_file(LOBBY_SCENE)
 		return
 	DrawnLevel.load_net_level(d)
-	_rpc_start(DrawnLevel.LEVEL_SCENE, seed_value, mode)
+	_rpc_start(DrawnLevel.LEVEL_SCENE, seed_value, mode, "")
 
 
 @rpc("authority", "call_local", "reliable")
-func _rpc_start(level_path: String, seed_value: int, mode: int = 0) -> void:
+func _rpc_start(level_path: String, seed_value: int, mode: int = 0, kind: String = "") -> void:
+	race_kind = kind   # [AVALANCHE 2.39]
+	AvalancheMode.net_round_start(kind)   # partie d'Avalanche (ou rien)
 	in_race = true
 	_race_id += 1
 	race_level = level_path
@@ -623,3 +628,67 @@ func ranking() -> Array:
 		if a[2] != b[2]: return a[2] > b[2]
 		return a[1] < b[1])
 	return arr
+
+
+# =============================================================================
+#  [AVALANCHE 2.39] Mode « Avalanche ! » en Multi (voir AvalancheMode.gd)
+# -----------------------------------------------------------------------------
+#  L'hôte est l'arbitre : il calcule l'avalanche et l'envoie 10 fois par
+#  seconde ; chaque joueur dit quand il est emporté ; l'hôte annonce le
+#  gagnant de chaque manche, lance la suivante, puis ramène tout le monde au
+#  salon avec le classement (manches gagnées).
+# =============================================================================
+func av_send_front(front: float, speed: float) -> void:
+	if is_host() and is_active():
+		_rpc_av_front.rpc(front, speed)
+
+
+@rpc("authority", "unreliable_ordered")
+func _rpc_av_front(front: float, speed: float) -> void:
+	AvalancheMode.on_net_front(front, speed)
+
+
+## Le joueur local est emporté : on le dit à tout le monde (et à soi).
+func av_report_out() -> void:
+	if is_active():
+		_rpc_av_out.rpc(my_id())
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_av_out(id: int) -> void:
+	# (sécurité : un joueur ne peut éliminer que lui-même)
+	var sender := multiplayer.get_remote_sender_id()
+	if sender != 0 and sender != id:
+		return
+	AvalancheMode.on_net_out(id)
+
+
+## Hôte : gagnant de la manche + scores de la partie (+ partie finie ?).
+func av_round_end(winner: String, scores: Dictionary, over: bool) -> void:
+	if is_host():
+		_rpc_av_round.rpc(winner, scores, over)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_av_round(winner: String, scores: Dictionary, over: bool) -> void:
+	AvalancheMode.on_net_round(winner, scores, over)
+
+
+## Hôte : fin de la partie, tout le monde revient au salon avec le classement
+## [[nom, clé, manches], …] (affiché comme « N manches » au salon).
+func av_back_to_lobby(ranking_rows: Array) -> void:
+	if is_host() and in_race:
+		var rows := []
+		for e in ranking_rows:
+			rows.append([str(e[0]), 0.0, int(e[2]), "avalanche"])
+		_rpc_av_back.rpc(rows)
+
+
+@rpc("authority", "call_local", "reliable")
+func _rpc_av_back(rows: Array) -> void:
+	last_results = rows
+	in_race = false
+	race_kind = ""
+	Engine.time_scale = 1.0
+	get_tree().paused = false
+	get_tree().change_scene_to_file(LOBBY_SCENE)

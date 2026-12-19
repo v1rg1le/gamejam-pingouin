@@ -119,6 +119,16 @@ var direction: Vector2
 
 @export var DEBUG_CAM: bool = false
 @onready var camera: = $Camera2D
+
+# [AVALANCHE 2.39] Pinpouin joué par un bot (mode « Avalanche ! ») :
+#  - is_bot : posé par AvalancheMode AVANT add_child (donc avant _ready) ;
+#    un bot n'est PAS dans le groupe "player" (la caméra, le HUD, l'arrivée,
+#    les sensations… ne s'occupent que du vrai joueur), mais dans "avalanche_bot" ;
+#    sa caméra est éteinte et il ne fait aucun bruit (Sfx.silent).
+#  - inp : la « manette » de ce Pinpouin (PlayerInput.gd). Pour le joueur, elle
+#    relit simplement Input (rien ne change) ; pour un bot, son cerveau appuie.
+var is_bot := false
+var inp := PlayerInput.new()
 @export var running_speed = 500
 
 # =============================================================================
@@ -533,12 +543,18 @@ func sled_exit(pos: Vector2, vel: Vector2, mode: String) -> void:
 func _ready():
 	# [PHYSIQUE 1.10] réglages de glisse choisis dans le panneau F2 (s'il y en a)
 	PhysicsTuner.apply_to(self)
+	inp.bot = is_bot   # [AVALANCHE 2.39] manette du bot (sinon : les vraies touches)
+	if is_bot:
+		# [AVALANCHE 2.39] pas de caméra pour un bot (celle du joueur reste la seule)
+		camera.enabled = false
+		camera.process_mode = Node.PROCESS_MODE_DISABLED
 	# [VISÉE 2.17] indicateur de visée du grappin (flèche / pointillés / viseur,
 	# Options → Affichage) : voir AimIndicator.gd
 	var aim := AimIndicator.new()
 	aim.name = "AimIndicator"
 	aim.player = self
-	add_child(aim)
+	if not is_bot:   # [AVALANCHE 2.39] pas de flèche de visée sur les bots
+		add_child(aim)
 	# [DOJO 2.23] bandeau de la dernière ceinture obtenue (HeadBand.gd ; rien
 	# sans ceinture : le bandeau noir d'origine reste tel quel)
 	# [CEINTURES 2.31] Décision de l'équipe (19/12) : « on oublie de changer de
@@ -584,7 +600,11 @@ func _ready():
 	add_child(landing)
 	landing.setup(self)
 	_setup_anim214()   # [ANIMATION 2.14] transitions, traînées, vol, toupie
-	add_to_group("player")  # [NOUVEAU] permet à la caméra / l'arrivée / le niveau de retrouver le joueur
+	# [AVALANCHE 2.39] un bot n'est pas « le joueur » (voir is_bot)
+	if is_bot:
+		add_to_group("avalanche_bot")
+	else:
+		add_to_group("player")  # [NOUVEAU] permet à la caméra / l'arrivée / le niveau de retrouver le joueur
 	_states = $"StateMachine"
 	_states.current._enter(self)
 #	coyote_timer = get_node("/root/%s/Player/StateMachine/CoyoteTimer" % get_tree().current_scene.name)
@@ -599,7 +619,20 @@ func _ready():
 func _on_EnemyDetector_area_entered(_area):
 	_velocity = calculate_stomp_velocity(_velocity, stomp_impulse)
 
+# [AVALANCHE 2.39] image physique : pour un bot, on coupe le son le temps de
+# son image (tout ce que Pinpouin, ses états et LandingStyle jouent pendant ce
+# temps est muet), puis on le remet. Le joueur, lui, ne change rien.
 func _physics_process(delta: float) -> void:
+	if is_bot:
+		Sfx.silent = true
+		_physics_step(delta)
+		Sfx.silent = false
+	else:
+		_physics_step(delta)
+
+
+## Image physique de Pinpouin (ancien _physics_process, contenu inchangé).
+func _physics_step(delta: float) -> void:
 	if _respawning:
 		return  # [MORT / RESPAWN] le pingouin est "gelé" pendant la petite animation de respawn
 
@@ -645,7 +678,7 @@ func _physics_process(delta: float) -> void:
 
 	# [PUMP EN L'AIR 1.27] gravité plus forte tant que PUMP est tenu en l'air
 	var g: float = gravity
-	if not is_on_ground and Input.is_action_pressed("pump") and not chain.hooked and not chain.flying and not Settings.kid_mode:
+	if not is_on_ground and inp.is_action_pressed("pump") and not chain.hooked and not chain.flying and not Settings.kid_mode:
 		g *= air_pump_gravity
 	_velocity.y += g * delta
 
@@ -1290,7 +1323,7 @@ func _pick_respawn_sample():
 	# [SANS FIN 1.32] niveau Sans fin : début de l'île d'avant le trou raté
 	var endless = get_tree().get_first_node_in_group("endless")
 	if endless != null:
-		var s = endless.respawn_sample(global_position.x)
+		var s = endless.respawn_sample(global_position.x, self)   # [AVALANCHE 2.39] + qui réapparaît
 		if s != null:
 			return {"pos": s.pos, "vel": s.vel, "time": _last_ground_time}
 	# [ŒUF 1.59] niveau à points de passage (« Le Half-Pipe de l'œuf ») :
@@ -1338,8 +1371,9 @@ func _do_respawn() -> void:
 	_doomed_timer = 0.0
 	_states.go_to_state(self, "in_air")
 	camera.reset_smoothing()  # la caméra saute directement au pingouin
-	Sfx.play("reapparition", -4.0)   # [BRUITAGES 1.34] petit « pop »
-	get_tree().call_group("sled_catapult", "on_player_respawn")   # [CATAPULTE 2.4]
+	if not is_bot:   # [AVALANCHE 2.39] un bot qui réapparaît ne fait pas de bruit ni ne réarme les luges
+		Sfx.play("reapparition", -4.0)   # [BRUITAGES 1.34] petit « pop »
+		get_tree().call_group("sled_catapult", "on_player_respawn")   # [CATAPULTE 2.4]
 	_respawning = false
 	emit_signal("respawned")
 
@@ -1376,7 +1410,8 @@ func teleport_to(pos: Vector2, vel: Vector2) -> void:
 		_doomed_timer = 0.0
 		_states.go_to_state(self, "in_air")
 		camera.reset_smoothing()   # la caméra saute directement au pingouin
-		Sfx.play("reapparition", -4.0)
+		if not is_bot:   # [AVALANCHE 2.39]
+			Sfx.play("reapparition", -4.0)
 		_respawning = false)
 	tween.tween_property(animated_sprite, "modulate:a", 1.0, 0.3)
 
@@ -1407,6 +1442,8 @@ func _input(event):
 
 
 func _process(_delta): # camera follows player velocity
+	if is_bot:
+		return   # [AVALANCHE 2.39] bot : sans caméra, rien d'autre à faire ici
 
 	if DEBUG_CAM:
 		# [MIGRATION GODOT 4.7] le zoom est INVERSÉ en Godot 4 :
@@ -1749,7 +1786,8 @@ func _get_aim_direction() -> Vector2:
 
 func _on_Chain_chain_hooked(current_length):
 	chain_length = current_length
-	Sfx.play("grappin_accroche")   # [BRUITAGES 1.34] le crochet se plante
+	if not is_bot:   # [AVALANCHE 2.39] les bots sont muets
+		Sfx.play("grappin_accroche")   # [BRUITAGES 1.34] le crochet se plante
 
 
 
@@ -2192,7 +2230,7 @@ func _update_sounds() -> void:
 	if is_on_ground:
 		_sfx_air_time = 0.0
 	# pump : un « fff » à chaque appui au sol
-	if is_on_ground and Input.is_action_just_pressed("pump") and not Settings.kid_mode:
+	if is_on_ground and inp.is_action_just_pressed("pump") and not Settings.kid_mode:
 		# [PUMP MONTÉE 2.15] en montée sans grappin, le pump ne fait rien :
 		# petit son « vide » (le même, plus grave et très bas)
 		if pump_blocked():

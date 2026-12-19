@@ -102,7 +102,8 @@ func _physics_process(_delta: float) -> void:
 		# l'autre en ignorant les prises (décision de l'équipe : on ne s'accroche
 		# qu'aux prises visibles).
 		if hit and hit.get_collider() != null and hit.get_collider().is_in_group("no_hook"):
-			Sfx.play("grappin_rate", -2.0)   # [SONS DE LÉO 1.94] rebond sur la roche : raté
+			if not ("is_bot" in get_parent() and get_parent().is_bot):   # [AVALANCHE 2.39] bots muets
+				Sfx.play("grappin_rate", -2.0)   # [SONS DE LÉO 1.94] rebond sur la roche : raté
 			release()
 			emit_signal("chain_released")
 			hit = null

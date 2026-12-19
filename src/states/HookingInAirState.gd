@@ -60,7 +60,7 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 	if player._states.current != self:
 		return
 
-	if !Input.is_action_pressed("hook"):
+	if !player.inp.is_action_pressed("hook"):
 		print('to air')
 		player._states.go_to_state(player, "in_air")
 		return  # [GRAPPIN] avant : on continuait la physique du grappin après l'avoir lâché
@@ -72,7 +72,7 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 		_was_hooked = true
 		_update_mode(player)
 		# [SONS DE LÉO 1.94] la corde se tend quand on se met à tirer (Maj / clic droit)
-		if Input.is_action_just_pressed("pull"):
+		if player.inp.is_action_just_pressed("pull"):
 			Sfx.play_spaced("grappin_tirer", 0.4, -3.0)
 		if mode_pull:  # grapping vers le bas
 			pull_original(player)
@@ -103,7 +103,7 @@ func _update_mode(player: CharacterBody2D) -> void:
 
 func pull_original(player: CharacterBody2D):
 	# premier grapin pete mais qui marche bien pour se pull (au sol)
-	pull_factor = 2 if Input.is_action_pressed("pull") else 1  # [GRAPPIN] se réinitialise
+	pull_factor = 2 if player.inp.is_action_pressed("pull") else 1  # [GRAPPIN] se réinitialise
 
 	# [GRAPPIN] direction globale joueur -> crochet (avant : to_local, repère tourné)
 	var direction_chain = (player.chain.tip - player.global_position).normalized() # * CHAIN_PULL
@@ -165,14 +165,14 @@ func swing(player: CharacterBody2D, delta):
 	#  - plafond SWING_PUMP_MAX sur la vitesse le long de l'arc : on monte de
 	#    plus en plus haut, sans pouvoir faire le tour complet du crochet.
 	# Rien ne change sans PUMP (balancier d'origine).
-	if Input.is_action_pressed("pump") and radius_dir.y > SWING_PUMP_ZONE:
+	if player.inp.is_action_pressed("pump") and radius_dir.y > SWING_PUMP_ZONE:
 		# tangente à l'arc (perpendiculaire à la corde)
 		var tdir := Vector2(-radius_dir.y, radius_dir.x)
 		var tv: float = player._velocity.dot(tdir)
 		var sgn := signf(tv)
 		if absf(tv) < 40.0:
 			# presque arrêté : on choisit le sens (au point bas, tdir pointe vers la gauche)
-			var want := Input.get_axis("move_left", "move_right")
+			var want: float = player.inp.get_axis("move_left", "move_right")
 			if want == 0.0:
 				want = signf(player.facing) if player.facing != 0 else 1.0
 			sgn = -signf(want) if tdir.x < 0.0 else signf(want)
@@ -190,7 +190,7 @@ func swing(player: CharacterBody2D, delta):
 		var tv2: float = player._velocity.dot(tdir2)
 		if absf(tv2) > 20.0:
 			var move_dir := tdir2 * signf(tv2)               # sens du mouvement sur l'arc
-			var held := Input.get_axis("move_left", "move_right")
+			var held: float = player.inp.get_axis("move_left", "move_right")
 			# descente : le mouvement sur l'arc va vers le bas ; flèche tenue
 			# du même côté que le mouvement horizontal
 			if move_dir.y > 0.05 and held != 0.0 and signf(held) == signf(move_dir.x):
@@ -242,7 +242,7 @@ func swing(player: CharacterBody2D, delta):
 	# ROPE_MIN_LENGTH, d'où il peut de nouveau se balancer. En tirant, rien ne
 	# change (falaises, cheminée : on doit pouvoir se hisser tout près de la
 	# prise).
-	var rope_too_short: bool = radius.length() < ROPE_MIN_LENGTH and not Input.is_action_pressed("pull")
+	var rope_too_short: bool = radius.length() < ROPE_MIN_LENGTH and not player.inp.is_action_pressed("pull")
 	if rope_too_short and rad_vel > 0.0:
 		pass   # il s'éloigne du crochet : on le laisse retomber (pas de stretch non plus)
 	elif _just_hooked and rad_vel < 0.0 and player.hook_keep_speed >= 0.5:
@@ -262,7 +262,7 @@ func swing(player: CharacterBody2D, delta):
 		return
 	# [CEINTURE 2.27] corde de longueur fixe (atelier BALANÇOIRE GÉANTE) : pas
 	# de traction élastique tant qu'on ne tire pas (voir Player.hook_keep_rope)
-	if player.hook_keep_rope and not Input.is_action_pressed("pull"):
+	if player.hook_keep_rope and not player.inp.is_action_pressed("pull"):
 		return
 	# mode corde fixe (avec encore un peu de gravite)
 	if player.global_position.distance_to(player.chain.tip) > player.chain.max_length and player.chain_fixed:
@@ -282,7 +282,7 @@ func swing(player: CharacterBody2D, delta):
 	# change (le pingouin pend tranquillement, comme avant).
 	if abs(radius_dir.x) < .35 and abs(player._velocity.x) < player.MIN_SPEED_HOOKED.x \
 			and abs(player._velocity.y) < player.MIN_SPEED_HOOKED.y \
-			and not Input.is_action_pressed("pull"):
+			and not player.inp.is_action_pressed("pull"):
 		return
 
 	elif sign((player.chain.tip.x - player.global_position.x)) == sign(player.facing):
@@ -292,7 +292,7 @@ func swing(player: CharacterBody2D, delta):
 #		print("grapin dans le dos du joueur")
 		stretch_factor = stretch_factor_default * .5
 
-	if Input.is_action_pressed("pull"):
+	if player.inp.is_action_pressed("pull"):
 		stretch_factor = stretch_factor * 3
 
 	# vitesse lineaire pour faire le stretch

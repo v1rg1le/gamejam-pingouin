@@ -84,7 +84,13 @@ func _streams(name: String) -> Array:
 const VOICE_GAP := 1.2
 var _last_voice_ms := -100000
 
+## [AVALANCHE 2.39] vrai pendant l'image d'un Pinpouin bot (Player.gd) : les
+## bots ne font aucun bruit (7 bots qui glissent, sautent, s'accrochent…).
+var silent := false
+
 func voice(name: String, volume_db: float = 0.0) -> void:
+	if silent:
+		return
 	if not Settings.pinpouin_voices:
 		return
 	var now := Time.get_ticks_msec()
@@ -108,6 +114,8 @@ func play_spaced(name: String, gap: float, volume_db: float = 0.0, pitch: float 
 
 ## Joue un son court. pitch < 0 : hauteur un peu au hasard (évite la répétition).
 func play(name: String, volume_db: float = 0.0, pitch: float = -1.0) -> void:
+	if silent:
+		return   # [AVALANCHE 2.39] bruit d'un bot : ignoré
 	var list := _streams(name)
 	if list.is_empty():
 		return
@@ -122,6 +130,8 @@ func play(name: String, volume_db: float = 0.0, pitch: float = -1.0) -> void:
 ## Boucle : à appeler à CHAQUE image avec le volume voulu (0 à 1). Une boucle
 ## qui n'est plus demandée s'éteint en douceur (voir _process).
 func loop(name: String, volume: float, pitch: float = 1.0) -> void:
+	if silent:
+		return   # [AVALANCHE 2.39] boucle demandée par un bot : ignorée
 	_loop_targets[name] = clampf(volume, 0.0, 1.0)
 	if not _loops.has(name):
 		var list := _streams(name)

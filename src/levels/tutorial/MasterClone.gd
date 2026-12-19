@@ -90,7 +90,17 @@ var _alpha := 0.0                 ## apparition / disparition
 ## Crée le Maître pour le tuto `belt` ("entree", "blanche", "jaune", …).
 ## Renvoie null si l'option est coupée, s'il n'y a pas d'enregistrement, ou
 ## en multijoueur. `p_mode` : "follow" ou "loop".
+## [2.39] RETIRÉ DU JEU POUR L'INSTANT (décision de l'équipe du 19/12 au soir :
+## « On n'est pas satisfait pour l'instant »). Tout le code et les enregistrements
+## (maitre_clone.json) sont GARDÉS : pour le remettre, passer ENABLED à true
+## et décommenter l'interrupteur dans OptionsScreen.gd (bloc [MAÎTRE 2.38]).
+const ENABLED := false
+
 static func create(parent: Node, player, belt: String, p_mode := "follow") -> MasterClone:
+	# [2.39] interrupteur général : tant que ENABLED vaut false, aucun tuto ni
+	# ceinture ne crée le Maître du fond (les appels restent en place, inoffensifs)
+	if not ENABLED:
+		return null
 	if not Settings.master_clone or player == null or NetSession.in_race:
 		return null
 	if _all_data == null:

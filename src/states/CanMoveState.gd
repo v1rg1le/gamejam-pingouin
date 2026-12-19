@@ -13,7 +13,7 @@ const SOFT_BRAKE := 500.0
 func _handle_input(player: CharacterBody2D, delta: float) -> void:
 	super._handle_input(player, delta)
 	
-	var input_speed = Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
+	var input_speed = player.inp.get_action_strength("move_right") - player.inp.get_action_strength("move_left")
 	if input_speed != 0:
 #		player.direction.x = input_speed
 #		player.running_speed * input_speed
@@ -41,7 +41,7 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 		if not same_direction and player.is_on_ground and absf(player._velocity.x) > BRAKE_SOUND_SPEED:
 			Sfx.play_spaced("freinage", 1.0, -5.0)
 
-#	var input_speed = Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
+#	var input_speed = player.inp.get_action_strength("move_right") - player.inp.get_action_strength("move_left")
 #	player.direction.x = input_speed
 #	player._velocity.x = lerp(player._velocity.x, player.max_speed.x * input_speed, _get_h_weight(player, input_speed))
 #	player._velocity.x = lerp(player._velocity.x, 0, .01)

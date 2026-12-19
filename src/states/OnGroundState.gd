@@ -49,16 +49,16 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 #	if floor_normale != Vector2.ZERO:
 	player.rotation = lerp_angle(player.rotation, -floor_normale.angle_to(Vector2.UP), .2)
 
-	if Input.is_action_just_released("hook"):
+	if player.inp.is_action_just_released("hook"):
 		print('unhook on ground')
 		player._states.hooking_on_ground.exit(player)
 
-	if Input.is_action_just_pressed("jump"):
+	if player.inp.is_action_just_pressed("jump"):
 		print('to in air jump !')
 		player._states.go_to_state(player, "jumping")
 		return  # [FIX] ne pas ré-écraser l'état "jumping" plus bas dans la même frame
 
-	if Input.is_action_just_pressed("hook"):
+	if player.inp.is_action_just_pressed("hook"):
 		print('to hook on ground')
 		player._states.go_to_state(player, "hooking_on_ground")
 		return
@@ -79,7 +79,7 @@ func _handle_input(player: CharacterBody2D, delta: float) -> void:
 			if player._states.current.sub_state_name != "RUNNING":
 				print("to running")
 				player._states.go_to_state(player, "running")
-		elif Input.is_action_pressed("pump") and player._states.current.sub_state_name != "PUMPING":
+		elif player.inp.is_action_pressed("pump") and player._states.current.sub_state_name != "PUMPING":
 			print("pump !")
 			player._states.go_to_state(player, "pumping")
 		elif player._states.current.sub_state_name != "SLIDING" && player._states.current.sub_state_name != "PUMPING":

@@ -4,7 +4,7 @@ class_name PumpState
 func _handle_input(player: CharacterBody2D, delta: float) -> void:
 	super._handle_input(player, delta)
 
-	if !Input.is_action_pressed("pump"):
+	if !player.inp.is_action_pressed("pump"):
 		player._states.go_to_state(player, "on_ground")
 	if player._states.current != self:
 		return

@@ -69,6 +69,11 @@ func _on_start_pressed() -> void:
 			NetSession.start_race(c.ref, mode_option.selected)   # [MODES 1.25]
 		"mine", "off":
 			NetSession.start_drawn_race(c.kind, c.ref, mode_option.selected)
+		"avalanche":   # [AVALANCHE 2.39] manche 1 d'une nouvelle partie (toujours sans chrono)
+			if NetSession.players.size() < 2:
+				status_label.text = "Avalanche" + "\u202f" + "! se joue à 2 au moins."
+				return
+			NetSession.start_race(c.ref, Settings.MODE_CHILL, "avalanche:1")
 		_:
 			status_label.text = "Choisis une course dans la liste."
 
@@ -90,6 +95,10 @@ func _ready() -> void:
 	# ligne garde ce qu'il faut lancer dans _choices (même ordre que la liste).
 	DrawnLevel.end_net_level()   # (sécurité : on revient toujours ici avec son propre niveau)
 	_choices.clear()
+	# [AVALANCHE 2.39] le mode « Avalanche ! » en premier : semer les autres sur
+	# un Sans fin, l'avalanche aux trousses (2 joueurs au moins)
+	level_option.add_item("Avalanche" + "\u202f" + "!")
+	_choices.append({"kind": "avalanche", "ref": Menu21.ENDLESS})
 	for race in RACES:
 		level_option.add_item(race[0])
 		_choices.append({"kind": "race", "ref": race[1]})
@@ -693,7 +702,9 @@ func _page_lobby21(body: Control) -> void:
 				continue
 			var label: String = level_option.get_item_text(i)
 			var card: LevelCard
-			if str(c.kind) == "race":
+			if str(c.kind) == "avalanche":   # [AVALANCHE 2.39] image de la tuile du menu Solo
+				card = Menu21.card(load("res://sprites/ui/menu_solo/solo_avalanche.png"), label, "2 à 8 joueurs", 20)
+			elif str(c.kind) == "race":
 				card = Menu21.card(c.ref, label, "", 20)
 			else:
 				# niveau dessiné : sa miniature « silhouette »
@@ -760,7 +771,7 @@ func _announce21() -> void:
 	if i < 0 or i >= _choices.size():
 		return
 	var c: Dictionary = _choices[i]
-	var scene := str(c.ref) if str(c.kind) == "race" else ""
+	var scene := str(c.ref) if str(c.kind) in ["race", "avalanche"] else ""   # [AVALANCHE 2.39]
 	NetSession.set_lobby_choice(level_option.get_item_text(i), scene, mode_option.selected)
 
 
@@ -850,6 +861,9 @@ func _fill_invite21() -> void:
 func _page_results21(body: Control) -> void:
 	_results_seen21 = NetSession.last_results.duplicate(true)
 	Menu21.set_header(_ui21, "Classement", "Dernière course  ·  mode Score")
+	# [AVALANCHE 2.39] partie d'Avalanche : classement aux manches gagnées
+	if not NetSession.last_results.is_empty() and NetSession.last_results[0].size() > 3 and str(NetSession.last_results[0][3]) == "avalanche":
+		Menu21.set_header(_ui21, "Classement", "Dernière partie  ·  Avalanche" + "\u202f" + "!")
 	var center := CenterContainer.new()
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(center)
@@ -890,10 +904,14 @@ func _page_results21(body: Control) -> void:
 		r.add_child(nm)
 		var pts := Label.new()
 		pts.text = "%d pts" % entry[2] if arrived else ""
+		# [AVALANCHE 2.39] partie d'Avalanche : manches gagnées, pas de temps
+		var aval: bool = entry.size() > 3 and str(entry[3]) == "avalanche"
+		if aval:
+			pts.text = "%d manche%s" % [entry[2], "s" if int(entry[2]) > 1 else ""]
 		pts.add_theme_font_override("font", Menu21.FONT_BOLD)
 		pts.add_theme_font_size_override("font_size", 22)
 		r.add_child(pts)
-		var tm := Menu21.hint_label(RaceManager.format_time(entry[1]) if arrived else "pas arrivé", 20, false)
+		var tm := Menu21.hint_label("" if aval else (RaceManager.format_time(entry[1]) if arrived else "pas arrivé"), 20, false)
 		tm.custom_minimum_size.x = 120
 		tm.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		r.add_child(tm)
