@@ -486,6 +486,19 @@ func _unhandled_input(event: InputEvent) -> void:
 # (R3) et pousser le stick droit vers le haut (plus près) ou le bas (plus
 # loin). Un clic court sur R3 sans pousser le stick : retour au zoom auto.
 func _update_gamepad_zoom(delta: float) -> void:
+	# [ZOOM 2.38] touches de zoom (actions zoom_in / zoom_out, réglables dans
+	# Options → Touches) : croix ▶ = plus près, croix ◀ = plus loin (pavé + / −
+	# au clavier), tenues = zoom continu ; les deux ensemble = retour en auto.
+	# Demande de l'équipe (19/12) : « sur manette, L2 / R2 pour zoomer ? » ;
+	# elles servent déjà aux rotations (et R2 au PUMP), d'où la croix.
+	var zin := Input.is_action_pressed("zoom_in")
+	var zout := Input.is_action_pressed("zoom_out")
+	if zin or zout:
+		Settings.zoom_keys_used = true
+		if zin and zout:
+			Settings.zoom_factor = 1.0
+		else:
+			Settings.change_zoom_factor(exp((1.2 if zin else -1.2) * delta))
 	if not Settings.free_zoom:
 		_r3_time = -1.0
 		return

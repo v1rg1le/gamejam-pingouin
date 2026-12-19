@@ -57,6 +57,9 @@ var _removed_mouse_events := {}   # action -> Array[InputEvent] retirés
 signal options_changed
 const OPTIONS_PATH = "user://pinpouin.cfg"   # même fichier que les records / fantômes
 var help_on_start: bool = true
+## [MAÎTRE 2.38] Dans les tutos (Entrée, ceintures) : le même niveau derrière,
+## où le Maître montre l'exercice (MasterClone). Désactivable (Options → Jeu).
+var master_clone: bool = true
 var tutorial_pause: bool = true
 var music_volume: float = 0.8
 var sfx_volume: float = 0.8   # [BRUITAGES 1.34] volume des effets (bus audio « Sound »)
@@ -329,6 +332,7 @@ func _load_options() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(OPTIONS_PATH) == OK:
 		help_on_start = cfg.get_value("options", "help_on_start", true)
+		master_clone = cfg.get_value("options", "master_clone", true)   # [MAÎTRE 2.38]
 		tutorial_pause = cfg.get_value("options", "tutorial_pause", true)
 		music_volume = clampf(float(cfg.get_value("options", "music_volume", 0.8)), 0.0, 1.0)
 		sfx_volume = clampf(float(cfg.get_value("options", "sfx_volume", 0.8)), 0.0, 1.0)   # [BRUITAGES 1.34]
@@ -448,7 +452,13 @@ func apply_fullscreen() -> void:
 ## est cochée, OU en commandes tactiles quand la barre de zoom est affichée
 ## (la barre est faite pour ça : pas besoin d'aller cocher une option).
 func free_zoom_active() -> bool:
-	return free_zoom or (controls == TOUCH and zoom_bar != ZOOM_BAR_HIDDEN)
+	return free_zoom or zoom_keys_used or (controls == TOUCH and zoom_bar != ZOOM_BAR_HIDDEN)
+
+
+## [ZOOM 2.38] Une touche de zoom (croix ▶ / ◀ de la manette, pavé + / −) a
+## servi pendant cette partie : le zoom choisi s'applique (pas besoin d'aller
+## cocher « Zoom libre »). Pas enregistré : chaque lancement repart en auto.
+var zoom_keys_used := false
 
 
 ## [OPTIONS 1.72] Change le facteur du zoom libre (borné), si l'option est active.

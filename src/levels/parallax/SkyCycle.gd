@@ -60,6 +60,7 @@ func _ready() -> void:
 				_layers.append(c)
 		_stars = preload("res://src/levels/parallax/SkyStars.gd").new()
 		_stars.z_index = -125      # devant les nuages (-126), derrière glacier et montagnes
+		_stars.parallax = bg       # [LUNE 2.38] la lune se place au-dessus des nuages
 		bg.add_child(_stars)
 	_world_tint = CanvasModulate.new()
 	level.add_child.call_deferred(_world_tint)

@@ -303,6 +303,31 @@ func _ready() -> void:
 # -----------------------------------------------------------------------------
 #  Boucle principale
 # -----------------------------------------------------------------------------
+# [MAÎTRE 2.38] Le même niveau derrière, où le Maître montre l'exercice (idée
+# de Virgile, choix de l'équipe du 19/12 : toujours là, juste devant, il
+# ralentit ou attend le joueur). Voir MasterClone.gd. Caché pendant
+# l'épreuve d'une ceinture (« sans aide ») et pendant la démo du fantôme.
+var _master_clone: MasterClone = null
+var _master_tried := false
+func _update_master_clone() -> void:
+	if not _master_tried:
+		_master_tried = true
+		_master_clone = MasterClone.create(self, _player, generator.dojo_belt if generator.dojo_belt != "" else "entree")
+	if _master_clone == null:
+		return
+	var key := ""
+	var origin = null
+	if _demo_phase == "":
+		if _final_started:
+			if generator.dojo_belt == "":   # course finale de l'Entrée (pas l'épreuve d'une ceinture)
+				key = "final"
+				origin = Vector2(generator._final_x, generator.surface_y(generator._final_x))
+		elif _index >= 0 and _index < workshops.size():
+			key = String(workshops[_index].get("key", ""))
+			origin = workshops[_index].get("origin", null)
+	_master_clone.show_key(key, origin)
+
+
 func _physics_process(delta: float) -> void:
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player")
@@ -312,6 +337,7 @@ func _physics_process(delta: float) -> void:
 		_player.landed.connect(_on_landed)
 		_player.died.connect(_on_died)
 		_prev_state = _player._states.current
+	_update_master_clone()   # [MAÎTRE 2.38]
 	# [CEINTURE 2.26] schéma du balancier en transparence pendant les ateliers
 	# BALANCIER (tuto et ceinture blanche), jamais dans l'épreuve « sans aide »
 	# ni dans la course finale

@@ -97,6 +97,16 @@ func _ready() -> void:
 	help_on_start.get_parent().move_child(wink, help_on_start.get_index() + 1)
 	wink.button_pressed = Settings.master_wink
 	wink.toggled.connect(func(v): Settings.set_option("master_wink", v))
+	# [MAÎTRE 2.38] le Maître montre l'exercice dans le niveau derrière (tutos),
+	# même style, juste après le clin d'œil (choix de l'équipe : désactivable)
+	var mclone: CheckButton = help_on_start.duplicate(Node.DUPLICATE_GROUPS | Node.DUPLICATE_SCRIPTS)
+	mclone.name = "MasterClone"
+	mclone.text = "Le Maître montre l'exercice (tutos)"
+	mclone.tooltip_text = "Dans le tuto et au dojo, le Maître fait l'exercice juste devant toi,\nsur le même niveau, dessiné plus loin derrière."
+	help_on_start.get_parent().add_child(mclone)
+	help_on_start.get_parent().move_child(mclone, wink.get_index() + 1)
+	mclone.button_pressed = Settings.master_clone
+	mclone.toggled.connect(func(v): Settings.set_option("master_clone", v))
 	# [MODE ENFANT 1.23] même style, juste au-dessus de l'aide (le plus visible)
 	var kid: CheckButton = help_on_start.duplicate(Node.DUPLICATE_GROUPS | Node.DUPLICATE_SCRIPTS)
 	kid.name = "KidMode"

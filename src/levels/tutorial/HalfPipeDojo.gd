@@ -142,6 +142,8 @@ var _gate_x := INF              # x de la ligne d'arrivée
 var _gate_y := 0.0              # y du deck sous l'arche
 var _leaving := false
 var _prev_x := 0.0
+var _master_clone: MasterClone = null   ## [MAÎTRE 2.38] le Maître dans le half-pipe derrière
+var _master_tried := false
 
 
 func _ready() -> void:
@@ -175,6 +177,13 @@ func _physics_process(delta: float) -> void:
 			return
 		counter.player = _player
 		_player.landed.connect(_on_landed)
+	# [MAÎTRE 2.38] le Maître refait l'atelier en cours, en boucle, dans le
+	# half-pipe derrière (MasterClone, mode "loop"), jamais pendant l'épreuve
+	if not _master_tried:
+		_master_tried = true
+		_master_clone = MasterClone.create(self, _player, belt, "loop")
+	if _master_clone != null:
+		_master_clone.show_key(str(_index) if _index >= 0 and _index < _steps.size() and not _trial_on else "")
 	if _trick == null and RaceManager.trick_score != null and is_instance_valid(RaceManager.trick_score):
 		_trick = RaceManager.trick_score
 		_trick.points_banked.connect(_on_banked)

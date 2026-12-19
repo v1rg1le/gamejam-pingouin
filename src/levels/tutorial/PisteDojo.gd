@@ -199,6 +199,8 @@ var _ghost_node: AnimatedSprite2D = null
 var _race_zone = null             # zone « course » en cours
 var _race_t := -1.0               # s depuis la ligne de départ (-1 : pas en course)
 var _ghost_done := false
+var _master_clone: MasterClone = null   ## [MAÎTRE 2.38] le Maître dans le niveau derrière
+var _master_tried := false
 var _race_end_shown := false
 
 
@@ -496,6 +498,13 @@ func _physics_process(delta: float) -> void:
 		if counter != null:
 			counter.player = _player
 			_player.landed.connect(_on_landed)
+	# [MAÎTRE 2.38] le Maître montre l'atelier en cours dans le niveau derrière
+	# (MasterClone), jamais pendant l'épreuve (course contre le fantôme pour la noire)
+	if not _master_tried:
+		_master_tried = true
+		_master_clone = MasterClone.create(self, _player, belt)
+	if _master_clone != null:
+		_master_clone.show_key(str(_index) if _index >= 0 and _index < _steps.size() and not _trial_on else "")
 	var px: float = _player.global_position.x
 	# la piste continue toujours devant Pinpouin
 	while _tail.x - px < AHEAD:

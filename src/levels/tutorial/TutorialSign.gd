@@ -195,4 +195,10 @@ static func _key_name(code: int) -> String:
 		KEY_RIGHT: return "Flèche droite"
 		KEY_SPACE: return "Espace"
 		KEY_SHIFT: return "Maj"
+		# [PAUSE 2.38] noms en français (rappel des touches du menu pause)
+		KEY_KP_ADD: return "Pavé +"
+		KEY_KP_SUBTRACT: return "Pavé −"
+		KEY_ESCAPE: return "Échap"
+		KEY_ENTER: return "Entrée"
+		KEY_TAB: return "Tab"
 	return OS.get_keycode_string(code)

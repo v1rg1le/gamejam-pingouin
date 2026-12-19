@@ -558,6 +558,10 @@ func _setup_alto() -> void:
 		var rect: Rect2 = spr.get_rect()
 		# prolongements : ciel vers le haut (nuages), falaises vers le bas (glacier)
 		if key == "clouds":
+			# [LUNE 2.38] on retient le haut du dessin des nuages : la lune se
+			# place juste au-dessus (voir clouds_top_screen_y et SkyStars)
+			_clouds_spr = spr
+			_clouds_top_local = rect.position.y + used.position.y
 			# [FOND 1.75] avec un ciel lointain, plus d'aplat bleu au-dessus des
 			# nuages : le ciel lointain le remplace. Son bas (SKY_JOIN_ROWS
 			# lignes de la couleur du haut des nuages) passe DERRIÈRE les nuages :
@@ -578,6 +582,23 @@ func _setup_alto() -> void:
 				_add_glacier_bottom(spr, reg, rect.position.y + used.end.y, low_tex)
 			else:
 				_add_extension(spr, reg, used.end.y - 1, rect.position.y + used.end.y, true, rect, img)
+
+
+# --- [LUNE 2.38] Haut des nuages à l'écran ---------------------------------------
+# Demande de l'équipe (19/12) : « la lune dans la nuit, mets-la au-dessus des
+# nuages sur l'axe des y, et en profondeur la lune doit passer derrière les
+# nuages ». La lune (SkyStars) lit ici où est le haut du dessin des nuages à
+# l'écran, à chaque image (il bouge avec le zoom, les sauts et les chutes).
+var _clouds_spr: Sprite2D = null   ## image des nuages (fond « Thalès »)
+var _clouds_top_local := 0.0       ## haut du dessin des nuages, dans le repère de l'image
+
+
+## Hauteur à l'écran (px) du haut du dessin des nuages, ou NAN si inconnue
+## (fond sans image de nuages : la lune garde alors son ancienne place).
+func clouds_top_screen_y() -> float:
+	if _clouds_spr == null or not is_instance_valid(_clouds_spr):
+		return NAN
+	return (_clouds_spr.get_global_transform_with_canvas() * Vector2(0.0, _clouds_top_local)).y
 
 
 # --- [FOND 1.75] Thèmes du fond : bas du glacier et ciel lointain --------------

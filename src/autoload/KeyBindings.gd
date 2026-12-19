@@ -45,6 +45,10 @@ const ACTIONS := [
 	["rotate_horaire", "Tourner ↻", "Bec en avant (BEAK)"],
 	["hook", "Grappin", "Lancer / garder"],
 	["pull", "Tirer", "Accroché au grappin"],
+	# [ZOOM 2.38] zoom à la manette et au clavier (demande de l'équipe : L2 / R2
+	# étaient pris par les rotations, donc croix ▶ / ◀ par défaut ; pavé + / −)
+	["zoom_in", "Zoom +", "Voir de plus près (les deux ensemble : zoom auto)"],
+	["zoom_out", "Zoom −", "Voir plus loin (les deux ensemble : zoom auto)"],
 ]
 
 ## Paires qui PARTAGENT une touche d'origine sans se gêner (le jeu choisit

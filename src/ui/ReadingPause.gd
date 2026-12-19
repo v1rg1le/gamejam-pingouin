@@ -271,14 +271,21 @@ func _build_card(data: Dictionary) -> void:
 	# gros bouton (n'importe quel appui ferme la carte, comme avant)
 	var go_holder := CenterContainer.new()
 	box.add_child(go_holder)
-	var go := Menu21.button("C'est parti !" if steps.is_empty() else "On y va !", "primary", 360, 66, 26)
+	# [PAUSE 2.38] « button » / « foot » / « no_never » : la même carte sert de
+	# rappel des touches dans le menu pause (bouton « Retour », pas de lien
+	# « Ne plus afficher »)
+	var go := Menu21.button(str(data.get("button", "C'est parti !" if steps.is_empty() else "On y va !")), "primary", 360, 66, 26)
 	go.focus_mode = Control.FOCUS_NONE
 	go.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	go_holder.add_child(go)
 	var how := "Touche l'écran" if Settings.controls == Settings.TOUCH else ("Appuie sur un bouton" if Settings.controls == Settings.GAMEPAD else "Appuie sur une touche")
-	var foot := Menu21.hint_label(how + " pour partir", 15, false)
+	var foot := Menu21.hint_label(how + str(data.get("foot", " pour partir")), 15, false)
 	foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(foot)
+	if data.get("no_never", false):
+		_opened_at = Time.get_ticks_msec() / 1000.0
+		_fit_to_screen.call_deferred()
+		return
 	var link_holder := CenterContainer.new()
 	box.add_child(link_holder)
 	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°63

@@ -293,6 +293,14 @@ func _style21() -> void:
 	opts.pressed.connect(_open_options21)
 	box.add_child(opts)
 	box.move_child(opts, box.get_node("ChangeSceneButton").get_index() + 1)
+	# [PAUSE 2.38] « Touches » : rappel des commandes de l'appareil utilisé
+	# (demande de l'équipe, 19/12 : « dans le menu pause, un rappel des touches
+	# disponibles pour le joueur s'il le souhaite »)
+	var keys_btn := Menu21.button("Touches", "", 380, 58, 22)
+	keys_btn.name = "KeysButton21"
+	keys_btn.pressed.connect(_open_keys_card)
+	box.add_child(keys_btn)
+	box.move_child(keys_btn, opts.get_index() + 1)
 	# « Menu principal » : écran titre (double confirmation, comme les autres)
 	var home := Menu21.button("Menu principal", "", 380, 58, 22)
 	home.name = "HomeButton21"
@@ -302,7 +310,7 @@ func _style21() -> void:
 		get_tree().change_scene_to_file("res://src/screens/MainScreen.tscn")))
 	_confirm_buttons.append(home)
 	box.add_child(home)
-	box.move_child(home, opts.get_index() + 1)
+	box.move_child(home, keys_btn.get_index() + 1)
 	if NetSession.in_race:
 		home.visible = false   # en réseau : on part par « Quitter la course » (retour au salon)
 
@@ -339,6 +347,36 @@ func _place21() -> void:
 	box.position = ((view - box.size) * 0.5).floor()
 	_card21.position = box.position - Vector2(34, 26)
 	_card21.size = box.size + Vector2(68, 52)
+
+
+## [PAUSE 2.38] Rappel des touches : la carte dessinée de l'aide au départ
+## (ReadingPause.open_card), avec les touches de l'appareil utilisé (clavier,
+## manette ou écran tactile) ; n'importe quel appui revient à la pause.
+func _open_keys_card() -> void:
+	var rows: Array
+	var device := "Clavier"
+	var notes := ["Touches réglables dans Options → Touches"]
+	if Settings.controls == Settings.TOUCH:
+		device = "Écran tactile"
+		rows = [["Avancer / reculer", "Joystick ▶ ou Joystick ◀"], ["Sauter", "SAUT"], ["PUMP (descentes)", "PUMP"],
+			["Grappin", "Touche l'écran"], ["Tirer", "TIRER"], ["Figure", "FIGURE"], ["Tourner", "Tourne le joystick"]]
+		if Settings.zoom_bar != Settings.ZOOM_BAR_HIDDEN:
+			rows.append(["Zoom", "Barre de zoom ou Pince"])
+		else:
+			rows.append(["Zoom", "Pince à deux doigts"])
+		rows.append(["Pause", "Bouton II"])
+		notes = ["Barre de zoom : Options → Affichage"]
+	else:
+		if Settings.controls == Settings.GAMEPAD:
+			device = "Manette"
+		rows = [["Avancer", "{move_right}"], ["Reculer", "{move_left}"], ["Sauter", "{jump}"],
+			["PUMP (descentes)", "{pump}"], ["Grappin", "{hook}"], ["Tirer", "{pull}"],
+			["Figure", "{trix}"], ["Tourner", "{rotate_trigo} ou {rotate_horaire}"],
+			["Zoom + / −", "{zoom_in} ou {zoom_out}"], ["Pause", "{pause}"]]
+		if Settings.controls != Settings.GAMEPAD:
+			rows.insert(rows.size() - 1, ["Zoom (souris)", "Molette"])
+	ReadingPause.open_card(get_tree(), {"title": "TOUCHES", "sub": device, "rows": rows, "notes": notes,
+		"button": "Retour", "foot": " pour revenir", "no_never": true})
 
 
 func _open_options21() -> void:
