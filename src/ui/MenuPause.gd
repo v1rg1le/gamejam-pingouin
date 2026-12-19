@@ -318,7 +318,11 @@ func _refresh21() -> void:
 		lname = DrawnLevel.current_name   # niveau dessiné (créateur)
 	if lname != "":
 		parts.append(lname)
-	parts.append("Chill" if Settings.is_chill() else "Score")
+	# [CEINTURES 2.31] pas de « Chill » / « Score » dans le tuto ni au dojo :
+	# ces modes n'existent que pour les Niveaux et la Glisse libre (équipe, 19/12)
+	#   avant : « parts.append("Chill" if Settings.is_chill() else "Score") » (toujours)
+	if not (Settings.is_tutorial_scene() or Settings.is_dojo_scene()):
+		parts.append("Chill" if Settings.is_chill() else "Score")
 	if RaceManager.racing and not Settings.is_chill():
 		parts.append(RaceManager.format_time(RaceManager.race_time))
 	_sub21.text = "  ·  ".join(parts)

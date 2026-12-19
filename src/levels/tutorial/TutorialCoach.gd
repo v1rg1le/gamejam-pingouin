@@ -80,6 +80,31 @@ const WELCOME_DELAY := 0.4           # s avant l'accueil du maître (Pinpouin se
 const DONE_SECTION := "tutorial"      # user://pinpouin.cfg : tuto déjà fini une fois ?
 # [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°9, ton sage et pince-sans-rire du Maître
 #   avant : « ["Bien joué !", "Parfait !", "Tu progresses vite !", "Très beau !", "Bravo, petit ninja… »
+# [TEXTES 2.31] Réécriture des textes du tuto et du dojo (demande de l'équipe,
+# 19/12 : « retravaille les textes des tuto comme un vrai pro », « Pompe ne doit
+# pas être dit, juste Pump ; s'il y a des mots anglais, on les utilise pour une
+# figure ou le Pump »). Règles suivies (charte d'écriture du 18/12) : phrases
+# courtes et simples, tutoiement, consignes à l'impératif, l'aide dit QUOI
+# FAIRE (pas ce qui a raté), « ! » seulement pour un moment court, espace fine
+# insécable avant ! ? : ; (typographie française). Le seul anglais restant :
+# PUMP et les noms de figures (FEET RIDE, BACK FOOT, BEAK, COMBO…) ; « GO ! »
+# devient « À toi ! », « C'est parti ! » ou « Partez ! ». Le relâchement du
+# PUMP se dit « Relâche ! » ; « Lâche ! » reste pour le grappin.
+# Ce qui a changé dans ce fichier (avant → après) :
+#   « "wall": "Bloqué !" »
+#     → « "wall": "Recule et relance !" »
+#   « bubble.say("ÉPREUVE", "%d trous, sans aide." % generator.trial_holes.size()) »
+#     → « bubble.say("ÉPREUVE", "%d trous. Cette fois, seul." % generator.trial_holes.size()) »
+#   « stage.big("GO" + "\u202f" + "!", "sans aide", 1.1, TutoStage.GREEN) »
+#     → « stage.big("À toi" + "\u202f" + "!", "sans aide", 1.1, TutoStage.GREEN) »
+#   « var text := "C'est parti ! Montre-moi ce que tu as appris." »
+#     → « var text := "Montre-moi ce que tu as appris." »
+#   « stage.big("GO !", ("Or " + gold) »
+#     → « stage.big("C'est parti" + "\u202f" + "!", ("Or " + gold) »
+#   « "Ton bandeau change de couleur." »
+#     → « "Le Maître s'incline." »
+#   « "Encore ce trou." »
+#     → « "Reprends ce trou." »
 const BRAVO := ["Bien.", "Propre.", "Pas mal du tout.", "Tu apprends vite.", "Hm. Joli."]
 
 var generator = null                  # BateauGenerator (piste, positions des ateliers)
@@ -921,7 +946,7 @@ func _fail(reason: String) -> void:
 	# [TUTO 2.5] 1 à 3 mots : un grand mot (selon la raison) et un petit mot d'aide dessous
 	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°10 (version de l'équipe)
 	#   avant : « "trick": "Pas finie !" »
-	var head: String = {"loop": "Encore !", "crash": "Aïe !", "trick": "Essaie encore, jeune Pinpouin !", "fall": "Plouf !", "wall": "Bloqué !", "still": "Plus d'élan !"}.get(reason, "Encore !")
+	var head: String = {"loop": "Encore !", "crash": "Aïe !", "trick": "Essaie encore, jeune Pinpouin !", "fall": "Plouf !", "wall": "Recule et relance !", "still": "Plus d'élan !"}.get(reason, "Encore !")
 	# [TEXTES 2.20] n°10 (décision de l'équipe 18/12) : le grand mot d'une
 	# figure pas finie est devenu « Essaie encore, jeune Pinpouin ! », qui ne dit
 	# plus CE qui a raté. Le petit mot dessous le dit donc à la place de l'aide
@@ -1017,10 +1042,10 @@ func _start_final() -> void:
 		# « 5 balanciers, sans tomber. »)
 		counter.set_goal("TROUS", generator.trial_holes.size())
 		bubble.cheer()
-		bubble.say("ÉPREUVE", "%d trous, sans aide." % generator.trial_holes.size())
+		bubble.say("ÉPREUVE", "%d trous. Cette fois, seul." % generator.trial_holes.size())
 		bubble.set_skip_visible(false)
 		stage.hide_tracker()
-		stage.big("GO" + "\u202f" + "!", "sans aide", 1.1, TutoStage.GREEN)
+		stage.big("À toi" + "\u202f" + "!", "sans aide", 1.1, TutoStage.GREEN)
 		_final_hide_at = 4.0
 		return
 	# on retient que le tuto a été fait (les ateliers deviennent « passables »)
@@ -1032,7 +1057,7 @@ func _start_final() -> void:
 	# [TUTO 2.18] toujours en Chill (pas de chrono) : texte sans chrono
 	# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°5-6, plus de NOSE ni de chrono (tuto toujours en Chill depuis la 2.18)
 	#   avant : « ("C'est parti ! " if Settings.is_chill() else "Le chrono est parti ! ") + "Pump, sauts,… »
-	var text := "C'est parti ! Montre-moi ce que tu as appris."
+	var text := "Montre-moi ce que tu as appris."
 	if gold != "":
 		text += "  Or : " + gold
 	bubble.cheer()
@@ -1042,7 +1067,7 @@ func _start_final() -> void:
 	# [TUTO 2.5] « GO ! » en grand (après « 3, 2, 1… »), le temps de l'or dessous ;
 	# le repère des ateliers laisse la place au chrono
 	stage.hide_tracker()
-	stage.big("GO !", ("Or " + gold) if gold != "" else "", 1.1, TutoStage.GREEN)
+	stage.big("C'est parti" + "\u202f" + "!", ("Or " + gold) if gold != "" else "", 1.1, TutoStage.GREEN)
 	# la bulle laisse la place au chrono au bout de quelques secondes
 	_final_hide_at = 4.0
 
@@ -1800,7 +1825,7 @@ func _on_race_finished(_time: float, _is_record: bool, _previous_best: float) ->
 		cfg.set_value(Menu21.DOJO_SECTION, generator.dojo_belt, true)
 		cfg.set_value(Menu21.DOJO_SECTION, "bandeau", generator.dojo_belt)
 		cfg.save(RaceManager.CONFIG_PATH)
-		stage.big("Ceinture %s" % generator.dojo_belt + "\u202f" + "!", "Ton bandeau change de couleur.", 2.6, TutoStage.GREEN)
+		stage.big("Ceinture %s" % generator.dojo_belt + "\u202f" + "!", "Le Maître s'incline.", 2.6, TutoStage.GREEN)
 		HeadBand.refresh_all(get_tree())
 		print("[DOJO] ceinture obtenue : ", generator.dojo_belt)
 		return
@@ -1906,7 +1931,7 @@ func _trial_check(px: float) -> void:
 		elif px > h.x - 50.0 and px < h.y + 50.0 and py > generator.surface_y(h.x - 1.0) + 300.0:
 			var x: float = _trial_retry_x()
 			_player.teleport_to(Vector2(x, generator.surface_y(x) - 40.0), Vector2(900.0, 0.0))
-			stage.big("Plouf" + "\u202f" + "!", "Encore ce trou.", 1.2, TutoStage.ORANGE)
+			stage.big("Plouf" + "\u202f" + "!", "Reprends ce trou.", 1.2, TutoStage.ORANGE)
 			print("[DOJO] épreuve : tombé au trou %d, remis avant ce trou" % (k + 1))
 			return
 

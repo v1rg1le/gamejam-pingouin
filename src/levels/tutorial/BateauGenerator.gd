@@ -164,58 +164,151 @@ var fish_res = preload("res://src/levels/parts/StaticBody2DFish.tscn")   # [TUTO
 #  « Piste au fur et à mesure » plus bas). Les ateliers TAIL, MANUAL, BEAK et
 #  FIGURES n'ont plus qu'UN tremplin (le 2e servait de 2e chance : la copie
 #  la remplace) : 12000 -> 6500 px, comme CHUTE et COMBO.
+# [TEXTES 2.31] Réécriture des textes du tuto et du dojo (demande de l'équipe,
+# 19/12 : « retravaille les textes des tuto comme un vrai pro », « Pompe ne doit
+# pas être dit, juste Pump ; s'il y a des mots anglais, on les utilise pour une
+# figure ou le Pump »). Règles suivies (charte d'écriture du 18/12) : phrases
+# courtes et simples, tutoiement, consignes à l'impératif, l'aide dit QUOI
+# FAIRE (pas ce qui a raté), « ! » seulement pour un moment court, espace fine
+# insécable avant ! ? : ; (typographie française). Le seul anglais restant :
+# PUMP et les noms de figures (FEET RIDE, BACK FOOT, BEAK, COMBO…) ; « GO ! »
+# devient « À toi ! », « C'est parti ! » ou « Partez ! ». Le relâchement du
+# PUMP se dit « Relâche ! » ; « Lâche ! » reste pour le grappin.
+# Ce qui a changé dans ce fichier (avant → après) :
+#   « "text": "Pompe !" »
+#     → « "text": "Pump !" »
+#   « "after": "Lâche en montée" »
+#     → « "after": "Relâche en montée" »
+#   « "hints": ["Dans la pente !", "Lâche en montée"] »
+#     → « "hints": ["Pump dans la pente", "Relâche en montée"] »
+#   « "text": "Pompe en descente", "success": "Vitesse !" »
+#     → « "text": "Pump dans la descente.", "success": "Ça file !" »
+#   « "text": "Saute", "success": "Propre !" »
+#     → « "text": "Saute.", "success": "Propre." »
+#   « "hints": ["Prends ton envol !"] »
+#     → « "hints": ["Saute avant le bord"] »
+#   « "text": "Retombe sur les pattes" »
+#     → « "text": "Pose-toi sur les pattes." »
+#   « "hints": ["Garde jusqu'au sol", "Puis lâche"] »
+#     → « "hints": ["Tiens jusqu'au sol", "Puis relâche"] »
+#   « "text": "Tiens bon", "success": "BACK FOOT !" »
+#     → « "text": "Tiens l'équilibre.", "success": "BACK FOOT !" »
+#   « "after": "Petits coups" »
+#     → « "after": "Par petites touches" »
+#   « "hints": ["Petits coups", "Pas trop !"] »
+#     → « "hints": ["Par petites touches", "Un peu moins fort"] »
+#   « "text": "Retombe sur le bec" »
+#     → « "text": "Pose-toi sur le bec." »
+#   « "hints": ["Garde jusqu'au sol", "Pas trop !"] »
+#     → « "hints": ["Tiens jusqu'au sol", "Penche un peu moins"] »
+#   « "text": "Trop loin",  »
+#     → « "text": "Tourne trop. Pour voir.",  »
+#   « "text": "Figure", "success": "+100" »
+#     → « "text": "Fais une figure.", "success": "+100" »
+#   « "hints": ["Dès le décollage", "Une seule"] »
+#     → « "hints": ["Dès le décollage", "Une seule figure"] »
+#   « "text": "Figure puis vrille" »
+#     → « "text": "Une figure, puis une vrille." »
+#   « "hints": ["Plus d'élan", "Vrille tout de suite", "Un tour complet"] »
+#     → « "hints": ["Prends plus d'élan", "Vrille tout de suite", "Fais un tour complet"] »
+#   « "text": "Accroche, tire", "success": "Ninja !" »
+#     → « "text": "Accroche le plafond, puis tire.", "success": "Ninja !" »
+#   « "hints": ["Reste appuyé pour rester accroché", "Vise le plafond"] »
+#     → « "hints": ["Garde la touche enfoncée", "Vise le plafond"] »
+#   « "text": "Accroche, lâche", "success": "Envolé !" »
+#     → « "text": "Accroche, balance-toi, lâche.", "success": "Envolé !" »
+#   « "text": "Tiens ▶" »
+#     → « "text": "Avance ▶" »
+#   « "text": "Pompe en bas", "sub": "Pompe en bas = plus d'élan" »
+#     → « "text": "Pump en bas", "sub": "Pump en bas : plus d'élan" »
+#   « "hints": ["Plus d'élan", "Lâche en montant"] »
+#     → « "hints": ["Prends plus d'élan", "Lâche en montant"] »
+#   « "text": "Accroche, tire, lâche" »
+#     → « "text": "Accroche, tire, lâche." »
+#   « "hints": ["Tire !", "Lâche en haut"] »
+#     → « "hints": ["Tire plus fort", "Lâche une fois en haut"] »
+#   « "text": "Deux fois" »
+#     → « "text": "Même chose, deux fois." »
+#   « "text": "Aucun sommet n'est hors de portée : grimpe !" »
+#     → « "text": "Grimpe. Rien n'est hors de portée." »
+#   « "hints": ["Relance !", "Tire !"] »
+#     → « "hints": ["Relance à chaque mur", "Tire une fois en haut"] »
+#   « "text": "Pompe pour passer la bosse" »
+#     → « "text": "Pump pour passer la bosse." »
+#   « "hints": ["Pompe avant la bosse", "Plus d'élan"] »
+#     → « "hints": ["Pump avant la bosse", "Prends plus d'élan"] »
+#   « "text": "Saute par-dessus le trou" »
+#     → « "text": "Saute le trou." »
+#   « "text": "Pompe dans les descentes", "success": "Vitesse !" »
+#     → « "text": "Pump dans les descentes.", "success": "Ça file !" »
+#   « "text": "Saute par-dessus les crevasses", "success": "Propre !" »
+#     → « "text": "Saute les crevasses.", "success": "Propre." »
+#   « "hints": ["Saute avant le bord", "Prends ton envol !"] »
+#     → « "hints": ["Saute avant le bord", "Garde ta vitesse"] »
+#   « "text": "Monte, accroche, tire" »
+#     → « "text": "Monte, accroche, tire." »
+#   « "hints": ["Pompe dans la descente", "Accroche quand tu ralentis"] »
+#     → « "hints": ["Pump dans la descente", "Accroche quand tu ralentis"] »
+#   « "text": "Pompe en bas pour monter" »
+#     → « "text": "Pump en bas pour monter." »
+#   « "hints": ["Pompe en bas !", "Lâche au-dessus du replat"] »
+#     → « "hints": ["Pump en bas", "Lâche au-dessus du replat"] »
+#   « "text": "Plonge, accroche, lâche" »
+#     → « "text": "Plonge, accroche, lâche." »
+#   « pump « Lâche ! » (×3, PUMP) »
+#     → « « Relâche ! » »
 var workshop_specs = [
 	{"key": "pump", "len": 6500, "need": 1, "title": "PUMP", "short": "PUMP",
-		"text": "Pompe en descente", "success": "Vitesse !",
-		"prompts": [{"action": "pump", "when": "ground_descent", "text": "Pompe !", "hold": true, "after": "Lâche en montée"}],
-		"hints": ["Dans la pente !", "Lâche en montée"]},
+		"text": "Pump dans la descente.", "success": "Ça file !",
+		"prompts": [{"action": "pump", "when": "ground_descent", "text": "Pump !", "hold": true, "after": "Relâche en montée"}],
+		"hints": ["Pump dans la pente", "Relâche en montée"]},
 	{"key": "jump", "len": 7000, "need": 1, "title": "SAUT", "short": "SAUT",
-		"text": "Saute", "success": "Propre !",
+		"text": "Saute.", "success": "Propre.",
 		"prompts": [{"action": "jump", "when": "ground", "text": "Saute !"}],
 		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°12 (version de l'équipe)
 		#   avant : « "hints": ["Au sol !"] »
-		"hints": ["Prends ton envol !"]},
+		"hints": ["Saute avant le bord"]},
 	# [TUTO 2.5] TAIL : retomber sur les pattes, bec relevé (petit tour arrière)
 	{"key": "tail", "len": 6500, "need": 1, "ramps": [800], "title": "FEET RIDE", "short": "FEET RIDE",
 		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°15, le but ; « Bec en l'air » reste l'invite au ralenti
 		#   avant : « "text": "Bec en l'air", "success": "FEET RIDE !" »
-		"text": "Retombe sur les pattes", "success": "FEET RIDE !",
+		"text": "Pose-toi sur les pattes.", "success": "FEET RIDE !",
 		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_trigo", "when": "land_soon", "text": "Bec en l'air", "hold": true}],
-		"hints": ["Garde jusqu'au sol", "Puis lâche"]},
+		"hints": ["Tiens jusqu'au sol", "Puis relâche"]},
 	# [TUTO 2.5] MANUAL : après une TAIL, tenir l'équilibre en arrière par petits coups
 	{"key": "manual", "len": 6500, "need": 1, "ramps": [800], "title": "BACK FOOT", "short": "BACK FOOT",
-		"text": "Tiens bon", "success": "BACK FOOT !",
+		"text": "Tiens l'équilibre.", "success": "BACK FOOT !",
 		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_trigo", "when": "land_soon", "text": "Bec en l'air", "hold": true},
-			{"action": "rotate_trigo", "when": "on_feet", "text": "Tiens bon", "after": "Petits coups"}],
-		"hints": ["Petits coups", "Pas trop !"]},
+			{"action": "rotate_trigo", "when": "on_feet", "text": "Tiens bon", "after": "Par petites touches"}],
+		"hints": ["Par petites touches", "Un peu moins fort"]},
 	{"key": "nose", "len": 6500, "need": 1, "ramps": [800], "title": "BEAK", "short": "BEAK",
 		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°16
 		#   avant : « "text": "Bec en avant", "success": "BEAK !" »
-		"text": "Retombe sur le bec", "success": "BEAK !",
+		"text": "Pose-toi sur le bec.", "success": "BEAK !",
 		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_horaire", "when": "land_soon", "text": "Bec en avant", "hold": true}],
-		"hints": ["Garde jusqu'au sol", "Pas trop !"]},
+		"hints": ["Tiens jusqu'au sol", "Penche un peu moins"]},
 	{"key": "crash", "len": 6500, "need": 1, "ramps": [800], "title": "LA CHUTE", "short": "CHUTE",
 		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°11 (version de l'équipe, raccourcie)
 		#   avant : « "success": "Aïe ! Compris ?" »
-		"text": "Trop loin", "success": "La gravité gagne toujours.",
+		"text": "Tourne trop. Pour voir.", "success": "La gravité gagne toujours.",
 		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "rotate_trigo", "when": "land_crash", "text": "Trop loin…", "hold": true}],
 		"hints": ["Tourne plus longtemps"]},
 	{"key": "figure", "len": 6500, "need": 1, "ramps": [800], "title": "FIGURES", "short": "FIGURE",
-		"text": "Figure", "success": "+100",
+		"text": "Fais une figure.", "success": "+100",
 		"prompts": [{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "trix", "when": "takeoff", "text": "Figure !"}],
-		"hints": ["Dès le décollage", "Une seule"]},
+		"hints": ["Dès le décollage", "Une seule figure"]},
 	{"key": "combo", "len": 6500, "need": 1, "ramps": [800], "title": "COMBO", "short": "COMBO",
-		"text": "Figure puis vrille", "success": "COMBO ×2 !",
-		"prompts": [{"action": "pump", "when": "ground_descent", "text": "Pompe !", "hold": true},
+		"text": "Une figure, puis une vrille.", "success": "COMBO ×2 !",
+		"prompts": [{"action": "pump", "when": "ground_descent", "text": "Pump !", "hold": true},
 			{"action": "jump", "when": "lip", "text": "Saute !"},
 			{"action": "trix", "when": "takeoff", "text": "Figure…"},
 			{"action": "rotate_horaire", "when": "in_trick", "text": "…vrille !", "hold": true}],
-		"hints": ["Plus d'élan", "Vrille tout de suite", "Un tour complet"]},
+		"hints": ["Prends plus d'élan", "Vrille tout de suite", "Fais un tour complet"]},
 	# [CEINTURE 2.26] retour de l'équipe (vidéo du 19/12) : « on se cogne
 	# facilement » au plafond (450 px au-dessus de la piste : une bosse suffisait
 	# à y coller Pinpouin). Plafond monté à 800 px (3e valeur de "roof") et
@@ -226,15 +319,15 @@ var workshop_specs = [
 	#   "roof": [400, 5000], invite "under_roof" (au sol, sous le plafond)
 	{"key": "hook", "len": 6000, "need": 1, "roof": [1000, 5000, 800], "ramps": [250], "ramp_h": 110.0,
 		"title": "GRAPPIN", "short": "GRAPPIN",
-		"text": "Accroche, tire", "success": "Ninja !",
+		"text": "Accroche le plafond, puis tire.", "success": "Ninja !",
 		"prompts": [{"action": "hook", "when": "roof_apex", "text": "Accroche", "hold": true, "step": 1, "slow": true},
 			{"action": "pull", "when": "hooked", "text": "Tire", "step": 2}],
 		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°13 (version de l'équipe)
 		#   avant : « "hints": ["Garde-le !", "Vise le plafond"] »
-		"hints": ["Reste appuyé pour rester accroché", "Vise le plafond"]},
+		"hints": ["Garde la touche enfoncée", "Vise le plafond"]},
 	{"key": "swing", "len": 5200, "need": 1, "hole": 1600, "title": "BALANCIER", "short": "BALANCIER",
-		"text": "Accroche, lâche", "success": "Envolé !",
-		"prompts": [{"action": "pump", "when": "ground_descent", "text": "Pompe !", "hold": true},
+		"text": "Accroche, balance-toi, lâche.", "success": "Envolé !",
+		"prompts": [{"action": "pump", "when": "ground_descent", "text": "Pump !", "hold": true},
 			{"action": "hook", "when": "aim:swing", "text": "Accroche", "hold": true, "step": 1},
 			# [CEINTURE 2.26] plan « 7-plafond-balancier-calibrage » validé (19/12) :
 			# le balancier expliqué au ralenti (gel quand on est accroché, comme les
@@ -243,29 +336,29 @@ var workshop_specs = [
 			# l'entrée de la zone rose du coup de fouet. Le schéma en transparence
 			# (SwingGuide.gd) est montré pendant tout cet atelier. "slow" : au
 			# ralenti (gel, accroché) même en aide « texte seul » de la ceinture.
-			{"action": "move_right", "when": "swing_down", "text": "Tiens ▶", "hold": true, "step": 2, "slow": true},
-			{"action": "pump", "when": "swing_bottom", "text": "Pompe en bas", "sub": "Pompe en bas = plus d'élan", "hold": true, "step": 3, "slow": true},
+			{"action": "move_right", "when": "swing_down", "text": "Avance ▶", "hold": true, "step": 2, "slow": true},
+			{"action": "pump", "when": "swing_bottom", "text": "Pump en bas", "sub": "Pump en bas : plus d'élan", "hold": true, "step": 3, "slow": true},
 			{"action": "hook", "when": "swing_release", "text": "Lâche !", "mode": "release", "step": 4, "slow": true}],
-		"hints": ["Plus d'élan", "Lâche en montant"]},
+		"hints": ["Prends plus d'élan", "Lâche en montant"]},
 	# [TUTO 1.55] FALAISE : un mur vertical de 500 px, une prise au-dessus du
 	# bord. On s'accroche, on tire ({pull}) pour se hisser, on lâche au-dessus.
 	{"key": "cliff", "len": 6500, "need": 1, "cliff": {"at": 2600, "steps": [500]}, "title": "FALAISE", "short": "FALAISE",
-		"text": "Accroche, tire, lâche", "success": "Au sommet !",
+		"text": "Accroche, tire, lâche.", "success": "Au sommet !",
 		"prompts": [{"action": "hook", "when": "aim:hold1", "text": "Accroche", "hold": true, "step": 1},
 			{"action": "pull", "when": "hooked", "text": "Tire", "step": 2},
 			{"action": "hook", "when": "over:1", "text": "Lâche !", "mode": "release", "step": 3}],
-		"hints": ["Tire !", "Lâche en haut"]},
+		"hints": ["Tire plus fort", "Lâche une fois en haut"]},
 	# [TUTO 1.55] GRANDE FALAISE : deux murs de 500 px en escalier, avec un
 	# palier entre les deux : on refait le geste deux fois de suite.
 	{"key": "cliff2", "len": 8800, "need": 1, "cliff": {"at": 2800, "steps": [500, 500], "ledge": 1000}, "title": "GRANDE FALAISE", "short": "SOMMET",
-		"text": "Deux fois", "success": "Au sommet !", "intro": "Deux fois !",
+		"text": "Même chose, deux fois.", "success": "Au sommet !", "intro": "Deux fois !",
 		"prompts": [{"action": "hook", "when": "aim:hold1", "text": "Accroche", "hold": true, "step": 1},
 			{"action": "pull", "when": "hooked", "text": "Tire", "step": 2},
 			{"action": "hook", "when": "over:1", "text": "Lâche !", "mode": "release", "step": 3},
 			{"action": "hook", "when": "aim:hold2", "text": "Accroche", "hold": true, "step": 1},
 			{"action": "pull", "when": "hooked", "text": "Tire", "step": 2},
 			{"action": "hook", "when": "over:2", "text": "Lâche !", "mode": "release", "step": 3}],
-		"hints": ["Tire !", "Lâche en haut"]},
+		"hints": ["Tire plus fort", "Lâche une fois en haut"]},
 	# [TUTO 1.55d] CHEMINÉE (dernier atelier, demande de l'équipe) : un couloir
 	# vertical entre un rocher (à gauche, on passe dessous) et un grand massif
 	# (à droite). On grimpe en zigzag : prise de droite, de gauche, de droite,
@@ -275,7 +368,7 @@ var workshop_specs = [
 	{"key": "chimney", "len": 11500, "need": 1, "chimney": {"at": 2600, "width": 600, "tunnel": 340}, "title": "CHEMINÉE", "short": "CHEMINÉE",
 		# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°14 (version de l'équipe)
 		#   avant : « "text": "Zigzag" »
-		"text": "Aucun sommet n'est hors de portée : grimpe !", "success": "Tout en haut !",
+		"text": "Grimpe. Rien n'est hors de portée.", "success": "Tout en haut !",
 		"prompts": [{"action": "hook", "when": "aim:c1", "text": "Accroche", "hold": true},
 			{"action": "pull", "when": "hooked", "text": "Tire"},
 			{"action": "move_left", "when": "turn:c2", "text": "Balance", "freeze": false},
@@ -288,7 +381,7 @@ var workshop_specs = [
 			{"action": "hook", "when": "aim_swing:c5", "text": "Relance", "mode": "repress"},
 			{"action": "pull", "when": "hooked", "text": "Tire"},
 			{"action": "hook", "when": "over:1", "text": "Lâche !", "mode": "release"}],
-		"hints": ["Relance !", "Tire !"]},
+		"hints": ["Relance à chaque mur", "Tire une fois en haut"]},
 	# -------------------------------------------------------------------------
 	# [DOJO 2.21] Nouveaux ateliers de l'ENTRÉE du dojo (le tuto court, plan
 	# validé par l'équipe le 18/12 : « Glisser · PUMP · Saut »). Ajoutés EN
@@ -297,13 +390,13 @@ var workshop_specs = [
 	# BOSSE : une bosse sur la piste, trop haute pour passer sans pomper avant.
 	# Réussi = passé le sommet et redescendu de l'autre côté.
 	{"key": "bump", "len": 8000, "need": 1, "bump": {"at": 2000, "h": 320.0, "w": 2000.0}, "title": "LA BOSSE", "short": "BOSSE",
-		"text": "Pompe pour passer la bosse", "success": "Passé !",
-		"prompts": [{"action": "pump", "when": "before_bump", "text": "Pompe !", "hold": true}],
-		"hints": ["Pompe avant la bosse", "Plus d'élan"]},
+		"text": "Pump pour passer la bosse.", "success": "Passé !",
+		"prompts": [{"action": "pump", "when": "before_bump", "text": "Pump !", "hold": true}],
+		"hints": ["Pump avant la bosse", "Prends plus d'élan"]},
 	# PETIT TROU : un trou court (avec un filet = toboggan de secours dessous),
 	# à franchir d'un saut. Réussi = posé de l'autre côté.
 	{"key": "gap", "len": 5600, "need": 1, "gap": {"at": 2400, "len": 420.0}, "title": "LE PETIT TROU", "short": "TROU",
-		"text": "Saute par-dessus le trou", "success": "Hop !",
+		"text": "Saute le trou.", "success": "Hop !",
 		"prompts": [{"action": "jump", "when": "before_gap", "text": "Saute !"}],
 		"hints": ["Saute avant le bord", "Garde ta vitesse"]},
 	# -------------------------------------------------------------------------
@@ -327,15 +420,15 @@ var workshop_specs = [
 		# pour qu'il reste collé à la neige (courbure < g / v²).
 		"hills": {"lead": 700.0, "descent": [4200.0, 1100.0], "bumps": [[220.0, 1900.0], [330.0, 2100.0], [280.0, 2000.0]],
 			"flat": 300.0, "tail": 700.0},
-		"text": "Pompe dans les descentes", "success": "Vitesse !",
-		"prompts": [{"action": "pump", "when": "zone:downs:0", "text": "Pompe !", "hold": true},
-			{"action": "pump", "when": "zone:ups:0", "text": "Lâche !", "mode": "release", "slow": true},
-			{"action": "pump", "when": "zone:downs:1", "text": "Pompe !", "hold": true, "slow": true},
-			{"action": "pump", "when": "zone:ups:1", "text": "Lâche !", "mode": "release", "nokey": true},
-			{"action": "pump", "when": "zone:downs:2", "text": "Pompe !", "hold": true, "nokey": true},
-			{"action": "pump", "when": "zone:ups:2", "text": "Lâche !", "mode": "release", "nokey": true},
-			{"action": "pump", "when": "zone:downs:3", "text": "Pompe !", "hold": true, "nokey": true}],
-		"hints": ["Dans la pente !", "Lâche en montée"]},
+		"text": "Pump dans les descentes.", "success": "Ça file !",
+		"prompts": [{"action": "pump", "when": "zone:downs:0", "text": "Pump !", "hold": true},
+			{"action": "pump", "when": "zone:ups:0", "text": "Relâche !", "mode": "release", "slow": true},
+			{"action": "pump", "when": "zone:downs:1", "text": "Pump !", "hold": true, "slow": true},
+			{"action": "pump", "when": "zone:ups:1", "text": "Relâche !", "mode": "release", "nokey": true},
+			{"action": "pump", "when": "zone:downs:2", "text": "Pump !", "hold": true, "nokey": true},
+			{"action": "pump", "when": "zone:ups:2", "text": "Relâche !", "mode": "release", "nokey": true},
+			{"action": "pump", "when": "zone:downs:3", "text": "Pump !", "hold": true, "nokey": true}],
+		"hints": ["Pump dans la pente", "Relâche en montée"]},
 	# SAUT (« crevasses ») : 3 crevasses de plus en plus larges (l'autre bord
 	# un peu plus haut : sans sauter, on tape le bord). Tombé = un toboggan le
 	# ramène sur la piste juste après. Réussi = 2 crevasses sur 3 passées,
@@ -343,11 +436,11 @@ var workshop_specs = [
 	# course finale : on l'a dans tous les cas, même après « Passer ».
 	{"key": "crevasses", "len": 0, "need": 2, "finish_at_end": true, "title": "SAUT", "short": "SAUT",
 		"crevasses": {"lead": 1500.0, "gaps": [320.0, 400.0, 480.0], "between": 1300.0},
-		"text": "Saute par-dessus les crevasses", "success": "Propre !",
+		"text": "Saute les crevasses.", "success": "Propre.",
 		"prompts": [{"action": "jump", "when": "gap:0", "text": "Saute !"},
 			{"action": "jump", "when": "gap:1", "text": "Saute !", "nokey": true},
 			{"action": "jump", "when": "gap:2", "text": "Saute !", "nokey": true}],
-		"hints": ["Saute avant le bord", "Prends ton envol !"]},
+		"hints": ["Saute avant le bord", "Garde ta vitesse"]},
 	# -------------------------------------------------------------------------
 	# [CEINTURE 2.27] Nouveaux ateliers de la ceinture blanche (plan
 	# « 9-plan-vague-balancoire-ange » validé par l'équipe le 19/12). Ils
@@ -367,12 +460,12 @@ var workshop_specs = [
 			"wall": 240.0, "wall_ease": [720.0, 480.0, 240.0],
 			"top": 1400.0, "block_up": 300.0, "block_in": 200.0, "block_down": 150.0,
 			"tail": [1500.0, 300.0]},
-		"text": "Monte, accroche, tire", "success": "Sur la crête !",
-		"prompts": [{"action": "pump", "when": "wave_descent", "text": "Pompe !", "hold": true},
+		"text": "Monte, accroche, tire.", "success": "Sur la crête !",
+		"prompts": [{"action": "pump", "when": "wave_descent", "text": "Pump !", "hold": true},
 			{"action": "hook", "when": "wave_apex", "text": "Accroche", "hold": true, "step": 1, "slow": true},
 			{"action": "pull", "when": "hooked", "text": "Tire", "step": 2, "slow": true},
 			{"action": "hook", "when": "wave_over", "text": "Lâche\u202f!", "mode": "release", "step": 3}],
-		"hints": ["Pompe dans la descente", "Accroche quand tu ralentis"]},
+		"hints": ["Pump dans la descente", "Accroche quand tu ralentis"]},
 	# LA BALANÇOIRE GÉANTE (« giant ») : une petite montée qui ralentit, une
 	# corniche, le vide, un bloc très haut. La paroi d'en face est TAILLÉE le
 	# long de l'arc (demande de l'équipe : « comme je les fait au niveau de la
@@ -386,11 +479,11 @@ var workshop_specs = [
 		"giant": {"lead": 300.0, "climb": [1400.0, -300.0], "edge_flat": 500.0, "up": 550.0, "dx": 600.0,
 			"margin": 40.0, "from_deg": 25.0, "mid_deg": 50.0, "r2_k": 1.5, "max_deg": 70.0, "lip_r": 350.0,
 			"exit_h": 600.0, "top": 900.0, "tail": [1500.0, 350.0]},
-		"text": "Pompe en bas pour monter", "success": "Là-haut !",
+		"text": "Pump en bas pour monter.", "success": "Là-haut !",
 		"prompts": [{"action": "hook", "when": "aim:giant", "text": "Accroche", "hold": true, "step": 1, "slow": true},
-			{"action": "pump", "when": "swing_bottom", "text": "Pompe en bas", "sub": "Pompe en bas = plus d'élan", "hold": true, "step": 2, "slow": true},
+			{"action": "pump", "when": "swing_bottom", "text": "Pump en bas", "sub": "Pump en bas : plus d'élan", "hold": true, "step": 2, "slow": true},
 			{"action": "hook", "when": "giant_over", "text": "Lâche\u202f!", "mode": "release", "step": 3, "slow": true}],
-		"hints": ["Pompe en bas !", "Lâche au-dessus du replat"]},
+		"hints": ["Pump en bas", "Lâche au-dessus du replat"]},
 	# LE SAUT DE L'ANGE (« dive ») : une descente pour prendre de la vitesse,
 	# un grand vide (gap) avec une arche de roche au milieu et le bloc pendu
 	# dessous (block : [dx, dy] depuis le bord), le bord d'arrivée `drop` px
@@ -406,7 +499,7 @@ var workshop_specs = [
 		# (au plus ~980 px de vol à 1 600 px/s).
 		"dive": {"lead": 300.0, "descent": [1600.0, 260.0], "edge_flat": 400.0, "gap": 1300.0, "drop": 150.0,
 			"block": [650.0, -250.0], "arch": [400.0, 900.0, 170.0, 130.0], "tail": [2600.0, 250.0]},
-		"text": "Plonge, accroche, lâche", "success": "Envolé\u202f!",
+		"text": "Plonge, accroche, lâche.", "success": "Envolé\u202f!",
 		"prompts": [{"action": "hook", "when": "aim:dive", "text": "Accroche", "hold": true, "step": 1, "slow": true},
 			{"action": "hook", "when": "swing_release", "text": "Lâche\u202f!", "mode": "release", "step": 2, "slow": true}],
 		"hints": ["Accroche en plongeant", "Lâche en montant"]},

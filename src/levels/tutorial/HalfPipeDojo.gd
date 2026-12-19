@@ -58,6 +58,27 @@ static var belt := "jaune"
 ##                   "after_trick" (figure finie, encore en l'air) ;
 ##            action / text : l'action de l'InputMap et le verbe ;
 ##            sustain : le ralenti continue jusqu'au sol (rotation dosée).
+# [TEXTES 2.31] Réécriture des textes du tuto et du dojo (demande de l'équipe,
+# 19/12 : « retravaille les textes des tuto comme un vrai pro », « Pompe ne doit
+# pas être dit, juste Pump ; s'il y a des mots anglais, on les utilise pour une
+# figure ou le Pump »). Règles suivies (charte d'écriture du 18/12) : phrases
+# courtes et simples, tutoiement, consignes à l'impératif, l'aide dit QUOI
+# FAIRE (pas ce qui a raté), « ! » seulement pour un moment court, espace fine
+# insécable avant ! ? : ; (typographie française). Le seul anglais restant :
+# PUMP et les noms de figures (FEET RIDE, BACK FOOT, BEAK, COMBO…) ; « GO ! »
+# devient « À toi ! », « C'est parti ! » ou « Partez ! ». Le relâchement du
+# PUMP se dit « Relâche ! » ; « Lâche ! » reste pour le grappin.
+# Ce qui a changé dans ce fichier (avant → après) :
+#   « "Pompe" + NNBSP + "!" »
+#     → « "Pump" + NNBSP + "!" »
+#   « "text": "Tourne !" »
+#     → « "text": "Vrille !" »
+#   « {"when": "after_trick", "action": "trix", "text": "Encore !"} »
+#     → « {"when": "after_trick", "action": "trix", "text": "Encore une !"} »
+#   « stage.big("GO" + NNBSP + "!", String(TRIALS[belt].text) + ", sans aide" »
+#     → « stage.big("À toi" + NNBSP + "!", String(TRIALS[belt].text) + ", sans aide" »
+#   « "Ton bandeau change de couleur." »
+#     → « "Le Maître s'incline." »
 const STEPS := {
 	"jaune": [
 		{"key": "figure", "title": "FIGURE", "need": 1, "help": "full",
@@ -65,16 +86,16 @@ const STEPS := {
 		{"key": "figure", "title": "3 FIGURES", "need": 3, "help": "text",
 			"prompts": [{"when": "rise", "action": "trix", "text": "Figure !"}]},
 		{"key": "spin", "title": "VRILLE", "need": 1, "help": "full",
-			"prompts": [{"when": "rise", "action": "rotate_horaire", "text": "Tourne !", "sustain": true}]},
+			"prompts": [{"when": "rise", "action": "rotate_horaire", "text": "Vrille !", "sustain": true}]},
 	],
 	"orange": [
 		{"key": "combo2", "title": "FIGURE + VRILLE", "need": 1, "help": "full",
 			"prompts": [{"when": "rise", "action": "trix", "text": "Figure !"},
-				{"when": "in_trick", "action": "rotate_horaire", "text": "Tourne !", "sustain": true}]},
+				{"when": "in_trick", "action": "rotate_horaire", "text": "Vrille !", "sustain": true}]},
 		{"key": "combo3", "title": "COMBO ×3", "need": 1, "help": "text",
 			"prompts": [{"when": "rise", "action": "trix", "text": "Figure !"},
-				{"when": "in_trick", "action": "rotate_horaire", "text": "Tourne !"},
-				{"when": "after_trick", "action": "trix", "text": "Encore !"}]},
+				{"when": "in_trick", "action": "rotate_horaire", "text": "Vrille !"},
+				{"when": "after_trick", "action": "trix", "text": "Encore une !"}]},
 		{"key": "both", "title": "DES DEUX CÔTÉS", "need": 2, "help": "text",
 			"prompts": [{"when": "rise", "action": "trix", "text": "Combo !"}]},
 	],
@@ -112,7 +133,7 @@ var _prompt_i := 0              # prochaine invite de ce saut
 var _air_t := 0.0               # s depuis que Pinpouin a quitté le sol
 var _next_t := -1.0             # compte à rebours avant l'atelier suivant
 var _welcome_t := 0.0
-var _pump_hint := false         # « Pompe ! » déjà montré au départ
+var _pump_hint := false         # « Pump ! » déjà montré au départ ([TEXTES 2.31] avant : « Pompe ! »)
 var _trial_on := false
 var _trial_count := 0
 var _belt_done := false         # ceinture obtenue (le half-pipe est libre ensuite)
@@ -184,7 +205,7 @@ func _physics_process(delta: float) -> void:
 	# de 20°, pas en retombant sur le deck au départ)
 	if not _pump_hint and _player.is_on_ground and _player._velocity.y > 150.0 and absf(_player.rotation) > 0.35:
 		_pump_hint = true
-		prompt.show_prompt("pump", "Pompe" + NNBSP + "!", "press", false, {"text_only": true})
+		prompt.show_prompt("pump", "Pump" + NNBSP + "!", "press", false, {"text_only": true})
 	# atelier suivant après une réussite (laisser lire l'éclat)
 	if _next_t > 0.0:
 		_next_t -= delta
@@ -384,7 +405,7 @@ func _start_trial() -> void:
 	counter.set_goal(String(TRIALS[belt].goal), int(TRIALS[belt].need))
 	stage.set_tracker(_steps.size(), _steps.size() + 1, "ÉPREUVE", _done_list(_steps.size()))
 	bubble.cheer()
-	stage.big("GO" + NNBSP + "!", String(TRIALS[belt].text) + ", sans aide", 1.6, TutoStage.GREEN)
+	stage.big("À toi" + NNBSP + "!", String(TRIALS[belt].text) + ", sans aide", 1.6, TutoStage.GREEN)
 	print("[DOJO HP] épreuve : ", TRIALS[belt].text)
 
 
@@ -452,7 +473,7 @@ func _win() -> void:
 	cfg.save(RaceManager.CONFIG_PATH)
 	counter.set_goal("", 0)
 	stage.hide_tracker()
-	stage.big("Ceinture %s" % belt + NNBSP + "!", "Ton bandeau change de couleur.", 2.6, TutoStage.GREEN)
+	stage.big("Ceinture %s" % belt + NNBSP + "!", "Le Maître s'incline.", 2.6, TutoStage.GREEN)
 	# [DOJO 2.30] l'arrivée apparaît (halo jaune) : on peut sortir par là
 	if _gate is Node2D and is_instance_valid(_gate):
 		_gate.visible = true

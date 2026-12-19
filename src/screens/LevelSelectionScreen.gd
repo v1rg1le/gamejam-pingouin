@@ -370,14 +370,27 @@ func _on_quit_pressed(b: Button) -> void:
 var _page := "hub"                 # page ouverte (copie de Menu21.solo_page, gardée entre deux courses)
 var _ui21: Dictionary = {}         # squelette de l'écran (Menu21.screen)
 var _cards21: Array = []           # cartes de la page affichée
+# [CEINTURES 2.31] Demande de l'équipe (19/12) : « l'option Chill et Score ne
+# doit être disponible que dans le menu Niveaux et Glisse libre, pas dans le
+# tuto ». La bascule CHILL / SCORE (en haut à droite) est donc cachée sur le
+# hub et sur la page du dojo. À la place, la page du dojo montre en haut à
+# droite la ceinture la plus haute obtenue : c'est le SEUL endroit où elle se
+# voit désormais (« on ne verra que dans le dojo la ceinture la plus haute
+# acquise », le bandeau sur Pinpouin est retiré).
+var _mode21: Control = null        # la bascule CHILL / SCORE (Menu21.mode_toggle)
+var _rank21: Control = null        # badge « Ta ceinture » (page du dojo seulement)
 
 
 func _build_menu21() -> void:
 	Menu21.background(self)
 	_ui21 = Menu21.screen(self, "Solo")
-	(_ui21.header_right as Control).add_child(Menu21.mode_toggle(func(_m):
+	# [CEINTURES 2.31] on garde la bascule dans une variable : elle n'est plus
+	# montrée que sur les pages « niveaux » et « libre » (voir _show_page).
+	#   avant : « (_ui21.header_right as Control).add_child(Menu21.mode_toggle(func(_m): … )) »
+	_mode21 = Menu21.mode_toggle(func(_m):
 		_refresh_mode()          # anciens boutons (masqués), gardés à jour
-		_show_page(_page)))      # records / médailles / textes des cartes
+		_show_page(_page))       # records / médailles / textes des cartes
+	(_ui21.header_right as Control).add_child(_mode21)
 	Menu21.nav_bar(_ui21.footer_left, _go_back)
 	# page d'arrivée : celle d'avant (après une course), sinon le hub
 	_page = Menu21.solo_page
@@ -397,6 +410,16 @@ func _show_page(page: String) -> void:
 		c.queue_free()
 	_cards21.clear()
 	_hub_free()   # [SOLO 2.19] la démo plein écran n'existe que sur le hub
+	# [CEINTURES 2.31] Chill / Score seulement pour les courses et la glisse libre
+	if _mode21 != null and is_instance_valid(_mode21):
+		_mode21.visible = page in ["niveaux", "libre"]
+	# [CEINTURES 2.31] badge de la plus haute ceinture : seulement au dojo
+	if _rank21 != null and is_instance_valid(_rank21):
+		_rank21.queue_free()
+	_rank21 = null
+	if page == "dojo":
+		_rank21 = _dojo_rank_badge()
+		(_ui21.header_right as Control).add_child(_rank21)
 	var score_mode: bool = Settings.game_mode == Settings.MODE_SCORE
 	match page:
 		"hub":
@@ -780,6 +803,80 @@ func _build_dojo(body: Control) -> void:
 	(_ui21.footer_right as Control).add_child(Menu21.hint_label("Rien n'est verrouillé : le Maître conseille seulement l'ordre.", 17, false))
 	var first: Array = Menu21.DOJO_BELTS[maxi(next_i, 0)]
 	_dojo_show(first, _dojo_launch.bind(String(first[0]), String(first[5])) if String(first[5]) != "" else Callable())
+
+
+## [CEINTURES 2.31] Indice (dans Menu21.DOJO_BELTS) de la plus haute ceinture
+## obtenue, -1 si aucune. L'Entrée (le tuto, indice 0) n'est pas une ceinture.
+## « La plus haute » = la plus loin dans l'ordre du dojo (blanche → noire),
+## pas la dernière obtenue : rien n'est verrouillé, on peut les faire dans le
+## désordre.
+static func highest_belt_index() -> int:
+	var cfg := ConfigFile.new()
+	cfg.load(RaceManager.CONFIG_PATH)
+	var best := -1
+	for i in range(1, Menu21.DOJO_BELTS.size()):
+		if bool(cfg.get_value(Menu21.DOJO_SECTION, String(Menu21.DOJO_BELTS[i][0]), false)):
+			best = i
+	return best
+
+
+## [CEINTURES 2.31] Badge du haut à droite de la page du dojo : une petite
+## ceinture dessinée (aucun nouvel asset) à la couleur de la plus haute
+## ceinture obtenue, « TA CEINTURE » et son nom. Sans ceinture : « Pas encore »
+## avec une ceinture grise.
+func _dojo_rank_badge() -> PanelContainer:
+	var i := highest_belt_index()
+	var holder := PanelContainer.new()
+	holder.name = "TaCeinture"
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(Menu21.PANEL_DARK, 0.92)
+	sb.border_color = Color(Menu21.MUTE, 0.45)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(22)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 20
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	holder.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(h)
+	# la ceinture dessinée (même dessin que sur les cartes, en plus petit)
+	var colr: Color = Menu21.DOJO_BELTS[i][2] if i >= 0 else Color(Menu21.MUTE, 0.5)
+	var band := Control.new()
+	band.custom_minimum_size = Vector2(64, 40)
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	band.draw.connect(func():
+		var w := 56.0
+		var x0 := (band.size.x - w) * 0.5
+		var y0 := band.size.y * 0.5 - 9.0
+		var edge := Color(0.02, 0.03, 0.08) if colr.v > 0.3 else Color(0.6, 0.62, 0.7)
+		band.draw_rect(Rect2(x0 - 2, y0 - 2, w + 4, 14), edge)
+		band.draw_rect(Rect2(x0, y0, w, 10), colr)
+		var mid := band.size.x * 0.5
+		band.draw_colored_polygon(PackedVector2Array([Vector2(mid - 3, y0 + 9), Vector2(mid - 12, y0 + 24), Vector2(mid - 4, y0 + 24)]), colr)
+		band.draw_colored_polygon(PackedVector2Array([Vector2(mid + 3, y0 + 9), Vector2(mid + 12, y0 + 24), Vector2(mid + 4, y0 + 24)]), colr))
+	h.add_child(band)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", -2)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(v)
+	var k := Label.new()
+	k.text = "TA CEINTURE"
+	k.add_theme_font_size_override("font_size", 14)
+	k.add_theme_color_override("font_color", Menu21.MUTE)
+	v.add_child(k)
+	var n := Label.new()
+	n.text = String(Menu21.DOJO_BELTS[i][1]) if i >= 0 else "Pas encore"
+	n.add_theme_font_override("font", Menu21.FONT_BOLD)
+	n.add_theme_font_size_override("font_size", 24)
+	v.add_child(n)
+	for l in [k, n]:
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return holder
 
 
 ## [DOJO 2.22] Une carte de ceinture : bandeau dessiné, « CEINTURE », nom,

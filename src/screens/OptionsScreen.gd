@@ -549,9 +549,12 @@ func _build_tabs() -> void:
 	var trick_choice := OptionButton.new()
 	trick_choice.name = "TrickChoice"
 	trick_choice.custom_minimum_size = Vector2(0, 40)
-	trick_choice.add_item("Au hasard (normal)", 0)
+	# [CEINTURES 2.31] la Toupie est maintenant la figure par défaut : « (normal) »
+	# passe de « Au hasard » à « Toupie ».
+	#   avant : « trick_choice.add_item("Au hasard (normal)", 0) »
+	trick_choice.add_item("Au hasard", 0)
 	for i in Settings.TRICKS.size():
-		trick_choice.add_item(Settings.TRICKS[i][1], i + 1)
+		trick_choice.add_item(Settings.TRICKS[i][1] + (" (normal)" if i == 0 else ""), i + 1)
 	trick_choice.select(Settings.fixed_trick + 1)
 	trick_choice.item_selected.connect(func(index): Settings.set_option("fixed_trick", trick_choice.get_item_id(index) - 1))
 

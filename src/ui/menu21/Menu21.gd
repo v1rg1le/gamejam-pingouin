@@ -989,9 +989,32 @@ const DOJO_SECTION := "dojo"
 const DOJO_HALF_PIPE := "res://src/levels/LevelDojoHalfPipe.tscn"
 ## [DOJO 2.30] niveau des ceintures verte, bleue et noire (piste en zones, PisteDojo.gd)
 const DOJO_PISTE := "res://src/levels/LevelDojoPiste.tscn"
+# [TEXTES 2.31] Réécriture des textes du tuto et du dojo (demande de l'équipe,
+# 19/12 : « retravaille les textes des tuto comme un vrai pro », « Pompe ne doit
+# pas être dit, juste Pump ; s'il y a des mots anglais, on les utilise pour une
+# figure ou le Pump »). Règles suivies (charte d'écriture du 18/12) : phrases
+# courtes et simples, tutoiement, consignes à l'impératif, l'aide dit QUOI
+# FAIRE (pas ce qui a raté), « ! » seulement pour un moment court, espace fine
+# insécable avant ! ? : ; (typographie française). Le seul anglais restant :
+# PUMP et les noms de figures (FEET RIDE, BACK FOOT, BEAK, COMBO…) ; « GO ! »
+# devient « À toi ! », « C'est parti ! » ou « Partez ! ». Le relâchement du
+# PUMP se dit « Relâche ! » ; « Lâche ! » reste pour le grappin.
+# Ce qui a changé dans ce fichier (avant → après) :
+#   « "Glisser, PUMP · Saut",⏎ "Pompe dans les descentes, saute les crevasses, puis le grand saut et une course d'une minute." »
+#     → « "PUMP · Saut",⏎ "PUMP dans les descentes, sauts au-dessus des crevasses, puis une course d'une minute." »
+#   « "Figure · puis Vrille" »
+#     → « "Figure · Vrille" »
+#   « "ORANGE", Color(1.0, 0.59, 0.24), "Combo" »
+#     → « "ORANGE", Color(1.0, 0.59, 0.24), "COMBO" »
+#   « "Feet ride · Beak" »
+#     → « "FEET RIDE · BEAK" »
+#   « "Back foot" »
+#     → « "BACK FOOT" »
+#   « "Beak ride · Plongeon" »
+#     → « "BEAK RIDE · Plongeon" »
 const DOJO_BELTS := [
-	["entree", "ENTRÉE", Color(0.59, 0.78, 0.94), "Glisser, PUMP · Saut",
-		"Pompe dans les descentes, saute les crevasses, puis le grand saut et une course d'une minute.", TUTORIAL],   # [DOJO 2.23] nouveau tuto ; avant : « 3 ateliers avec le Maître (PUMP, saut, petit trou), puis une course. »
+	["entree", "ENTRÉE", Color(0.59, 0.78, 0.94), "PUMP · Saut",
+		"PUMP dans les descentes, sauts au-dessus des crevasses, puis une course d'une minute.", TUTORIAL],   # [DOJO 2.23] nouveau tuto ; avant : « 3 ateliers avec le Maître (PUMP, saut, petit trou), puis une course. »
 	# [DOJO 2.23] la blanche a son niveau : le tuto lancé avec
 	# BateauGenerator.dojo_belt = "blanche" (même scène, autres ateliers)
 	["blanche", "BLANCHE", Color(0.96, 0.96, 0.96), "Grappin",
@@ -1004,18 +1027,18 @@ const DOJO_BELTS := [
 	# Avant : « Petit et grand tremplin. L'épreuve : 3 vrilles en 60 s dans le
 	# half-pipe. » et « Figure + vrille, combo ×3, combo depuis le balancier.
 	# L'épreuve : au half-pipe. » (pas de niveau : « bientôt »).
-	["jaune", "JAUNE", Color(1.0, 0.847, 0.29), "Figure · puis Vrille",
+	["jaune", "JAUNE", Color(1.0, 0.847, 0.29), "Figure · Vrille",
 		"Figure, 3 figures, vrille, dans un grand half-pipe. L'épreuve : 3 vrilles en 60 s.", DOJO_HALF_PIPE],
-	["orange", "ORANGE", Color(1.0, 0.59, 0.24), "Combo",
+	["orange", "ORANGE", Color(1.0, 0.59, 0.24), "COMBO",
 		"Figure + vrille, combo ×3, un combo sur chaque mur. L'épreuve : 3 combos ×3 en 90 s.", DOJO_HALF_PIPE],
 	# [DOJO 2.30] verte, bleue, noire ont leur niveau : une piste en zones
 	# (plat, bosses lisses, bosses dures), PisteDojo.belt dit laquelle jouer
 	# (plan 11b). Avant : « bientôt ».
-	["verte", "VERTE", Color(0.43, 0.78, 0.47), "Feet ride · Beak",
+	["verte", "VERTE", Color(0.43, 0.78, 0.47), "FEET RIDE · BEAK",
 		"Se poser debout, puis sur le bec, sur le plat puis dans les bosses. L'épreuve : alterner les deux, 6 fois.", DOJO_PISTE],
-	["bleue", "BLEUE", Color(0.35, 0.59, 0.9), "Back foot",
+	["bleue", "BLEUE", Color(0.35, 0.59, 0.9), "BACK FOOT",
 		"Tenir l'équilibre 1 puis 2 s, puis dans les bosses. L'épreuve : 3 s dans les bosses dures.", DOJO_PISTE],
-	["noire", "NOIRE", Color(0.16, 0.16, 0.19), "Beak ride · Plongeon",
+	["noire", "NOIRE", Color(0.16, 0.16, 0.19), "BEAK RIDE · Plongeon",
 		"Turbo sur le bec, plonger dans les bosses. L'épreuve : battre le fantôme du Maître.", DOJO_PISTE],
 ]
 

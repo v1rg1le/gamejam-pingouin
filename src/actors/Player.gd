@@ -541,7 +541,12 @@ func _ready():
 	add_child(aim)
 	# [DOJO 2.23] bandeau de la dernière ceinture obtenue (HeadBand.gd ; rien
 	# sans ceinture : le bandeau noir d'origine reste tel quel)
-	HeadBand.attach(self)
+	# [CEINTURES 2.31] Décision de l'équipe (19/12) : « on oublie de changer de
+	# couleur, enlève le bandeau aussi […] Seul le Pinpouin original reste ».
+	# Plus aucun dessin par-dessus le pingouin : la ceinture obtenue ne se voit
+	# plus que dans le dojo (badge « Ta ceinture » de LevelSelectionScreen).
+	# HeadBand.gd reste dans le projet (rien de supprimé), simplement plus branché.
+	#   avant : « HeadBand.attach(self) »
 	SwingGuide.attach(self)   # [CEINTURE 2.26] schéma du balancier (caché sauf dans le dojo / F2)
 	# [MIGRATION GODOT 4.7] Reproduire la physique de Godot 3 :
 	# - MOTION_MODE_FLOATING = pas de notion de "sol" moteur (le jeu utilise ses

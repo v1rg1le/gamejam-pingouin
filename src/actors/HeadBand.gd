@@ -19,6 +19,11 @@ extends Node2D
 #  (la dernière ceinture obtenue), couleur prise dans Menu21.DOJO_BELTS.
 #  Aucune ceinture : rien n'est dessiné (le bandeau noir d'origine reste).
 #  Dessins provisoires : Lorem peut faire de vraies images plus tard.
+#
+#  [CEINTURES 2.31] PLUS BRANCHÉ : l'équipe a décidé (19/12) que seul le
+#  Pinpouin d'origine reste (ni bandeau, ni masque de couleur). Player.gd
+#  n'appelle plus attach() ; refresh_all() ne trouve donc plus rien à
+#  rafraîchir (sans danger). Le fichier est gardé, rien n'est supprimé.
 # =============================================================================
 
 const BEAK_COLOR := Color8(255, 164, 47)

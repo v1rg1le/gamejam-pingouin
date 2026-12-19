@@ -78,6 +78,21 @@ const SORTIE_LEN := 3000.0        ## zone de sortie (l'arrivée aux 50 %)
 ##   zone  : genre de zone posé tant que l'atelier n'est pas réussi ;
 ##   need  : nombre de réussites ; help : "full" (ralenti + touche) / "text" ;
 ##   prompts : invites, dans l'ordre, rejouées à chaque saut (voir _moment).
+# [TEXTES 2.31] Réécriture des textes du tuto et du dojo (demande de l'équipe,
+# 19/12 : « retravaille les textes des tuto comme un vrai pro », « Pompe ne doit
+# pas être dit, juste Pump ; s'il y a des mots anglais, on les utilise pour une
+# figure ou le Pump »). Règles suivies (charte d'écriture du 18/12) : phrases
+# courtes et simples, tutoiement, consignes à l'impératif, l'aide dit QUOI
+# FAIRE (pas ce qui a raté), « ! » seulement pour un moment court, espace fine
+# insécable avant ! ? : ; (typographie française). Le seul anglais restant :
+# PUMP et les noms de figures (FEET RIDE, BACK FOOT, BEAK, COMBO…) ; « GO ! »
+# devient « À toi ! », « C'est parti ! » ou « Partez ! ». Le relâchement du
+# PUMP se dit « Relâche ! » ; « Lâche ! » reste pour le grappin.
+# Ce qui a changé dans ce fichier (avant → après) :
+#   « "after": "Petits coups" »
+#     → « "after": "Par petites touches" »
+#   « stage.big("GO" + NNBSP + "!", "", 0.9, TutoStage.GREEN) »
+#     → « stage.big("Partez" + NNBSP + "!", "", 0.9, TutoStage.GREEN) »
 const STEPS := {
 	"verte": [
 		{"key": "feet", "title": "FEET RIDE", "zone": "plat", "need": 1, "help": "full",
@@ -95,14 +110,14 @@ const STEPS := {
 		{"key": "bf", "secs": 1.0, "title": "BACK FOOT 1 s", "zone": "plat", "need": 1, "help": "full",
 			"prompts": [{"when": "jump_flat", "action": "jump", "text": "Saute !"},
 				{"when": "land_soon", "action": "rotate_trigo", "text": "Bec en l'air", "hold": true},
-				{"when": "on_feet", "action": "rotate_trigo", "text": "Penche", "after": "Petits coups"}]},
+				{"when": "on_feet", "action": "rotate_trigo", "text": "Penche", "after": "Par petites touches"}]},
 		{"key": "bf", "secs": 2.0, "title": "BACK FOOT 2 s", "zone": "plat", "need": 1, "help": "text",
 			"prompts": [{"when": "jump_flat", "action": "jump", "text": "Saute !"},
 				{"when": "on_feet", "action": "rotate_trigo", "text": "Penche"}]},
 		{"key": "bf", "secs": 1.0, "in_zone": "bosses", "title": "SUR LES BOSSES", "zone": "bosses", "need": 1, "help": "text",
 			"prompts": [{"when": "on_feet", "action": "rotate_trigo", "text": "Penche"}]},
 		{"key": "bf", "secs": 1.5, "in_zone": "dur_bleue", "title": "BOSSES DURES", "zone": "dur_bleue", "need": 1, "help": "full",
-			"prompts": [{"when": "on_feet", "action": "rotate_trigo", "text": "Penche", "after": "Petits coups"}]},
+			"prompts": [{"when": "on_feet", "action": "rotate_trigo", "text": "Penche", "after": "Par petites touches"}]},
 	],
 	"noire": [
 		{"key": "beakride", "secs": 1.5, "title": "BEAK RIDE", "zone": "plat", "need": 1, "help": "full",
@@ -851,7 +866,7 @@ func _update_race(delta: float, px: float) -> void:
 			_ghost_done = false
 			_race_end_shown = false
 			_spawn_ghost()
-			stage.big("GO" + NNBSP + "!", "", 0.9, TutoStage.GREEN)
+			stage.big("Partez" + NNBSP + "!", "", 0.9, TutoStage.GREEN)
 			print("[DOJO PISTE] course : départ")
 		return
 	_race_t += delta

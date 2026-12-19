@@ -161,7 +161,11 @@ var _fps_frames := 0
 var _fps_worst := 0.0                # image la plus longue de la demi-seconde (ms)
 ## [DEV 1.72] Figure de la touche FIGURE : -1 = au hasard (comme avant),
 ## sinon l'indice dans TRICKS. Onglet « Développeur ».
-var fixed_trick: int = -1
+## [CEINTURES 2.31] « Je veux que la figure par défaut soit la toupie »
+## (équipe, 19/12) : par défaut 0 = TRICKS[0] = « Toupie » (trick_spin).
+## « Au hasard » reste au choix dans l'onglet Développeur.
+##   avant : « var fixed_trick: int = -1 »
+var fixed_trick: int = 0
 ## Les figures du jeu (animations de Player.tscn) et leur nom affiché (mêmes
 ## noms que TrickScore.gd). L'ordre sert d'indice pour fixed_trick.
 # [CHUTE PHYSIQUE 2.14] « Boule » retirée (son dessin sert à la chute)
@@ -346,7 +350,8 @@ func _load_options() -> void:
 		show_coefs = bool(cfg.get_value("options", "show_coefs", false))
 		show_fps = bool(cfg.get_value("options", "show_fps", false))   # [SORTIE 1.93]
 		old_hook = bool(cfg.get_value("options", "old_hook", false))   # [GRAPPIN SPEEDRUNNERS 2.25]
-		fixed_trick = clampi(int(cfg.get_value("options", "fixed_trick", -1)), -1, TRICKS.size() - 1)
+		# [CEINTURES 2.31] valeur par défaut : la Toupie (0) ; avant : -1 (au hasard)
+		fixed_trick = clampi(int(cfg.get_value("options", "fixed_trick", 0)), -1, TRICKS.size() - 1)
 		# [FOND 1.75] thèmes du fond (par défaut : falaise sans fond + nuit étoilée)
 		bg_glacier_theme = clampi(int(cfg.get_value("options", "bg_glacier_theme", 1)), 0, BG_GLACIER_THEMES.size() - 1)
 		bg_sky_theme = clampi(int(cfg.get_value("options", "bg_sky_theme", 1)), 0, BG_SKY_THEMES.size() - 1)
@@ -373,6 +378,12 @@ func is_chill() -> bool:
 	# Chill / Score du joueur n'est pas modifié : il retrouve son mode après.
 	if is_tutorial_scene():
 		return true
+	# [CEINTURES 2.31] « l'option Chill et Score ne doit être disponible que
+	# dans le menu Niveaux et Glisse libre, pas dans le tuto » (équipe, 19/12) :
+	# les niveaux des ceintures (half-pipe jaune / orange, piste verte / bleue /
+	# noire) font partie du tuto, ils se jouent donc toujours en Chill aussi.
+	if is_dojo_scene():
+		return true
 	return game_mode == MODE_CHILL
 
 
@@ -382,6 +393,16 @@ func is_tutorial_scene() -> bool:
 		return false
 	var sc := get_tree().current_scene
 	return sc != null and sc.scene_file_path.get_file().get_basename() == RaceManager.TUTO_LEVEL
+
+
+## [CEINTURES 2.31] Vrai si la scène en cours est un niveau de ceinture du
+## dojo (LevelDojoHalfPipe ou LevelDojoPiste). La ceinture blanche, elle, se
+## joue dans LevelBateau : is_tutorial_scene() la couvre déjà.
+func is_dojo_scene() -> bool:
+	if not is_inside_tree():
+		return false
+	var sc := get_tree().current_scene
+	return sc != null and sc.scene_file_path.get_file().get_basename() in ["LevelDojoHalfPipe", "LevelDojoPiste"]
 
 
 ## Change un réglage, l'applique et le mémorise.
