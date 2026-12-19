@@ -84,7 +84,12 @@ var fish_res = preload("res://src/levels/parts/StaticBody2DFish.tscn")   # [TUTO
 ## et petit trou à sauter (positions depuis la ligne de départ). Le trou est
 ## loin des tremplins : un vol de tremplin (~3000 px) ne doit pas finir dedans.
 @export var final_length: int = 17000
-@export var final_ramps: Array[int] = [1500, 7600, 12600]
+# [DOJO 2.22] plus de tremplins dans la course finale (demande de l'équipe,
+# 18/12 : « enlève les tremplins en l'air, ils ne sont pas utiles »). Ceux
+# d'après le petit trou flottaient même au-dessus de la piste : ils étaient
+# posés avant le morceau d'après le trou, sur une hauteur devinée. La liste
+# reste réglable (même nom) ; avant : [1500, 7600, 12600].
+@export var final_ramps: Array[int] = []
 @export var final_gap_at: int = 5300
 @export var final_gap_length: int = 520
 @export var final_gap_drop: int = 260
@@ -371,6 +376,30 @@ const SLIDE_DROP := 450.0        # [TUTO 2.10] toboggan de secours : px sous le 
 const SLIDE_ANGLE_DEG := 14.0    # [TUTO 2.10] … pente du toboggan
 const SLIDE_PAST := 500.0        # [TUTO 2.10] … il finit SLIDE_PAST px après le bout de l'atelier
 const SLIDE_THICK := 120.0       # [TUTO 2.10] … épaisseur
+# -----------------------------------------------------------------------------
+#  [DOJO 2.22] COULOIR + AIGUILLAGE (vidéo de l'équipe du 18/12 : « le niveau
+#  à la suite est généré quand Pinpouin arrive en bout de course » : on voyait
+#  le BOUT de la piste, puis la suite apparaître d'un coup).
+#  Maintenant, chaque atelier est posé AVEC un couloir de piste derrière lui
+#  (TRANSIT_LEN px). La suite (atelier suivant si réussi, copie de l'atelier
+#  si raté) est posée au bout du couloir, au plus tard quand ce bout va entrer
+#  dans l'écran (TutorialCoach.VIEW_MARGIN) : le joueur ne voit jamais de bout.
+#  PETIT TROU : réussi, Pinpouin finit l'autre bord puis saute une petite
+#  marche vers le bas ; tombé, le toboggan l'emmène : les deux chemins se
+#  rejoignent dans le même couloir (plus de copie posée sous la piste).
+# -----------------------------------------------------------------------------
+const TRANSIT_LEN := 2500.0      # [DOJO 2.22] longueur du couloir posé derrière chaque atelier
+const GAP_AFTER := 1200.0        # [DOJO 2.22] PETIT TROU : longueur de l'autre bord (avant la marche)
+const GAP_SLIDE_DROP := 330.0    # [DOJO 2.22] … toboggan : px sous le bord de départ du trou
+const GAP_SLIDE_K := 0.12        # [DOJO 2.22] … pente du toboggan (~7°, il garde l'élan sans trop descendre)
+const GAP_SLIDE_PAST := 300.0    # [DOJO 2.22] … il continue 300 px après la marche, puis le couloir
+## [DOJO 2.22] PETIT TROU : l'autre bord est GAP_RISE px PLUS HAUT que le bord
+## de départ. Mesuré au bot : avec le couloir (2 500 px de descente avant
+## l'atelier), Pinpouin arrivait assez vite pour passer les 420 px à plat
+## SANS sauter (le trou n'apprenait plus rien). Une marche de 70 px arrête
+## celui qui ne saute pas (il tape le bord et part dans le toboggan) ; un
+## saut (~150 px de haut) passe largement.
+const GAP_RISE := 70.0
 ## [TUTO 2.10] Mettre à true AVANT de charger le niveau pour avoir toute la
 ## piste d'un coup même avec le coach (outils hors projet : copie des niveaux).
 static var force_full := false
@@ -562,20 +591,38 @@ func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, 
 		var gx0: float = _tail.x
 		var g_edge_y: float = _tail.y
 		var gx1: float = gx0 + g_len
-		var g_after: float = maxf(1200.0, float(w.len) - g_before - g_len)
+		# [DOJO 2.22] autre bord plus court (GAP_AFTER) : au bout, une petite
+		# marche vers le bas rejoint le couloir commun ; avant :
+		# « maxf(1200.0, float(w.len) - g_before - g_len) » (2 780 px)
+		var g_after: float = GAP_AFTER if lazy else maxf(1200.0, float(w.len) - g_before - g_len)
 		# l'autre bord : un morceau de piste (même graine que l'ancienne piste à
 		# cet endroit) posé pour que sa surface commence à la hauteur du bord de
 		# départ, comme l'autre bord du balancier
 		var g_src: Array = _noise_src(ox0 + g_before + g_len)
 		var sol_g = _add_sol(Vector2(gx1, 0), int(g_after) + UNIT_SIZE, bump_height, ground_thickness, g_src[0], float(g_src[1]))
-		sol_g.position.y = g_edge_y - sol_g.map_height * sol_g._noise(0.0)
+		# [DOJO 2.22] bord d'arrivée GAP_RISE px plus haut (avant : à la même hauteur)
+		var g_rise: float = GAP_RISE if lazy else 0.0
+		sol_g.position.y = (g_edge_y - g_rise) - sol_g.map_height * sol_g._noise(0.0)
 		_segments.append({"x": gx1, "sol": sol_g})
 		_tail = {"x": gx1 + g_after, "y": surface_y(gx1 + g_after), "slope": _slope_at(gx1 + g_after),
 			"seed": g_src[0], "off": float(g_src[1]) + g_after}
-		gaps.append({"x": gx0, "len": g_len, "rise": 0.0})
+		gaps.append({"x": gx0, "len": g_len, "rise": g_rise})
 		w.x1 = _tail.x
 		w.hole_xy = Vector2(gx0, gx1)   # même clé que le balancier : TutorialCoach la lit
-		w.fail_exit = _add_slide(gx0 - 120.0, g_edge_y + SLIDE_DROP, w.x1 + SLIDE_PAST)
+		if lazy:
+			# [DOJO 2.22] toboggan doux qui devient le début du couloir commun :
+			# plus de « fail_exit » (la copie se pose au bout du couloir)
+			var sx1: float = w.x1 + GAP_SLIDE_PAST
+			var ex: Dictionary = _add_slide(gx0 - 120.0, g_edge_y + GAP_SLIDE_DROP, sx1, GAP_SLIDE_K)
+			# entre la marche et le bout du toboggan, « la piste » est le
+			# toboggan : surface_y doit le savoir (caméra, invites, chute).
+			# Segment de raccord sans dessin (droite : pentes égales aux bouts).
+			var sy0: float = slide_y(w.x1)
+			_segments.append({"x": w.x1, "link": true, "xa": w.x1, "ya": sy0, "xb": sx1, "yb": float(ex.y),
+				"ma": GAP_SLIDE_K * (sx1 - w.x1), "mb": GAP_SLIDE_K * (sx1 - w.x1)})
+			_tail = {"x": sx1, "y": float(ex.y), "slope": GAP_SLIDE_K, "seed": "", "off": 0.0, "thick": SLIDE_THICK}
+		else:
+			w.fail_exit = _add_slide(gx0 - 120.0, g_edge_y + SLIDE_DROP, w.x1 + SLIDE_PAST)
 	elif w.has("hole"):
 		# [TUTO 1.41] balancier : morceau d'avant le trou, trou, autre bord
 		var gap_len: float = float(swing_gap_length) - EASE_GAP_SHORT * ease
@@ -637,6 +684,14 @@ func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, 
 		_add_chimney(w)
 	# panneau d'entrée (décor seulement)
 	_add_sign(x0 + 250.0, label)
+	# [DOJO 2.22] le couloir derrière l'atelier (posé tout de suite : la piste
+	# ne s'arrête jamais devant Pinpouin). Relief : la suite de l'ancienne
+	# piste après cet atelier (recollé sans raccord quand c'est possible).
+	# Pas pour le balancier (sa copie part du toboggan, sous la piste : à
+	# revoir avec la ceinture blanche) ni sans coach (outils hors projet).
+	if lazy and not w.has("hole"):
+		_lay(_noise_src(ox0 + float(w.len)), TRANSIT_LEN, LINK_LEN)
+	w.transit_x1 = _tail.x   # [DOJO 2.22] bout du couloir = là où se pose la suite
 	w.exit = {"x": _tail.x, "y": _tail.y, "slope": _tail.slope}
 	instances.append(w)
 	print("[TUTO] atelier posé : %s (essai facilité %d) de x=%d à %d" % [w.key, ease, x0, w.x1])
@@ -646,8 +701,10 @@ func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, 
 ## [TUTO 2.10] Toboggan de secours sous le trou du balancier : de (xa, ya),
 ## pente SLIDE_ANGLE_DEG, jusqu'à x = xb. Renvoie son bout {x, y, slope} (le
 ## départ du raccord vers la copie de l'atelier).
-func _add_slide(xa: float, ya: float, xb: float) -> Dictionary:
-	var k := tan(deg_to_rad(SLIDE_ANGLE_DEG))
+func _add_slide(xa: float, ya: float, xb: float, slope := -1.0) -> Dictionary:
+	# [DOJO 2.22] `slope` (dy/dx) : pente choisie (toboggan du PETIT TROU) ;
+	# sinon SLIDE_ANGLE_DEG, comme avant
+	var k := tan(deg_to_rad(SLIDE_ANGLE_DEG)) if slope < 0.0 else slope
 	var top := PackedVector2Array()
 	var steps := int((xb - xa) / 64.0)
 	for i in steps + 1:

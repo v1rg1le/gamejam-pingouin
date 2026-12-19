@@ -381,7 +381,7 @@ func _build_menu21() -> void:
 	Menu21.nav_bar(_ui21.footer_left, _go_back)
 	# page d'arrivée : celle d'avant (après une course), sinon le hub
 	_page = Menu21.solo_page
-	if _page not in ["hub", "niveaux", "libre"]:
+	if _page not in ["hub", "niveaux", "libre", "dojo"]:   # [DOJO 2.22] + page du dojo
 		_page = "hub"
 	_show_page(_page)
 
@@ -407,6 +407,10 @@ func _show_page(page: String) -> void:
 			#   avant : « Menu21.set_header(_ui21, "Niveaux", "Courses avec une arrivée") »
 			Menu21.set_header(_ui21, "Niveaux", "Des courses avec une arrivée")
 			_build_races(body, score_mode)
+		"dojo":
+			# [DOJO 2.22] l'écran du dojo (le tuto en est l'Entrée)
+			Menu21.set_header(_ui21, "Dojo", "Le Maître t'attend. Une ceinture à la fois.")
+			_build_dojo(body)
 		"libre":
 			if score_mode:
 				# [TEXTES 2.20] relecture des textes (charte d'écriture, décision de l'équipe 18/12) : n°52
@@ -484,9 +488,15 @@ func _build_hub(body: Control, score_mode: bool) -> void:
 		{"title": "Niveaux", "button": "▶  NIVEAUX", "kind": "primary", "demo": "hub_niveaux", "thumb": "LevelGruyere",
 			"sub": ("%d courses : chrono, médailles, fantôme  ·  Or %d / %d" % [n_races, gold, n_races]) if score_mode else "%d courses avec une arrivée" % n_races,
 			"go": _show_page.bind("niveaux")},
-		{"title": "Tutoriel", "button": "★  TUTORIEL", "kind": "", "demo": "hub_tutoriel", "thumb": "LevelBateau",
-			"sub": ("Commence ici !  ·  " if not tuto_done else "") + "3 ateliers avec le Maître, puis une course",   # [DOJO 2.21] tuto court (PUMP, saut, petit trou) ; avant : 13 ateliers
-			"go": _launch.bind(Menu21.TUTORIAL)},
+		# [DOJO 2.22] demande de l'équipe (18/12) : le tuto est dans le dojo ;
+		# bouton « ★ DOJO » avec « (Tutoriel) » écrit en plus petit dessous,
+		# pour qu'un nouveau joueur trouve où commencer. Il ouvre la page du
+		# dojo (avant : lançait directement le tuto).
+		#   avant : « "title": "Tutoriel", "button": "★  TUTORIEL" »,
+		#   sous-titre 2.21 : « 3 ateliers avec le Maître, puis une course »
+		{"title": "Dojo", "button": "★  DOJO", "small": "(Tutoriel)", "kind": "", "demo": "hub_tutoriel", "thumb": "LevelBateau",
+			"sub": ("Commence ici !  ·  " if not tuto_done else "") + "Le tuto, puis 6 ceintures avec le Maître",
+			"go": _show_page.bind("dojo")},
 		{"title": "Défis figures" if score_mode else "Glisse libre", "button": "∞  " + ("DÉFIS FIGURES" if score_mode else "GLISSE LIBRE"), "kind": "", "demo": "hub_libre", "thumb": "LevelChill704",
 			"sub": "704, 917, Half-pipe  ·  ∞ Sans fin",
 			"go": _show_page.bind("libre")},
@@ -524,6 +534,8 @@ func _build_hub(body: Control, score_mode: bool) -> void:
 		var mo: Dictionary = _hub_modes[i]
 		var btn := Menu21.big_button(mo.button, "", mo.kind, Vector2(0, 86), 28)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if mo.has("small"):
+			_two_line_button(btn, String(mo.button), String(mo.small))   # [DOJO 2.22]
 		if i == 1:
 			btn.set_meta("level", Menu21.TUTORIAL)   # focus après le tuto
 		btn.pressed.connect(mo.go)
@@ -626,6 +638,202 @@ func _hub_free() -> void:
 	_hub_bg = null
 	_hub_video = null
 	_hub_index = -1
+
+
+## [DOJO 2.22] Bouton du hub sur deux lignes : le nom en grand et, dessous,
+## une petite ligne entre parenthèses (« ★ DOJO » / « (Tutoriel) »). Le texte
+## du bouton est vidé et remplacé par deux étiquettes centrées (même police
+## que les autres boutons ; elles laissent passer la souris).
+func _two_line_button(btn: Button, big: String, small: String) -> void:
+	btn.text = ""
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_FULL_RECT)
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", -4)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.add_child(col)
+	var a := Label.new()
+	a.text = big
+	a.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	a.add_theme_font_override("font", Menu21.FONT_BOLD)
+	a.add_theme_font_size_override("font_size", 28)
+	a.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(a)
+	var b := Label.new()
+	b.text = small
+	b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.add_theme_font_size_override("font_size", 17)
+	b.add_theme_color_override("font_color", Menu21.MUTE)
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(b)
+
+
+# --- [DOJO 2.22] page « dojo » ----------------------------------------------------
+# Maquette « 2-ecran-dojo » validée par l'équipe (18/12) : une rangée de 7
+# cartes (l'Entrée = le tuto, puis les ceintures blanche à noire), chacune
+# avec son bandeau de couleur, ses gestes et où on en est ; en bas, la carte
+# choisie en détail avec « ▶ ENTRER ». Rien n'est verrouillé : le Maître
+# conseille seulement l'ordre. Les ceintures sans niveau (pas encore
+# construites : Menu21.DOJO_BELTS, scène vide) disent « bientôt » et leur
+# bouton ENTRER est grisé. La ceinture blanche arrive en 2.23.
+var _dojo_title: Label = null       # nom de la carte choisie (panneau du bas)
+var _dojo_desc: Label = null        # sa phrase
+var _dojo_go: Button = null         # « ▶ ENTRER »
+var _dojo_go_cb := Callable()       # ce que fait ENTRER pour la carte choisie
+
+func _build_dojo(body: Control) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(RaceManager.CONFIG_PATH)
+	var tuto_done: bool = bool(cfg.get_value(TutorialCoach.DONE_SECTION, "done", false))
+	var spacer := Control.new()
+	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	spacer.size_flags_stretch_ratio = 0.35
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	body.add_child(spacer)
+	var row := HBoxContainer.new()
+	row.name = "Ceintures"
+	row.add_theme_constant_override("separation", 16)
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(row)
+	# la première carte « à faire » (qui a déjà un niveau) est mise en avant
+	var next_i := -1
+	for i in Menu21.DOJO_BELTS.size():
+		var belt: Array = Menu21.DOJO_BELTS[i]
+		var done: bool = tuto_done if belt[0] == "entree" else false
+		if not done and String(belt[5]) != "" and next_i < 0:
+			next_i = i
+	for i in Menu21.DOJO_BELTS.size():
+		var belt: Array = Menu21.DOJO_BELTS[i]
+		var path: String = belt[5]
+		var done: bool = tuto_done if belt[0] == "entree" else false
+		var status := "✔  obtenue" if done else ("▶  à toi !" if i == next_i else ("à faire" if path != "" else "bientôt"))
+		var c := _dojo_card(belt, i > 0, status, done, i == next_i)
+		if path != "":
+			c.set_meta("level", path)   # focus sur cette carte en revenant du tuto
+		var go: Callable = _launch.bind(path) if path != "" else Callable()
+		c.pressed.connect(func():
+			if path != "":
+				_launch(path)
+			else:
+				_dojo_show(belt, go))
+		c.focus_entered.connect(_dojo_show.bind(belt, go))
+		c.mouse_entered.connect(_dojo_show.bind(belt, go))
+		row.add_child(c)
+		_cards21.append(c)
+	# la carte choisie, en détail
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(Menu21.PANEL_DARK, 0.92)
+	sb.border_color = Color(Menu21.MUTE, 0.45)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(20)
+	sb.content_margin_left = 28
+	sb.content_margin_right = 20
+	sb.content_margin_top = 14
+	sb.content_margin_bottom = 14
+	panel.add_theme_stylebox_override("panel", sb)
+	body.add_child(panel)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 20)
+	panel.add_child(h)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_child(v)
+	_dojo_title = Label.new()
+	_dojo_title.add_theme_font_override("font", Menu21.FONT_BOLD)
+	_dojo_title.add_theme_font_size_override("font_size", 28)
+	v.add_child(_dojo_title)
+	_dojo_desc = Label.new()
+	_dojo_desc.add_theme_font_size_override("font_size", 19)
+	_dojo_desc.add_theme_color_override("font_color", Menu21.MUTE)
+	_dojo_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(_dojo_desc)
+	_dojo_go = Menu21.big_button("▶  ENTRER", "", "primary", Vector2(260, 70), 28)
+	_dojo_go.focus_mode = Control.FOCUS_NONE   # (au clavier / à la manette, on entre avec la carte elle-même)
+	_dojo_go.pressed.connect(func():
+		if _dojo_go_cb.is_valid():
+			_dojo_go_cb.call())
+	h.add_child(_dojo_go)
+	(_ui21.footer_right as Control).add_child(Menu21.hint_label("Rien n'est verrouillé : le Maître conseille seulement l'ordre.", 17, false))
+	var first: Array = Menu21.DOJO_BELTS[maxi(next_i, 0)]
+	_dojo_show(first, _launch.bind(first[5]) if String(first[5]) != "" else Callable())
+
+
+## [DOJO 2.22] Une carte de ceinture : bandeau dessiné, « CEINTURE », nom,
+## gestes (en jaune), et en bas où on en est. `hot` : la carte conseillée.
+func _dojo_card(belt: Array, is_belt: bool, status: String, done: bool, hot: bool) -> Button:
+	var c := Button.new()
+	c.custom_minimum_size = Vector2(150, 250)
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var col := VBoxContainer.new()
+	col.set_anchors_preset(Control.PRESET_FULL_RECT)
+	col.offset_top = 18
+	col.offset_bottom = -16
+	col.add_theme_constant_override("separation", 2)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.add_child(col)
+	# le bandeau (dessiné : aucun nouvel asset), noué au milieu
+	var band := Control.new()
+	band.custom_minimum_size = Vector2(0, 46)
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var colr: Color = belt[2]
+	band.draw.connect(func():
+		var w := minf(band.size.x * 0.62, 130.0)
+		var x0 := (band.size.x - w) * 0.5
+		var edge := Color(0.02, 0.03, 0.08) if colr.v > 0.3 else Color(0.6, 0.62, 0.7)
+		band.draw_rect(Rect2(x0 - 2, 6, w + 4, 18), edge)
+		band.draw_rect(Rect2(x0, 8, w, 14), colr)
+		var mid := band.size.x * 0.5
+		band.draw_colored_polygon(PackedVector2Array([Vector2(mid - 4, 22), Vector2(mid - 18, 44), Vector2(mid - 6, 44)]), colr)
+		band.draw_colored_polygon(PackedVector2Array([Vector2(mid + 4, 22), Vector2(mid + 18, 44), Vector2(mid + 6, 44)]), colr))
+	col.add_child(band)
+	var k := Label.new()
+	k.text = "CEINTURE" if is_belt else " "
+	k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	k.add_theme_font_size_override("font_size", 14)
+	k.add_theme_color_override("font_color", Menu21.MUTE)
+	col.add_child(k)
+	var n := Label.new()
+	n.text = String(belt[1])
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	n.add_theme_font_override("font", Menu21.FONT_BOLD)
+	n.add_theme_font_size_override("font_size", 24)
+	col.add_child(n)
+	var g := Label.new()
+	g.text = String(belt[3]).replace(" · ", "\n")
+	g.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	g.add_theme_font_override("font", Menu21.FONT_BOLD)
+	g.add_theme_font_size_override("font_size", 17)
+	g.add_theme_color_override("font_color", Menu21.YEL)
+	col.add_child(g)
+	var fill := Control.new()
+	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(fill)
+	var st := Label.new()
+	st.text = status
+	st.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	st.add_theme_font_override("font", Menu21.FONT_BOLD if (done or hot) else Menu21.FONT)
+	st.add_theme_font_size_override("font_size", 18)
+	st.add_theme_color_override("font_color", Color(0.55, 0.94, 0.59) if done else (Menu21.YEL if hot else Menu21.MUTE))
+	col.add_child(st)
+	for l in [k, n, g, st]:
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return c
+
+
+## [DOJO 2.22] Panneau du bas : la carte choisie, et ce que fait ENTRER.
+func _dojo_show(belt: Array, go: Callable) -> void:
+	if _dojo_title == null or not is_instance_valid(_dojo_title):
+		return
+	var head: String = ("Ceinture " + String(belt[1]).to_lower()) if belt[0] != "entree" else "Entrée, le tuto"
+	_dojo_title.text = "%s  ·  %s" % [head, String(belt[3]).replace(" · ", ", ")]
+	_dojo_desc.text = String(belt[4])
+	_dojo_go_cb = go
+	_dojo_go.disabled = not go.is_valid()
+	_dojo_go.text = "▶  ENTRER" if go.is_valid() else "Bientôt"
 
 
 # --- page « niveaux » -----------------------------------------------------------

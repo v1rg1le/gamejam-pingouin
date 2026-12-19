@@ -118,6 +118,11 @@ static func _draw_touch(ci: CanvasItem, g: Dictionary, t: float, a: float) -> vo
 		return
 	var c: Vector2 = spot.c
 	var r: float = spot.r
+	if g.get("plain", false):
+		# [DOJO 2.22] aide « texte seul » : seulement le bouton entouré qui bat
+		# (pas de doigt, pas d'étape, pas de joystick animé)
+		_draw_pulse_ring(ci, c, r, t, a)
+		return
 	if spot.joy:
 		_draw_joystick(ci, action, c, r, t, a)
 		_draw_step(ci, g, c + Vector2(-r - 6.0, -r - 6.0), a)
@@ -297,7 +302,8 @@ static func _draw_key(ci: CanvasItem, g: Dictionary, t: float, a: float) -> void
 		_round_rect(ci, Rect2(bar.position, Vector2(w * fill, bar.size.y)), 4.0 * s, Color(GOLD, a))
 	if mode == "release":
 		_arrow(ci, center + Vector2(w * 0.5 + 22.0 * s, 10.0 * s), center + Vector2(w * 0.5 + 22.0 * s, -h * 0.8), Color(GOLD, a), 6.0 * s)
-	_draw_step(ci, g, center + Vector2(-w * 0.5 - 26.0 * s, -h * 0.5), a)
+	if not g.get("plain", false):   # [DOJO 2.22] texte seul : pas de pastille d'étape
+		_draw_step(ci, g, center + Vector2(-w * 0.5 - 26.0 * s, -h * 0.5), a)
 
 
 ## Nom court d'une touche (le premier proposé : « Espace », « A », « RB »…).

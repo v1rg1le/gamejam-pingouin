@@ -522,6 +522,14 @@ func _draw_ring() -> void:
 	if _active:
 		if not text_only:   # [DOJO 2.21] texte seul : pas de geste dessiné
 			GestureArt.draw(_ring, g, t)
+		else:
+			# [DOJO 2.22] demande de l'équipe (18/12) : « montre aussi la touche
+			# pour le saut et le pump quand on lui demande de le faire ». Texte
+			# seul = le verbe + LA TOUCHE DESSINÉE (la vraie touche au clavier /
+			# à la manette, le bouton entouré qui bat au doigt), toujours sans
+			# ralenti, sans doigt ni geste (ceux-là viennent après 3 ratés).
+			g["plain"] = true
+			GestureArt.draw(_ring, g, t)
 		# LE verbe, au-dessus de Pinpouin (petit « pop » à l'apparition)
 		var k := clampf((now - _verb_ms) / 220.0, 0.0, 1.0)
 		var pop := 0.6 + 0.4 * ease(k, 0.35) + 0.08 * sin(k * PI)
@@ -532,9 +540,8 @@ func _draw_ring() -> void:
 		var at := Vector2(clampf(anchor.x, 160.0 * s, vs.x - 160.0 * s), vy)
 		at.y += sin(t * 5.0) * 3.0 * s
 		GestureArt.word(_ring, TutorialSign.resolve_text(_text), at, int(42 * s), GestureArt.GOLD, pop, int(12 * s))
-		if text_only and action != "":
-			# [DOJO 2.21] la touche, en petit sous le verbe (le geste n'est pas dessiné)
-			GestureArt.word(_ring, TutorialSign.resolve_text("{%s}" % action), at + Vector2(0, 40.0 * s), int(24 * s), Color(1, 1, 1, 0.95), 1.0, int(8 * s))
+		# [DOJO 2.22] (2.21 : la touche écrite en petit sous le verbe ; elle est
+		# maintenant dessinée par GestureArt, voir plus haut)
 	elif _hold_after and not text_only:   # [DOJO 2.21]
 		g["fill"] = clampf((now - _hold_ms) / 1000.0 / HOLD_GOAL, 0.0, 1.0)
 		GestureArt.draw(_ring, g, t)

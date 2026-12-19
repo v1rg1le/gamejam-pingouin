@@ -213,6 +213,12 @@ var _attempt := 0                     # [TUTO 2.10] essai en cours dans l'atelie
 var _attempt_failed := false          # [TUTO 2.10] cet essai a déjà été compté raté (un seul échec par essai)
 var _decide_t := -1.0                 # [TUTO 2.10] compte à rebours de la décision après le tremplin
 var _next_built_for := -1             # [TUTO 2.10] atelier pour lequel la suite est déjà posée
+## [DOJO 2.22] Aiguillage au bout du couloir : si le bout de la piste posée
+## arrive à moins de VIEW_MARGIN px du bord droit de l'écran et que l'atelier
+## n'est ni réussi ni déjà raté, on décide « raté » maintenant (la copie se
+## pose au bout du couloir, hors de l'écran). Avec un grand dézoom, la
+## décision vient juste un peu plus tôt ; le joueur ne voit jamais de bout.
+const VIEW_MARGIN := 400.0
 
 
 func _init() -> void:
@@ -343,6 +349,11 @@ func _physics_process(delta: float) -> void:
 			_fail("loop")
 			_loop_back()
 			return
+
+	# 2 quater. [DOJO 2.22] le bout du couloir va entrer dans l'écran : on
+	# aiguille maintenant (raté : la copie de l'atelier, au bout du couloir)
+	if generator.lazy and _index >= 0 and not _completed and _retry == null and _tail_in_view():
+		_retry_now("loop", false)
 
 	# 2 bis. [TUTO 2.10] décision après l'atterrissage du tremplin
 	if _decide_t > 0.0:
@@ -1530,6 +1541,17 @@ func _build_next() -> void:
 			workshops[_index + 1] = generator.build_workshop(workshops[_index + 1], 0, _label(_index + 1, 0))
 	else:
 		final_x = generator.build_final()
+
+
+## [DOJO 2.22] Le bout de la piste posée est-il presque dans l'écran (à moins
+## de VIEW_MARGIN px du bord droit visible) ?
+func _tail_in_view() -> bool:
+	var cam := get_viewport().get_camera_2d()
+	if cam == null:
+		return false
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var right: float = cam.get_screen_center_position().x + vs.x * 0.5 / cam.zoom.x
+	return right > float(generator._tail.x) - VIEW_MARGIN
 
 
 ## Falaises : le mur le plus proche devant (ou sous) Pinpouin.

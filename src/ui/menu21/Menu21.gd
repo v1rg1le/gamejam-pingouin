@@ -976,6 +976,28 @@ const FREE_RIDES := [
 ]
 const TUTORIAL := "res://src/levels/LevelBateau.tscn"
 const ENDLESS := "res://src/levels/LevelEndless.tscn"
+## [DOJO 2.22] Les cartes du dojo (maquette « 2-ecran-dojo » validée par
+## l'équipe le 18/12) : l'Entrée (le tuto) puis les 6 ceintures, dans l'ordre
+## conseillé par le Maître. Une ligne par carte :
+##   [clé, nom (MAJUSCULES), couleur du bandeau, gestes (lignes « · »),
+##    phrase de la carte détaillée, scène du niveau ("" = pas encore construit)].
+## Ajouter le niveau d'une ceinture = remplir sa scène ici (2.23 : la blanche).
+const DOJO_BELTS := [
+	["entree", "ENTRÉE", Color(0.59, 0.78, 0.94), "Glisser, PUMP · Saut",
+		"3 ateliers avec le Maître (PUMP, saut, petit trou), puis une course.", TUTORIAL],
+	["blanche", "BLANCHE", Color(0.96, 0.96, 0.96), "Grappin",
+		"Accroche, balancier, tire, cheminée. L'épreuve : 5 accroches sans tomber.", ""],
+	["jaune", "JAUNE", Color(1.0, 0.847, 0.29), "Figure · puis Vrille",
+		"Petit et grand tremplin. L'épreuve : 3 vrilles en 60 s dans le half-pipe.", ""],
+	["orange", "ORANGE", Color(1.0, 0.59, 0.24), "Combo",
+		"Figure + vrille, combo ×3, combo depuis le balancier. L'épreuve : au half-pipe.", ""],
+	["verte", "VERTE", Color(0.43, 0.78, 0.47), "Feet ride · Beak",
+		"Se poser debout, puis sur le bec. L'épreuve : alterner les deux.", ""],
+	["bleue", "BLEUE", Color(0.35, 0.59, 0.9), "Back foot",
+		"Tenir l'équilibre 1 à 3 s. L'épreuve : 3 s sans tomber.", ""],
+	["noire", "NOIRE", Color(0.16, 0.16, 0.19), "Beak ride · Plongeon",
+		"Turbo sur le bec et PUMP en l'air. L'épreuve : battre le fantôme du Maître.", ""],
+]
 
 
 ## Nom affiché d'un niveau du jeu ("" si inconnu).
