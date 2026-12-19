@@ -760,6 +760,10 @@ func _build_dojo(body: Control) -> void:
 	_dojo_desc.add_theme_color_override("font_color", Menu21.MUTE)
 	_dojo_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_dojo_desc)
+	# [DOJO 2.27] demande de l'équipe (19/12) : « pas de texte explicatif,
+	# juste le titre dans le dojo ». La phrase reste remplie (Menu21.DOJO_BELTS,
+	# rien de supprimé) mais n'est plus montrée sous le titre.
+	_dojo_desc.visible = false
 	_dojo_go = Menu21.big_button("▶  ENTRER", "", "primary", Vector2(260, 70), 28)
 	_dojo_go.focus_mode = Control.FOCUS_NONE   # (au clavier / à la manette, on entre avec la carte elle-même)
 	_dojo_go.pressed.connect(func():

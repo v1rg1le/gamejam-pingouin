@@ -348,6 +348,66 @@ var workshop_specs = [
 			{"action": "jump", "when": "gap:1", "text": "Saute !", "nokey": true},
 			{"action": "jump", "when": "gap:2", "text": "Saute !", "nokey": true}],
 		"hints": ["Saute avant le bord", "Prends ton envol !"]},
+	# -------------------------------------------------------------------------
+	# [CEINTURE 2.27] Nouveaux ateliers de la ceinture blanche (plan
+	# « 9-plan-vague-balancoire-ange » validé par l'équipe le 19/12). Ils
+	# remplacent la FALAISE et la CHEMINÉE dans la ceinture (ces deux-là
+	# restent plus haut dans la liste, rien n'est supprimé). Chacun est
+	# construit par sa propre fonction (_build_wave, _build_giant,
+	# _build_dive), avec des courbes calculées (_lay_points).
+	# LA VAGUE (« wave ») : PUMP dans une descente, puis un quart de pipe géant
+	# qui se raidit (0° → 85°, rayon r), un petit mur, la lèvre et un replat.
+	# Un bloc au-dessus du replat : quand Pinpouin ne monte presque plus,
+	# « Accroche », « Tire », « Lâche ! » au-dessus du replat. Réussi = posé
+	# sur le replat. Retombé en bas : remis avant la descente, et le bloc
+	# descend de block_down px (deux fois au plus).
+	{"key": "wave", "len": 0, "need": 1, "title": "LA VAGUE", "short": "VAGUE",
+		"wave": {"lead": 400.0, "descent": [1500.0, 211.0], "flat": 250.0, "r": 900.0, "deg": 85.0,
+			"wall": 240.0, "top": 1400.0, "block_up": 300.0, "block_in": 200.0, "block_down": 150.0,
+			"tail": [1500.0, 300.0]},
+		"text": "Monte, accroche, tire", "success": "Sur la crête !",
+		"prompts": [{"action": "pump", "when": "wave_descent", "text": "Pompe !", "hold": true},
+			{"action": "hook", "when": "wave_apex", "text": "Accroche", "hold": true, "step": 1, "slow": true},
+			{"action": "pull", "when": "hooked", "text": "Tire", "step": 2, "slow": true},
+			{"action": "hook", "when": "wave_over", "text": "Lâche\u202f!", "mode": "release", "step": 3}],
+		"hints": ["Pompe dans la descente", "Accroche quand tu ralentis"]},
+	# LA BALANÇOIRE GÉANTE (« giant ») : une petite montée qui ralentit, une
+	# corniche, le vide, un bloc très haut. La paroi d'en face est TAILLÉE le
+	# long de l'arc (demande de l'équipe : « comme je les fait au niveau de la
+	# trajectoire du grappin mais plus doux, qu'on ne soit pas ralenti dans la
+	# montée ») : en bas elle suit l'arc de la corde (marge `margin` px), plus
+	# haut elle se redresse moins vite (rayon × r2_k, max_deg au plus), puis
+	# une lèvre arrondie (lip_r) jusqu'au replat, exit_h px au-dessus du bas
+	# de l'arc. « Pompe en bas » à chaque passage pour monter plus haut,
+	# « Lâche ! » au-dessus du replat. Tombé : remis avant la corniche.
+	{"key": "giant", "len": 0, "need": 1, "swing_key": "giant", "title": "LA BALANÇOIRE", "short": "BALANÇOIRE",
+		"giant": {"lead": 300.0, "climb": [1400.0, -300.0], "edge_flat": 500.0, "up": 550.0, "dx": 600.0,
+			"margin": 40.0, "from_deg": 25.0, "mid_deg": 50.0, "r2_k": 1.5, "max_deg": 70.0, "lip_r": 350.0,
+			"exit_h": 600.0, "top": 900.0, "tail": [1500.0, 350.0]},
+		"text": "Pompe en bas pour monter", "success": "Là-haut !",
+		"prompts": [{"action": "hook", "when": "aim:giant", "text": "Accroche", "hold": true, "step": 1, "slow": true},
+			{"action": "pump", "when": "swing_bottom", "text": "Pompe en bas", "sub": "Pompe en bas = plus d'élan", "hold": true, "step": 2, "slow": true},
+			{"action": "hook", "when": "giant_over", "text": "Lâche\u202f!", "mode": "release", "step": 3, "slow": true}],
+		"hints": ["Pompe en bas !", "Lâche au-dessus du replat"]},
+	# LE SAUT DE L'ANGE (« dive ») : une descente pour prendre de la vitesse,
+	# un grand vide (gap) avec une arche de roche au milieu et le bloc pendu
+	# dessous (block : [dx, dy] depuis le bord), le bord d'arrivée `drop` px
+	# plus bas. On plonge, « Accroche », la chute devient un balancier,
+	# « Lâche ! » dans la zone rose (coup de fouet). Tombé : remis avant le bord.
+	{"key": "dive", "len": 0, "need": 1, "swing_key": "dive", "title": "SAUT DE L'ANGE", "short": "ANGE",
+		# Mesures recalculées (simulation, puis bot) : avec le vide de 2 000 px
+		# du plan, il fallait arriver à ~1 300 px/s ET s'accrocher tôt ; vu au
+		# bot (~800 px/s, corde ~400 px), le bord d'arrivée était hors de
+		# portée. Vide de 1 300 px, bord 150 px plus bas, bloc 650 px après le
+		# bord et 250 px au-dessus : de 700 à 1 600 px/s, lâché entre 25° et
+		# 50° (zone rose) on se pose de l'autre côté ; sans grappin, on tombe
+		# (au plus ~980 px de vol à 1 600 px/s).
+		"dive": {"lead": 300.0, "descent": [1600.0, 260.0], "edge_flat": 400.0, "gap": 1300.0, "drop": 150.0,
+			"block": [650.0, -250.0], "arch": [400.0, 900.0, 170.0, 130.0], "tail": [2600.0, 250.0]},
+		"text": "Plonge, accroche, lâche", "success": "Envolé\u202f!",
+		"prompts": [{"action": "hook", "when": "aim:dive", "text": "Accroche", "hold": true, "step": 1, "slow": true},
+			{"action": "hook", "when": "swing_release", "text": "Lâche\u202f!", "mode": "release", "step": 2, "slow": true}],
+		"hints": ["Accroche en plongeant", "Lâche en montant"]},
 ]
 
 ## [DOJO 2.21] L'ENTRÉE du dojo (le tuto) n'utilise plus que ces ateliers,
@@ -485,6 +545,10 @@ func _ready() -> void:
 		dojo_belt = ""
 	if BELT_KEYS.has(dojo_belt):
 		workshop_keys = BELT_KEYS[dojo_belt]
+	# [CEINTURE 2.27] outil de test (bots hors projet) : dojo_belt = "test:clé,clé"
+	# pose seulement ces ateliers (jamais utilisé par le jeu lui-même)
+	elif dojo_belt.begins_with("test:"):
+		workshop_keys = Array(dojo_belt.substr(5).split(","))
 	# 1. L'accueil : le début de l'ancienne piste (graine principale, relief à 0)
 	var intro = _add_sol(Vector2.ZERO, intro_length + UNIT_SIZE, bump_height, ground_thickness, world_seed, 0.0)
 	_track = intro
@@ -634,6 +698,7 @@ func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, 
 	for k in spec:   # copie de la ligne d'origine (sans les positions d'un atelier déjà posé)
 		if k in ["key", "len", "need", "ramps", "ramp_h", "roof", "hole", "cliff", "chimney", "title", "short", "bump", "gap",   # [DOJO 2.21] bump, gap
 				"hills", "crevasses", "finish_at_end",   # [DOJO 2.23]
+				"wave", "giant", "dive", "swing_key",    # [CEINTURE 2.27]
 				"text", "success", "prompts", "hints", "intro", "done_text"]:
 			w[k] = spec[k].duplicate(true) if spec[k] is Array or spec[k] is Dictionary else spec[k]
 	w.ease = ease
@@ -724,6 +789,12 @@ func build_workshop(spec: Dictionary, ease: int, label: String, retry := false, 
 		_build_hills(w, ease, link)   # [DOJO 2.23] PUMP : plat, descente, 3 bosses
 	elif w.has("crevasses"):
 		_build_crevasses(w, ease, link)   # [DOJO 2.23] SAUT : 3 crevasses
+	elif w.has("wave"):
+		_build_wave(w, ease, link)        # [CEINTURE 2.27] LA VAGUE
+	elif w.has("giant"):
+		_build_giant(w, ease, link)       # [CEINTURE 2.27] LA BALANÇOIRE GÉANTE
+	elif w.has("dive"):
+		_build_dive(w, ease, link)        # [CEINTURE 2.27] LE SAUT DE L'ANGE
 	else:
 		_lay(_noise_src(ox0), length, link)
 		w.x1 = _tail.x
@@ -870,6 +941,216 @@ func _build_crevasses(w: Dictionary, ease: int, link: float) -> void:
 		_tail = {"x": gx0 + g_len, "y": _tail.y - GAP_RISE, "slope": 0.0, "seed": "", "off": 0.0}
 	w.hole_xy = w.holes[0]   # (clé lue par l'ancien code du petit trou)
 	_lay_profile([[400.0, 0.0], [900.0, 80.0]])
+	w.x1 = _tail.x
+
+
+# =============================================================================
+#  [CEINTURE 2.27] Ateliers VAGUE, BALANÇOIRE GÉANTE, SAUT DE L'ANGE
+# -----------------------------------------------------------------------------
+#  Plan « 9-plan-vague-balancoire-ange » validé par l'équipe (19/12). Les
+#  pentes très raides (quart de pipe à 85°, paroi taillée le long de l'arc
+#  du grappin) ne se décrivent pas bien avec un raccord de Hermite : on les
+#  calcule point par point (_lay_points), avec le même rendu que la piste
+#  (corps de glace + bordure, IceStyle met la neige) et une collision lissée.
+#  Aucun nouvel asset : les blocs sont le bloc de glace du balancier.
+# =============================================================================
+
+## [CEINTURE 2.27] Pose un morceau de terrain décrit par ses points de surface
+## `top` (x croissants), plein jusqu'à `base_y` (un massif : la vague et la
+## paroi taillée sont de gros rochers de glace). Enregistré dans _segments
+## (surface_y lit les points, _pts_y). Le bout de la piste (_tail) passe au
+## dernier point.
+func _lay_points(top: Array, base_y: float) -> void:
+	var pts := PackedVector2Array()
+	for p in top:
+		pts.append(p)
+	var poly := PackedVector2Array(pts)
+	poly.append(Vector2(pts[pts.size() - 1].x, base_y))
+	poly.append(Vector2(pts[0].x, base_y))
+	_add_solid(poly, pts, 0)
+	_segments.append({"x": pts[0].x, "pts": pts})
+	var last: Vector2 = pts[pts.size() - 1]
+	var prev: Vector2 = pts[pts.size() - 2]
+	_tail = {"x": last.x, "y": last.y, "slope": (last.y - prev.y) / maxf(last.x - prev.x, 1.0),
+		"seed": "", "off": 0.0}
+
+
+## [CEINTURE 2.27] Hauteur d'un morceau en points en x (interpolation
+## linéaire ; au-delà des bouts : le point du bout).
+func _pts_y(pts: PackedVector2Array, x: float) -> float:
+	if x <= pts[0].x:
+		return pts[0].y
+	for i in range(1, pts.size()):
+		if x <= pts[i].x:
+			var a: Vector2 = pts[i - 1]
+			var b: Vector2 = pts[i]
+			return lerpf(a.y, b.y, (x - a.x) / maxf(b.x - a.x, 0.001))
+	return pts[pts.size() - 1].y
+
+
+## [CEINTURE 2.27] Un bloc de glace (le même que celui du balancier) centré
+## en `center`. Renvoie le nœud (la vague le descend après un raté).
+func _add_block(center: Vector2) -> Node2D:
+	var fish = fish_res.instantiate()
+	fish.position = center - FISH_CENTER
+	add_child(fish)
+	return fish
+
+
+## [CEINTURE 2.27] LA VAGUE. Retient dans `w` : desc (début / fin de la
+## descente où pomper), pipe_x0 / pipe_y (pied du quart de pipe), lip (la
+## lèvre), targets.wave (centre du bloc), wave_block (le nœud du bloc).
+func _build_wave(w: Dictionary, _ease: int, link: float) -> void:
+	var c: Dictionary = w.wave
+	if link > 0.0:
+		_lay_profile([[link, link * LINK_SLOPE]])
+	w.x0 = _tail.x
+	_lay_profile([[float(c.lead), 0.0]])
+	var d0: float = _tail.x
+	_lay_profile([[float(c.descent[0]), float(c.descent[1])], [float(c.flat), 0.0]])
+	w.desc = [d0, d0 + float(c.descent[0])]
+	var bx: float = _tail.x
+	var by: float = _tail.y
+	var r: float = float(c.r)
+	var deg: float = float(c.deg)
+	var top: Array = []
+	# quart de pipe : cercle de rayon r, de 0° (à plat) à `deg` (presque vertical)
+	var a := 0.0
+	while a <= deg + 0.01:
+		var t := deg_to_rad(a)
+		top.append(Vector2(bx + r * sin(t), by - r * (1.0 - cos(t))))
+		a += 2.5
+	# petit mur raide (même angle) jusqu'à la lèvre
+	var p: Vector2 = top[top.size() - 1]
+	var wall: float = float(c.wall)
+	var lip := Vector2(p.x + wall / tan(deg_to_rad(deg)), p.y - wall)
+	top.append(lip)
+	# lèvre à peine arrondie, puis le replat
+	top.append(lip + Vector2(18.0, -5.0))
+	top.append(lip + Vector2(45.0, -7.0))
+	top.append(Vector2(lip.x + float(c.top), lip.y - 7.0))
+	_lay_points(top, by + 700.0)
+	w.pipe_x0 = bx
+	w.pipe_y = by
+	w.lip = lip
+	# le bloc : au-dessus du replat, un peu après la lèvre
+	var center := Vector2(lip.x + float(c.block_in), lip.y - float(c.block_up))
+	w.targets["wave"] = center
+	w.wave_block = _add_block(center)
+	_lay_profile([[float(c.tail[0]), float(c.tail[1])]])
+	w.x1 = _tail.x
+
+
+## [CEINTURE 2.27] La vague après un raté : le bloc descend de block_down px
+## (appelé par TutorialCoach, deux fois au plus).
+func lower_wave_block(w: Dictionary) -> void:
+	if not w.has("wave_block") or not is_instance_valid(w.wave_block):
+		return
+	var down: float = float(w.wave.block_down)
+	w.wave_block.position.y += down
+	w.targets["wave"] = w.targets["wave"] + Vector2(0.0, down)
+
+
+## [CEINTURE 2.27] LA BALANÇOIRE GÉANTE. Retient dans `w` : edge (bord de la
+## corniche d'arrivée), hole_xy (le vide, du bord au pied de la paroi),
+## targets.giant (centre du bloc), lip_x / exit_y (haut de la paroi, le
+## replat), wall_pts (la paroi, pour les tests).
+func _build_giant(w: Dictionary, _ease: int, link: float) -> void:
+	var c: Dictionary = w.giant
+	if link > 0.0:
+		_lay_profile([[link, link * LINK_SLOPE]])
+	w.x0 = _tail.x
+	# un peu de plat, une montée qui ralentit, le plat du bord
+	_lay_profile([[float(c.lead), 0.0], [float(c.climb[0]), float(c.climb[1])], [float(c.edge_flat), 0.0]])
+	var ex: float = _tail.x
+	var ey: float = _tail.y
+	w.edge = Vector2(ex, ey)
+	# le bloc : `up` px au-dessus du bord, `dx` px après. On s'y accroche sur
+	# la ligne à 45° (invite « Accroche ») : la corde fait alors ~up × √2.
+	var center := Vector2(ex + float(c.dx), ey - float(c.up))
+	w.targets["giant"] = center
+	# prise ronde (celle des falaises), pas le gros bloc du balancier : vu au
+	# bot, le crochet tenait au bord du gros bloc (≈ 380 × 250 px), la corde
+	# était 200 à 250 px plus courte que prévu et Pinpouin tapait le bloc
+	_add_hold(center)
+	var l_ref: float = float(c.up) * sqrt(2.0)
+	var bottom_y: float = center.y + l_ref                 # bas de l'arc de la corde
+	var exit_y: float = bottom_y - float(c.exit_h)         # le replat de sortie
+	var rw: float = l_ref + float(c.margin)                # paroi : arc de la corde + marge
+	var wall: Array = []
+	# 1) en bas : le long de l'arc (centre = le bloc), de from_deg à mid_deg
+	var a: float = float(c.from_deg)
+	while a <= float(c.mid_deg) + 0.01:
+		var t := deg_to_rad(a)
+		wall.append(center + Vector2(sin(t), cos(t)) * rw)
+		a += 2.0
+	# 2) plus haut : la paroi se redresse MOINS vite que l'arc (rayon × r2_k,
+	#    cercle tangent), jusqu'à max_deg au plus, et s'arrête quand la lèvre
+	#    arrondie qui suit amènerait juste à la hauteur du replat
+	var p: Vector2 = wall[wall.size() - 1]
+	var b: float = float(c.mid_deg)
+	var r2: float = rw * float(c.r2_k)
+	var c2: Vector2 = p - Vector2(sin(deg_to_rad(b)), cos(deg_to_rad(b))) * r2
+	var lip_r: float = float(c.lip_r)
+	while b < float(c.max_deg) and p.y - lip_r * (1.0 - cos(deg_to_rad(b))) > exit_y:
+		b += 1.5
+		p = c2 + Vector2(sin(deg_to_rad(b)), cos(deg_to_rad(b))) * r2
+		wall.append(p)
+	# … et si la pente maxi est atteinte avant la bonne hauteur : tout droit
+	# à max_deg jusqu'à la hauteur où commence la lèvre
+	var need_y: float = exit_y + lip_r * (1.0 - cos(deg_to_rad(b)))
+	if p.y > need_y + 1.0:
+		p = p + Vector2((p.y - need_y) / tan(deg_to_rad(b)), need_y - p.y)
+		wall.append(p)
+	# 3) la lèvre arrondie (convexe, rayon lip_r) jusqu'à l'horizontale
+	var cc: Vector2 = p + Vector2(sin(deg_to_rad(b)), cos(deg_to_rad(b))) * lip_r
+	var th: float = b
+	while th > 0.0:
+		th = maxf(0.0, th - 5.0)
+		wall.append(cc - Vector2(sin(deg_to_rad(th)), cos(deg_to_rad(th))) * lip_r)
+	var lip: Vector2 = wall[wall.size() - 1]
+	wall.append(Vector2(lip.x + float(c.top), lip.y))
+	_lay_points(wall, ey + 1500.0)
+	w.wall_pts = wall
+	w.lip_x = lip.x
+	w.exit_y = lip.y
+	var wx0: float = (wall[0] as Vector2).x
+	w.hole_xy = Vector2(ex, wx0)
+	gaps.append({"x": ex, "len": wx0 - ex, "rise": ey - lip.y})
+	_lay_profile([[float(c.tail[0]), float(c.tail[1])]])
+	w.x1 = _tail.x
+
+
+## [CEINTURE 2.27] LE SAUT DE L'ANGE. Retient dans `w` : edge (bord de
+## départ), hole_xy (le vide), far_x (bord d'arrivée), targets.dive (bloc).
+func _build_dive(w: Dictionary, _ease: int, link: float) -> void:
+	var c: Dictionary = w.dive
+	if link > 0.0:
+		_lay_profile([[link, link * LINK_SLOPE]])
+	w.x0 = _tail.x
+	_lay_profile([[float(c.lead), 0.0], [float(c.descent[0]), float(c.descent[1])], [float(c.edge_flat), 0.0]])
+	var ex: float = _tail.x
+	var ey: float = _tail.y
+	w.edge = Vector2(ex, ey)
+	# le bloc, pendu sous une arche de roche (décor solide, accrochable aussi)
+	var center := Vector2(ex + float(c.block[0]), ey + float(c.block[1]))
+	w.targets["dive"] = center
+	_add_hold(center)   # prise ronde (voir la balançoire : corde de la bonne longueur)
+	var ar: Array = c.arch   # [début, fin, au-dessus du bloc, épaisseur]
+	var ay: float = center.y - float(ar[2])
+	var x_a: float = ex + float(ar[0])
+	var x_b: float = ex + float(ar[1])
+	var arch_top := PackedVector2Array([Vector2(x_a, ay - float(ar[3])), Vector2(x_b, ay - float(ar[3]))])
+	var arch := PackedVector2Array([Vector2(x_a, ay - float(ar[3])), Vector2(x_b, ay - float(ar[3])),
+		Vector2(x_b - 40.0, ay), Vector2(x_a + 40.0, ay)])
+	_add_solid(arch, arch_top, 0)
+	# le vide, puis le bord d'arrivée (plus bas)
+	var far_x: float = ex + float(c.gap)
+	w.far_x = far_x
+	w.hole_xy = Vector2(ex, far_x)
+	gaps.append({"x": ex, "len": float(c.gap), "rise": -float(c.drop)})
+	_tail = {"x": far_x, "y": ey + float(c.drop), "slope": 0.0, "seed": "", "off": 0.0}
+	_lay_profile([[float(c.tail[0]), float(c.tail[1])]])
 	w.x1 = _tail.x
 
 
@@ -1055,7 +1336,11 @@ static var dojo_belt := ""        ## "" = l'Entrée (le tuto) ; "blanche", … =
 ## Ateliers de chaque ceinture, dans l'ordre (repris de la liste d'origine).
 ## Blanche : accroche sous un plafond, balancier, deux balanciers (le même
 ## atelier deux fois de suite), tire sur la falaise, cheminée.
-const BELT_KEYS := {"blanche": ["hook", "swing", "swing", "cliff", "chimney"]}
+# [CEINTURE 2.27] plan « 9-plan-vague-balancoire-ange » validé (19/12) :
+# la VAGUE et la BALANÇOIRE GÉANTE remplacent la FALAISE et la CHEMINÉE, le
+# SAUT DE L'ANGE finit la ceinture, le 2e BALANCIER est retiré (5 ateliers).
+# Avant (2.24-2.26) : ["hook", "swing", "swing", "cliff", "chimney"]
+const BELT_KEYS := {"blanche": ["hook", "swing", "wave", "giant", "dive"]}
 ## Épreuve de la ceinture blanche : 5 balanciers au-dessus de vrais trous,
 ## sans aucune aide ; réussie = les 5 passés sans tomber (« 5 accroches sans
 ## tomber », choix de l'équipe). Tombé = on recommence l'épreuve au début.
@@ -1142,6 +1427,9 @@ func surface_y(x: float) -> float:
 	# [TUTO 2.10] raccord (courbe de Hermite) entre deux morceaux
 	if found != null and found.has("link"):
 		return _link_y(found, x)
+	# [CEINTURE 2.27] morceau décrit par des points (vague, paroi taillée)
+	if found != null and found.has("pts"):
+		return _pts_y(found.pts, x)
 	if found != null:
 		sol = found.sol
 	var lx: float = x - sol.position.x

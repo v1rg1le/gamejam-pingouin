@@ -306,6 +306,13 @@ const DRAG_REF_SLOPE_DEG := 10.0
 ## [CEINTURE 2.26] Schéma du balancier (SwingGuide.gd) dessiné partout, pas
 ## seulement dans le dojo : 1 = oui (panneau F2, pour les tests), 0 = non.
 @export var hook_guide_everywhere: float = 0.0
+## [CEINTURE 2.27] Corde de longueur fixe (pas de petite traction élastique
+## vers le crochet, sauf en tirant). Mis à vrai par TutorialCoach pendant
+## l'atelier BALANÇOIRE GÉANTE seulement : la traction élastique raccourcit
+## la corde d'environ 125 px/s, et en se balançant plusieurs fois (pomper à
+## chaque passage) Pinpouin finissait collé sous le bloc (vu au bot : corde
+## de 540 à 330 px en 1,3 s). Partout ailleurs : faux, rien ne change.
+var hook_keep_rope := false
 ## Fenêtre d'angle du coup de fouet (degrés au-dessus de l'horizontale) et
 ## fenêtre « parfait » au milieu. En mode enfant, la fenêtre normale est
 ## élargie à hook_whip_kid_min_deg..hook_whip_kid_max_deg.

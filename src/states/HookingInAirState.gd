@@ -260,6 +260,10 @@ func swing(player: CharacterBody2D, delta):
 	# élastique vers le crochet, sinon elle le replaquerait contre la prise.
 	if rope_too_short:
 		return
+	# [CEINTURE 2.27] corde de longueur fixe (atelier BALANÇOIRE GÉANTE) : pas
+	# de traction élastique tant qu'on ne tire pas (voir Player.hook_keep_rope)
+	if player.hook_keep_rope and not Input.is_action_pressed("pull"):
+		return
 	# mode corde fixe (avec encore un peu de gravite)
 	if player.global_position.distance_to(player.chain.tip) > player.chain.max_length and player.chain_fixed:
 		return

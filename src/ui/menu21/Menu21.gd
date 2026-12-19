@@ -991,7 +991,9 @@ const DOJO_BELTS := [
 	# [DOJO 2.23] la blanche a son niveau : le tuto lancé avec
 	# BateauGenerator.dojo_belt = "blanche" (même scène, autres ateliers)
 	["blanche", "BLANCHE", Color(0.96, 0.96, 0.96), "Grappin",
-		"Accroche, balancier, tire, cheminée. L'épreuve : 5 balanciers sans tomber.", TUTORIAL],
+		# [DOJO 2.27] nouveaux ateliers (avant : « Accroche, balancier, tire, cheminée. … ») ;
+		# phrase plus montrée dans le dojo depuis la 2.27 (juste le titre).
+		"Accroche, balancier, vague, balançoire géante, saut de l'ange. L'épreuve : 5 balanciers sans tomber.", TUTORIAL],
 	["jaune", "JAUNE", Color(1.0, 0.847, 0.29), "Figure · puis Vrille",
 		"Petit et grand tremplin. L'épreuve : 3 vrilles en 60 s dans le half-pipe.", ""],
 	["orange", "ORANGE", Color(1.0, 0.59, 0.24), "Combo",

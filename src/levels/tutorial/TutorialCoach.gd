@@ -290,10 +290,13 @@ func _physics_process(delta: float) -> void:
 	# [CEINTURE 2.26] schéma du balancier en transparence pendant les ateliers
 	# BALANCIER (tuto et ceinture blanche), jamais dans l'épreuve « sans aide »
 	# ni dans la course finale
+	# [CEINTURE 2.27] corde de longueur fixe pendant la BALANÇOIRE GÉANTE
+	_player.hook_keep_rope = not _final_started and _index >= 0 and _index < workshops.size() \
+			and String(workshops[_index].get("key", "")) == "giant"
 	var guide = _player.get_node_or_null("SwingGuide")
 	if guide != null:
 		guide.forced = not _final_started and _index >= 0 and _index < workshops.size() \
-				and String(workshops[_index].get("key", "")) == "swing"
+				and String(workshops[_index].get("key", "")) in ["swing", "giant", "dive"]   # [CEINTURE 2.27]
 	if _trick == null and RaceManager.trick_score != null and is_instance_valid(RaceManager.trick_score):
 		_trick = RaceManager.trick_score
 		_trick.points_banked.connect(_on_banked)
@@ -568,6 +571,56 @@ func _watch(delta: float) -> void:
 					and _player.global_position.y > generator.surface_y(float(w.hole_xy.x) - 1.0) + 250.0:
 				_retry_now("fall", true)
 				return
+		"wave":
+			# [CEINTURE 2.27] VAGUE : réussi = posé sur le replat (après la lèvre)
+			var wp: Vector2 = _player.global_position
+			var lipv: Vector2 = w.lip
+			if _player.is_on_ground and wp.x > lipv.x + 40.0 and wp.y < lipv.y + 80.0:
+				_success()
+				return
+			# raté : redescendu au pied du quart de pipe en reculant (pas assez
+			# monté, pas accroché), ou pendu au bloc sans plus bouger
+			var back: bool = not _player.chain.hooked and wp.x < float(w.pipe_x0) + 250.0 \
+					and wp.x > float(w.desc[1]) - 200.0 and _player._velocity.x < -150.0
+			if wp.distance_to(_stuck_ref) > 30.0:
+				_stuck_ref = wp
+				_still_t = 0.0
+			else:
+				_still_t += delta
+			if back or (_player.chain.hooked and _still_t > HOOK_STILL_TIME):
+				_still_t = 0.0
+				_fail("still" if not back else "fall")
+				if _fails <= 2:
+					generator.lower_wave_block(w)   # bloc plus bas après un raté (deux fois au plus)
+				_respawn_at(float(w.desc[0]) - 300.0, _entry_speed)
+				return
+		"giant", "dive":
+			# [CEINTURE 2.27] BALANÇOIRE : réussi = posé sur le replat de sortie ;
+			# SAUT DE L'ANGE : réussi = au-dessus du bord d'arrivée
+			var gp: Vector2 = _player.global_position
+			if w.key == "giant":
+				if _player.is_on_ground and gp.x > float(w.lip_x) + 40.0 and gp.y < float(w.exit_y) + 80.0:
+					_success()
+					return
+			elif gp.x > float(w.far_x) + 60.0 and gp.y < generator.surface_y(gp.x) + 30.0:
+				_success()
+				return
+			# tombé dans le vide (bien sous le bord de départ, pas accroché) :
+			# remis avant le bord, avec son élan d'entrée
+			var edge: Vector2 = w.edge
+			if gp.x > edge.x - 100.0 and gp.x < float(w.hole_xy.y) + 100.0 and gp.y > edge.y + 700.0 \
+					and not _player.chain.hooked:
+				_fail("fall")
+				_respawn_at(maxf(float(w.x0) + 150.0, edge.x - 1500.0), maxf(_entry_speed, 900.0))
+				return
+			# pendu sans élan : comme le balancier, on lâche (il tombe, puis remis)
+			if _player.chain.hooked and _player._velocity.length() < 80.0 and not prompt.is_active():
+				_stuck_t += delta
+				if _stuck_t >= SWING_STILL_TIME:
+					_stuck_t = 0.0
+					_player.chain.release()
+			else:
+				_stuck_t = 0.0
 		"swing":
 			# passé de l'autre côté du trou (au sol, ou encore en l'air AU-DESSUS
 			# de l'autre bord). Attention : en tombant dans le trou, le pingouin
@@ -1079,6 +1132,8 @@ func _gesture_target(p: Dictionary):
 		return _target(workshops[_index], when.substr(4))
 	if when.begins_with("aim_swing:"):
 		return _target(workshops[_index], when.substr(10))
+	if when == "wave_apex":
+		return _target(workshops[_index], "wave")   # [CEINTURE 2.27] le bloc au-dessus du replat
 	# plafond : un rayon à 45° vers l'avant, en haut
 	var from: Vector2 = _player.global_position
 	var to: Vector2 = from + Vector2(900.0 * float(_player.facing), -900.0)
@@ -1115,6 +1170,17 @@ func _update_camera_focus() -> void:
 	# bot, il sortait de l'écran par le haut au moment de « Accroche ». La
 	# caméra garde un point du plafond (400 px devant Pinpouin) dans le cadre,
 	# du tremplin jusqu'à l'accroche.
+	# [CEINTURE 2.27] VAGUE, BALANÇOIRE, SAUT DE L'ANGE : la caméra garde le
+	# bloc dans le cadre de l'entrée de l'atelier jusqu'à la réussite
+	if not _final_started and _index >= 0 and String(workshops[_index].get("key", "")) in ["wave", "giant", "dive"]:
+		var wb: Dictionary = workshops[_index]
+		var tb = _target(wb, String(wb.key))
+		var pxb: float = _player.global_position.x
+		if tb != null and not _completed and pxb > float(wb.x0) + 300.0 and pxb < tb.x + 1200.0:
+			cam.focus_point = tb
+		else:
+			cam.focus_point = null
+		return
 	if not _final_started and _index >= 0 and workshops[_index].has("roof_y"):
 		var wr: Dictionary = workshops[_index]
 		var pxr: float = _player.global_position.x
@@ -1206,8 +1272,12 @@ func _already_done(p: Dictionary) -> bool:
 				# tient souvent à plus de 200 px de son centre (vu au bot « élève » :
 				# accroché au bloc, l'invite « Accroche » attendait pour toujours
 				# et les invites du balancier ne venaient jamais) -> 400 px
-				var lim := 400.0 if when == "aim:swing" else 200.0
+				var lim := 400.0 if when in ["aim:swing", "aim:giant", "aim:dive"] else 200.0   # [CEINTURE 2.27] blocs des nouveaux ateliers
 				return t != null and _player.chain.tip.distance_to(t) < lim
+			if when == "wave_apex":
+				# [CEINTURE 2.27] VAGUE : déjà accroché au bloc
+				var tw = _target(workshops[_index], "wave")
+				return tw != null and _player.chain.tip.distance_to(tw) < 400.0
 			return when == "under_roof" or when == "roof_apex"   # [CEINTURE 2.26]
 		"pump":
 			# [DOJO 2.23] « Lâche ! » (mode release) : déjà fait = ne pompe pas
@@ -1369,13 +1439,13 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 		"swing_down":
 			# [CEINTURE 2.26] accroché au bloc du balancier, encore AVANT d'être
 			# passé dessous, et en train de descendre : « Tiens ▶ »
-			var t4 = _target(w, "swing")
+			var t4 = _target(w, _swing_key(w))
 			return t4 != null and _player.chain.hooked and _player.chain.tip.distance_to(t4) < 400.0 \
 					and pos.x < t4.x - 120.0 and vel.y > 60.0
 		"swing_bottom":
 			# [CEINTURE 2.26] au BAS de l'arc (zone où le PUMP du balancier agit,
 			# HookingInAirState.SWING_PUMP_ZONE : ~45° de la verticale)
-			var t5 = _target(w, "swing")
+			var t5 = _target(w, _swing_key(w))
 			if t5 == null or not _player.chain.hooked or _player.chain.tip.distance_to(t5) > 400.0:
 				return false
 			var rd: Vector2 = (pos - _player.chain.tip).normalized()
@@ -1383,6 +1453,31 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 			# zone du PUMP (±45°), « Pompe en bas » arrivait juste après
 			# « Tiens ▶ », encore dans la descente (vu au bot « élève »)
 			return rd.y > 0.92 and pos.x < t5.x + 60.0
+		"wave_descent":
+			# [CEINTURE 2.27] VAGUE : au sol, dans la descente avant le quart de pipe
+			return ground and w.has("desc") and pos.x > float(w.desc[0]) and pos.x < float(w.desc[1]) and vel.y > 0.0
+		"wave_apex":
+			# [CEINTURE 2.27] VAGUE : monté dans le quart de pipe (au moins 150 px
+			# au-dessus de son pied) et il ne monte presque plus (ou il est déjà
+			# au-dessus de la lèvre, en l'air) : « Accroche » au ralenti
+			if not w.has("pipe_x0") or _player.chain.hooked or _player.chain.flying:
+				return false
+			var lipw: Vector2 = w.lip
+			if pos.x < float(w.pipe_x0) + 150.0 or pos.x > lipw.x + 700.0:
+				return false
+			return pos.y < float(w.pipe_y) - 150.0 and vel.y > -350.0
+		"wave_over":
+			# [CEINTURE 2.27] VAGUE : accroché, au-dessus du replat : « Lâche ! »
+			var lipo: Vector2 = w.get("lip", Vector2.INF)
+			return _player.chain.hooked and pos.x > lipo.x + 30.0 and pos.y < lipo.y - 20.0
+		"giant_over":
+			# [CEINTURE 2.27] BALANÇOIRE : accroché, monté au-dessus du replat de
+			# sortie, en allant vers lui : « Lâche ! »
+			# (vu au bot : la corde n'a pas toujours la longueur prévue, selon
+			# l'endroit où l'on s'accroche ; on regarde donc où il retomberait :
+			# lâché maintenant, se poserait-il sur le replat ?)
+			return _player.chain.hooked and w.has("exit_y") and vel.x > 50.0 and vel.y < 0.0 \
+					and _lands_on_ledge(float(w.lip_x) + 60.0, float(w.exit_y))
 		"under_roof":
 			return ground and pos.x > float(w.get("roof_start", generator.roof_start)) + 300.0   # [TUTO 2.10] plafond de CET atelier
 		"hooked":
@@ -1391,7 +1486,7 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 			# accroché au bloc du balancier, passé dessous, et on remonte
 			# ET, lâché maintenant, il retomberait bien de l'autre côté du trou
 			# (trajectoire simple : gravité seule)
-			var t3 = _target(w, "swing")   # [TUTO 2.10] bloc de CET atelier
+			var t3 = _target(w, _swing_key(w))   # [TUTO 2.10] bloc de CET atelier
 			# [CEINTURE 2.26] … et dans la zone rose du coup de fouet (vitesse
 			# montante, au moins hook_whip_min_deg au-dessus de l'horizontale) :
 			# lâché sur l'invite = coup de fouet.
@@ -1399,6 +1494,13 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 			return t3 != null and _player.chain.hooked and pos.x > t3.x + 150.0 and vel.y < -50.0 \
 					and _clears_far_edge() and ang >= _player.hook_whip_min_deg + 3.0
 	return false
+
+
+## [CEINTURE 2.27] Nom de la prise « balancier » de l'atelier : "swing"
+## (BALANCIER), "giant" (BALANÇOIRE GÉANTE), "dive" (SAUT DE L'ANGE). Les
+## invites swing_down / swing_bottom / swing_release servent aux trois.
+func _swing_key(w: Dictionary) -> String:
+	return String(w.get("swing_key", "swing"))
 
 
 # Prise `name` de l'atelier (falaises) ou du niveau (balancier).
@@ -1438,6 +1540,24 @@ func _clears_far_edge() -> bool:
 			return p.y < edge_y - 70.0
 		if v.y > 0.0 and p.y > edge_y + 300.0:
 			return false
+	return false
+
+
+## [CEINTURE 2.27] Lâché maintenant (trajectoire simple, gravité seule, un peu
+## d'air), Pinpouin redescendrait-il à la hauteur `ledge_y` AU-DELÀ de x_min ?
+## (et en passant au-dessus : il doit d'abord monter plus haut que ledge_y).
+func _lands_on_ledge(x_min: float, ledge_y: float) -> bool:
+	var p: Vector2 = _player.global_position
+	var v: Vector2 = _player._velocity
+	var step := 0.02
+	var above := p.y < ledge_y - 40.0
+	for k in range(250):
+		v.y += _player.gravity * step
+		p += v * step * 0.97
+		if p.y < ledge_y - 40.0:
+			above = true
+		if v.y > 0.0 and p.y >= ledge_y - 35.0:
+			return above and p.x > x_min
 	return false
 
 
@@ -1790,6 +1910,24 @@ func _respawn_before_hole() -> void:
 	_attempt_failed = false
 	_player.teleport_to(Vector2(x, generator.surface_y(x) - 40.0), Vector2(maxf(_entry_speed, 1100.0), 0.0))
 	print("[TUTO] remis avant le trou du balancier (essai ", _attempt + 1, ")")
+	if _full_help() and not record_mode:
+		_begin_demo(true, 0.0)
+
+
+## [CEINTURE 2.27] Raté dans la VAGUE, la BALANÇOIRE ou le SAUT DE L'ANGE :
+## remis en x (sur la piste) avec `speed` px/s ; nouvel essai, invites
+## depuis le début (après 3 ratés : démo du Maître, ralenti, geste dessiné).
+func _respawn_at(x: float, speed: float) -> void:
+	prompt.cancel()
+	_prompts_on = true
+	_prompt_i = 0
+	_miss_t = 0.0
+	_stuck_t = 0.0
+	_still_t = 0.0
+	_attempt += 1
+	_attempt_failed = false
+	_player.teleport_to(Vector2(x, generator.surface_y(x) - 40.0), Vector2(speed, 0.0))
+	print("[TUTO] remis en x=%d (essai %d de l'atelier %s)" % [x, _attempt + 1, workshops[_index].key])
 	if _full_help() and not record_mode:
 		_begin_demo(true, 0.0)
 
