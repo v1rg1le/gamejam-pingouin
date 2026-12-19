@@ -381,6 +381,9 @@ func _physics_process(delta: float) -> void:
 		_start_final()
 	if _final_started:
 		_trial_check(px)   # [DOJO 2.23] épreuve d'une ceinture (rien pour l'Entrée)
+		if generator.dojo_belt == "" and _player.camera != null and "focus_point" in _player.camera:
+			# [CAMÉRA TUTO 2.37] course finale de l'Entrée : cadrer l'autre bord des trous
+			_player.camera.focus_point = _gap_focus(px)
 		return
 
 	# 2. Bout de l'atelier sans assez de réussites : on recommence (la boucle)
@@ -1188,6 +1191,10 @@ func _update_camera_focus() -> void:
 	var cam = _player.camera
 	if cam == null or not "focus_point" in cam:
 		return
+	# [CAMÉRA TUTO 2.37] second point remis à zéro à chaque image (seuls les
+	# ateliers à bloc le reposent ci-dessous, avec l'autre bord du trou)
+	if "focus_point2" in cam:
+		cam.focus_point2 = null
 	var focus = null
 	if not _final_started and _index >= 0 and workshops[_index].has("chimney_left"):
 		# [TUTO 1.55d] cheminée : la prochaine prise au-dessus de Pinpouin
@@ -1211,14 +1218,20 @@ func _update_camera_focus() -> void:
 	# du tremplin jusqu'à l'accroche.
 	# [CEINTURE 2.27] VAGUE, BALANÇOIRE, SAUT DE L'ANGE : la caméra garde le
 	# bloc dans le cadre de l'entrée de l'atelier jusqu'à la réussite
-	if not _final_started and _index >= 0 and String(workshops[_index].get("key", "")) in ["wave", "giant", "dive"]:
+	# [CAMÉRA TUTO 2.37] le BALANCIER aussi (avant, sa prise n'était cadrée
+	# qu'au dernier moment ; sur téléphone on ne la voyait pas arriver)
+	if not _final_started and _index >= 0 and String(workshops[_index].get("key", "")) in ["swing", "wave", "giant", "dive"]:
 		var wb: Dictionary = workshops[_index]
 		var tb = _target(wb, String(wb.key))
 		var pxb: float = _player.global_position.x
 		if tb != null and not _completed and pxb > float(wb.x0) + 300.0 and pxb < tb.x + 1200.0:
 			cam.focus_point = tb
+			# [CAMÉRA TUTO 2.37] et l'autre bord du trou (où l'on se pose) :
+			# le cadre reste large jusqu'au bout, on voit où lâcher
+			cam.focus_point2 = _gap_focus(pxb)
 		else:
 			cam.focus_point = null
+			cam.focus_point2 = null
 		return
 	if not _final_started and _index >= 0 and workshops[_index].has("roof_y"):
 		var wr: Dictionary = workshops[_index]
@@ -1250,7 +1263,28 @@ func _update_camera_focus() -> void:
 			if px > face - 1600.0 and not passed:
 				focus = w.targets.get("hold%d" % (i + 1), null)
 				break
+	# [CAMÉRA TUTO 2.37] partout ailleurs dans le tuto : en arrivant sur un
+	# trou, on cadre aussi l'autre bord (on voit où il faut sauter)
+	if focus == null:
+		focus = _gap_focus(_player.global_position.x)
 	cam.focus_point = focus
+
+
+## [CAMÉRA TUTO 2.37] Demande de l'équipe : « dans le tuto, règle la caméra
+## pour qu'elle montre ce que le joueur doit faire, pour que sur mobile on
+## comprenne ce qui se passe ». Du moment où le trou va arriver (GAP_LOOK px
+## avant son bord) jusqu'à ce qu'il soit franchi, la caméra garde dans le
+## cadre le point où l'on se pose de l'autre côté. Le zoom de la caméra est
+## lissé (ressort) et ne se resserre qu'après coup : pas de « yoyo ».
+const GAP_LOOK := 1300.0
+func _gap_focus(px: float):
+	for g in generator.gaps:
+		var x0: float = float(g.x)
+		var x1: float = x0 + float(g.len)
+		if px > x0 - GAP_LOOK and px < x1 + 50.0:
+			var land_x: float = x1 + 200.0
+			return Vector2(land_x, generator.surface_y(land_x))
+	return null
 
 
 # =============================================================================

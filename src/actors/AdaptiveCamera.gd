@@ -168,6 +168,20 @@ const FOCUS_MIN_ZOOM := 0.5
 ## de l'œuf demande de voir plus loin : les stalactites sont espacées). Le
 ## niveau le remet à FOCUS_MIN_ZOOM quand il n'en a plus besoin.
 var focus_min_zoom := FOCUS_MIN_ZOOM
+## [CAMÉRA TUTO 2.37] Sur téléphone (commandes tactiles), l'écran est bien
+## moins haut (vue de 1024 px de large : ~460 px de haut en 20:9) et le bas
+## est caché par les pouces (joystick à gauche, PUMP / SAUT à droite). Vu en
+## capture dans la ceinture blanche : les prises sortaient de l'écran par le
+## haut, car le dézoom s'arrêtait à FOCUS_MIN_ZOOM (0,5). En tactile, quand un
+## point est à garder dans le cadre, on peut reculer jusqu'à
+## TOUCH_FOCUS_MIN_ZOOM, et on cadre au-dessus de la bande des pouces.
+const TOUCH_FOCUS_MIN_ZOOM := 0.36
+## [CAMÉRA TUTO 2.37] part du bas de l'écran cachée par les pouces (tactile)
+const TOUCH_THUMB_BAND := 0.26
+## [CAMÉRA TUTO 2.37] marge autour des points à cadrer en tactile : plus large
+## que FOCUS_MARGIN, car le bloc de grappin habituel (~330 × 240 px) dépasse
+## de son point de visée, et l'écran du téléphone est petit.
+const TOUCH_FOCUS_MARGIN := Vector2(380, 330)
 
 
 func _ready() -> void:
@@ -258,7 +272,9 @@ func _physics_process(delta: float) -> void:
 
 	# [CAMÉRA DOUCE 1.72] zoom libre : manette (R3 tenu + stick droit)
 	_update_gamepad_zoom(delta)
-	var wanted_factor: float = Settings.zoom_factor if Settings.free_zoom else 1.0
+	# [ZOOM 2.37] free_zoom_active() : option cochée OU barre de zoom tactile
+	#   avant : « Settings.zoom_factor if Settings.free_zoom else 1.0 »
+	var wanted_factor: float = Settings.zoom_factor if Settings.free_zoom_active() else 1.0
 	if smooth_follow_enabled:
 		_factor = _smooth_damp(_factor, wanted_factor, "_factor_vel", free_zoom_time, delta)
 	else:
@@ -291,16 +307,37 @@ func _choose_target_zoom() -> void:
 	# [TUTO 1.55] point à garder dans le cadre : zoom qui montre Pinpouin ET
 	# ce point (même pendant le grappin : c'est justement là qu'on grimpe)
 	if focus_point != null:
-		var d: Vector2 = (focus_point - _player.global_position).abs() * 0.5 + FOCUS_MARGIN
+		# [CAMÉRA TUTO 2.37] marge plus large en tactile (voir TOUCH_FOCUS_MARGIN)
+		var margin: Vector2 = TOUCH_FOCUS_MARGIN if Settings.controls == Settings.TOUCH else FOCUS_MARGIN
+		var d: Vector2 = (focus_point - _player.global_position).abs() * 0.5 + margin
 		if focus_point2 != null:
 			# boîte qui contient les trois points (demi-taille + marge)
 			var mn: Vector2 = _player.global_position.min(focus_point).min(focus_point2)
 			var mx: Vector2 = _player.global_position.max(focus_point).max(focus_point2)
-			d = (mx - mn) * 0.5 + FOCUS_MARGIN
+			d = (mx - mn) * 0.5 + margin
 		var vs: Vector2 = get_viewport_rect().size * 0.5
-		_target_zoom = clampf(minf(minf(vs.x / d.x, vs.y / d.y), 1.0), focus_min_zoom, 1.0)
-		_pending_zoom_in = _target_zoom
-		_pending_since = Time.get_ticks_msec() / 1000.0
+		var min_z: float = focus_min_zoom
+		if Settings.controls == Settings.TOUCH:
+			# [CAMÉRA TUTO 2.37] tactile : le bas de l'écran est sous les pouces,
+			# on ne compte que la partie visible ; et on peut reculer plus loin
+			vs.y *= 1.0 - TOUCH_THUMB_BAND
+			min_z = minf(focus_min_zoom, TOUCH_FOCUS_MIN_ZOOM)
+		var focus_wanted: float = clampf(minf(minf(vs.x / d.x, vs.y / d.y), 1.0), min_z, 1.0)
+		# [CAMÉRA TUTO 2.37] même règle anti-« yoyo » que le zoom automatique :
+		# on recule tout de suite, on ne se resserre qu'après zoom_in_delay
+		# (avant : le zoom suivait le cadre à chaque scan, il se resserrait en
+		# s'approchant du bloc, juste au moment où il fallait voir large).
+		var now_f := Time.get_ticks_msec() / 1000.0
+		if focus_wanted < _target_zoom:
+			_target_zoom = focus_wanted
+			_pending_zoom_in = focus_wanted
+			_pending_since = now_f
+		elif focus_wanted > _target_zoom + 0.02:
+			if absf(focus_wanted - _pending_zoom_in) > 0.05:
+				_pending_zoom_in = focus_wanted
+				_pending_since = now_f
+			elif now_f - _pending_since >= zoom_in_delay:
+				_target_zoom = focus_wanted
 		return
 	# Pendant le grappin la trajectoire n'est pas balistique : on ne change rien.
 	if _player.chain.hooked or _player.chain.flying:
@@ -342,6 +379,10 @@ func _update_view_offset(delta: float) -> void:
 			var mn: Vector2 = _player.global_position.min(focus_point).min(focus_point2)
 			var mx: Vector2 = _player.global_position.max(focus_point).max(focus_point2)
 			target = (mn + mx) * 0.5 - _player.global_position
+		if Settings.controls == Settings.TOUCH:
+			# [CAMÉRA TUTO 2.37] tactile : on cadre au-dessus des pouces (le
+			# centre de la vue descend, ce qu'il faut voir remonte à l'écran)
+			target.y += half_view.y * TOUCH_THUMB_BAND
 	elif _in_gap and gap_view_enabled:
 		# Au-dessus d'un trou : on recentre sur les prises du grappin
 		target = _gap_offset

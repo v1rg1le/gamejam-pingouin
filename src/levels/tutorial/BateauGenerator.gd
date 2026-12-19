@@ -1190,7 +1190,13 @@ func _build_giant(w: Dictionary, _ease: int, link: float) -> void:
 	# prise ronde (celle des falaises), pas le gros bloc du balancier : vu au
 	# bot, le crochet tenait au bord du gros bloc (≈ 380 × 250 px), la corde
 	# était 200 à 250 px plus courte que prévu et Pinpouin tapait le bloc
-	_add_hold(center)
+	# [BLOCS 2.37] le bloc de glace habituel des niveaux (celui de 704 / 917)
+	# à la place de la petite boule de 110 px (demande de l'équipe : « les blocs
+	# de grappin trop petits »). Le DESSOUS du bloc est posé là où était le bas
+	# de la boule : le grappin s'accroche au même endroit, la corde garde sa
+	# longueur et la paroi taillée le long de l'arc reste juste.
+	#   avant : « _add_hold(center) »
+	_add_grip_block(center, center.y + HOLD_RADIUS)
 	var l_ref: float = float(c.up) * sqrt(2.0)
 	var bottom_y: float = center.y + l_ref                 # bas de l'arc de la corde
 	var exit_y: float = bottom_y - float(c.exit_h)         # le replat de sortie
@@ -1253,7 +1259,9 @@ func _build_dive(w: Dictionary, _ease: int, link: float) -> void:
 	# le bloc, pendu sous une arche de roche (décor solide, accrochable aussi)
 	var center := Vector2(ex + float(c.block[0]), ey + float(c.block[1]))
 	w.targets["dive"] = center
-	_add_hold(center)   # prise ronde (voir la balançoire : corde de la bonne longueur)
+	# [BLOCS 2.37] bloc de glace habituel, dessous au bas de l'ancienne boule
+	#   avant : « _add_hold(center)   # prise ronde (voir la balançoire : corde de la bonne longueur) »
+	_add_grip_block(center, center.y + HOLD_RADIUS)
 	var ar: Array = c.arch   # [début, fin, au-dessus du bloc, épaisseur]
 	var ay: float = center.y - float(ar[2])
 	var x_a: float = ex + float(ar[0])
@@ -1512,7 +1520,12 @@ func _build_trial_blanche() -> void:
 		var centers: Array = []
 		for pl in t.plats:
 			var c := Vector2(hx0 + float(pl[0]) * g, edge_y - float(pl[1]))
-			_add_platform(c, float(pl[2]))
+			# [BLOCS 2.37] le bloc de glace habituel à la place de la plaque fine
+			# (150 à 260 × 44 px) : son DESSOUS est au même endroit que celui
+			# de la plaque (on s'y accroche pareil), il se voit de loin, et on
+			# peut toujours se poser dessus.
+			#   avant : « _add_platform(c, float(pl[2])) »
+			_add_grip_block(c, c.y + TRIAL_PLAT_THICK * 0.5, true)
 			centers.append(c)
 		trial_plats.append(centers)
 		_tail = {"x": hx1, "y": edge_y - float(t.rise), "slope": 0.0, "seed": "", "off": 0.0}
@@ -1566,6 +1579,25 @@ func _add_platform(center: Vector2, width: float) -> void:
 	snow.end_cap_mode = Line2D.LINE_CAP_ROUND
 	body.add_child(snow)
 	add_child(body)
+
+
+## [BLOCS 2.37] Bloc de grappin « habituel » : le même bloc de glace que dans
+## les niveaux Chill 704 / 917 (StaticBody2DFish.tscn, ~330 × 240 px), posé
+## pour que le milieu de son dessous soit en (center.x, bottom_y). Remplace
+## dans la ceinture blanche la boule de 110 px (_add_hold) et la plaque fine
+## de l'épreuve (_add_platform), gardées plus bas : rien n'est supprimé.
+## Groupes : grapple_hold (pilote automatique, bots) et, pour l'épreuve,
+## trial_platform (comme l'ancienne plaque).
+const GRIP_BLOCK_MID_X := 7.6      ## milieu (x) de la forme de collision du bloc, depuis son origine
+const GRIP_BLOCK_BOTTOM := 118.0   ## dessous moyen de la forme de collision, depuis son origine (penché : 100 à 128)
+func _add_grip_block(center: Vector2, bottom_y: float, trial := false) -> Node2D:
+	var block = fish_res.instantiate()
+	block.position = Vector2(center.x - GRIP_BLOCK_MID_X, bottom_y - GRIP_BLOCK_BOTTOM)
+	block.add_to_group("grapple_hold")
+	if trial:
+		block.add_to_group("trial_platform")
+	add_child(block)
+	return block
 
 
 ## [TUTO 2.10] Ligne de départ de la course finale (INF tant qu'elle n'est pas posée).

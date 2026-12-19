@@ -124,6 +124,14 @@ enum { AIM_SHOW_STICK, AIM_SHOW_ALWAYS }
 var aim_indicator_show: int = AIM_SHOW_STICK
 # [VISÉE 2.17] opacité de l'indicateur ; [VISÉE 2.18] réglée au curseur, de 0,1 à 1 (défaut 0,75)
 var aim_indicator_opacity: float = 0.75
+# [ZOOM 2.37] Barre de zoom des commandes tactiles (demande de l'équipe :
+# « une petite barre latérale en transparent quand on ne l'utilise pas pour
+# zoomer / dézoomer, discrète… on pourra l'enlever ou régler son
+# positionnement dans les options » ; maquettes planche 18, choix A / B / C
+# laissé au joueur). A = bord droit au-dessus de SAUT (défaut), B = bord
+# gauche au-dessus du joystick, C = en bas entre le joystick et PUMP.
+enum { ZOOM_BAR_RIGHT, ZOOM_BAR_LEFT, ZOOM_BAR_BOTTOM, ZOOM_BAR_HIDDEN }
+var zoom_bar: int = ZOOM_BAR_RIGHT
 # -----------------------------------------------------------------------------
 # [OPTIONS 1.72] Nouveaux réglages (demandes de l'équipe, 23/11)
 # -----------------------------------------------------------------------------
@@ -344,6 +352,7 @@ func _load_options() -> void:
 		aim_indicator = clampi(int(cfg.get_value("options", "aim_indicator", AIM_ARROW)), AIM_ARROW, AIM_NONE)   # [VISÉE 2.17]
 		aim_indicator_show = clampi(int(cfg.get_value("options", "aim_indicator_show", AIM_SHOW_STICK)), AIM_SHOW_STICK, AIM_SHOW_ALWAYS)
 		aim_indicator_opacity = clampf(float(cfg.get_value("options", "aim_indicator_opacity", 0.75)), 0.1, 1.0)
+		zoom_bar = clampi(int(cfg.get_value("options", "zoom_bar", ZOOM_BAR_RIGHT)), ZOOM_BAR_RIGHT, ZOOM_BAR_HIDDEN)   # [ZOOM 2.37]
 		# [OPTIONS 1.72]
 		fullscreen = bool(cfg.get_value("options", "fullscreen", false))
 		free_zoom = bool(cfg.get_value("options", "free_zoom", false))
@@ -435,9 +444,18 @@ func apply_fullscreen() -> void:
 		DisplayServer.window_set_mode(want)
 
 
+## [ZOOM 2.37] Le zoom libre s'applique-t-il ? Oui si l'option « Zoom libre »
+## est cochée, OU en commandes tactiles quand la barre de zoom est affichée
+## (la barre est faite pour ça : pas besoin d'aller cocher une option).
+func free_zoom_active() -> bool:
+	return free_zoom or (controls == TOUCH and zoom_bar != ZOOM_BAR_HIDDEN)
+
+
 ## [OPTIONS 1.72] Change le facteur du zoom libre (borné), si l'option est active.
+## [ZOOM 2.37] « active » = free_zoom_active() (barre de zoom tactile comprise).
+##   avant : « if not free_zoom: »
 func change_zoom_factor(mult: float) -> void:
-	if not free_zoom:
+	if not free_zoom_active():
 		return
 	zoom_factor = clampf(zoom_factor * mult, ZOOM_FACTOR_MIN, ZOOM_FACTOR_MAX)
 

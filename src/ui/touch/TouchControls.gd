@@ -95,6 +95,10 @@ var _pinch := {}              # index du doigt -> position (repère de référen
 var _pinch_d0 := 0.0          # écart des deux doigts au début du pincement
 var _pinch_f0 := 1.0          # facteur de zoom au début du pincement
 var _free_hook_ms := 0        # heure (ms) du dernier « grappin libre »
+# [ZOOM 2.37] Barre de zoom (voir la section « BARRE DE ZOOM » plus bas)
+var _zb_finger := -1          # doigt posé sur la barre (-1 = aucun)
+var _zb_tap_ms := -10000      # heure (ms) du dernier appui sur la barre (double appui)
+var _zb_release_ms := -10000  # heure (ms) où le doigt a quitté la barre (fondu)
 var _free_hook_pos := Vector2.ZERO
 
 
@@ -177,7 +181,18 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch and not event.pressed and event.index == _joy_finger and not _should_show():
 		_joy_up()   # [TACTILE 2.2] même précaution pour le joystick
 		return
+	# [ZOOM 2.37] doigt de la barre de zoom relevé : toujours traité (même
+	# boutons cachés, comme les autres doigts : rien ne reste « tenu »)
+	if event is InputEventScreenTouch and not event.pressed and event.index == _zb_finger:
+		_zb_finger = -1
+		_zb_release_ms = Time.get_ticks_msec()
+		get_viewport().set_input_as_handled()
+		return
 	if not _should_show():
+		return
+	# [ZOOM 2.37] barre de zoom : appui dessus, ou glissé du doigt qui la tient
+	if _zoom_bar_input(event):
+		get_viewport().set_input_as_handled()
 		return
 	# [ZOOM LIBRE 1.72] doigts d'un pincement en cours
 	if _pinch_input(event):
@@ -296,7 +311,9 @@ func _free_hook_down(index: int, pos: Vector2) -> void:
 
 # [ZOOM LIBRE 1.72] Gère les pincements ; renvoie vrai si l'événement a servi.
 func _pinch_input(event: InputEvent) -> bool:
-	if not Settings.free_zoom:
+	# [ZOOM 2.37] pincer marche aussi quand la barre de zoom est affichée
+	#   avant : « if not Settings.free_zoom: »
+	if not Settings.free_zoom_active():
 		_pinch.clear()
 		return false
 	if event is InputEventScreenTouch:
@@ -429,6 +446,7 @@ func _release_all() -> void:
 	_fingers.clear()
 	_pressed_count.clear()
 	_pause_finger = -1   # [MODE ENFANT 1.23]
+	_zb_finger = -1      # [ZOOM 2.37]
 	_hook_finger = -1
 	_free_hook = false
 	_aim_vec = Vector2.ZERO
@@ -527,6 +545,7 @@ func _get_button(id: String) -> Dictionary:
 
 # --- Dessin -------------------------------------------------------------------
 func _draw_buttons() -> void:
+	_draw_zoom_bar()   # [ZOOM 2.37] (dessous des boutons : elle ne cache jamais SAUT)
 	if _scheme != "classic":
 		_draw_v3()   # [TACTILE 2.2] (le reste : anneau de pause, repères du grappin, en commun)
 	for b in (_buttons if _scheme == "classic" else []):
@@ -924,3 +943,179 @@ func _draw_arrow_head(c: Vector2, r: float, ang: float, dir: int, col: Color) ->
 	var tangent := Vector2(-sin(ang), cos(ang)) * dir
 	var n := Vector2(cos(ang), sin(ang))
 	_canvas.draw_colored_polygon(PackedVector2Array([p + tangent * 14, p + n * 9 - tangent * 4, p - n * 9 - tangent * 4]), col)
+
+
+
+# =============================================================================
+#  [ZOOM 2.37] BARRE DE ZOOM
+# -----------------------------------------------------------------------------
+#  Demande de l'équipe (19/12) : « Actuellement on doit pincer pour zoomer et
+#  dézoomer sur mobile, est-ce qu'on pourrait mettre une petite barre latérale
+#  en transparent quand on ne l'utilise pas ? Discrète pour que le joueur ne
+#  soit pas trop tenté d'appuyer dessus. On pourra l'enlever ou régler son
+#  positionnement dans les options. » Maquettes planche 18 ; les trois places
+#  A / B / C sont au choix dans Options → Affichage (Settings.zoom_bar).
+#
+#  - Au repos : un trait fin à ZB_IDLE_ALPHA d'opacité (on la devine).
+#  - Doigt dessus : elle s'allume (fond sombre, curseur jaune, « AUTO » au
+#    milieu, facteur affiché) ; glisser vers + = plus près, vers – = plus loin.
+#    Le facteur va dans Settings.zoom_factor, comme le pincement et la molette.
+#  - Repère AUTO au milieu (facteur 1, zoom automatique seul), aimanté à
+#    ±ZB_SNAP ; deux appuis rapides sur la barre = retour en AUTO.
+#  - Sa zone (le trait ± ZB_GRAB px) prend le doigt : un appui dessus ne lance
+#    jamais le grappin. Le reste de l'écran ne change pas.
+#  Tout est en coordonnées de l'écran de référence (1024 de large).
+# =============================================================================
+const ZB_IDLE_ALPHA := 0.22    ## opacité au repos
+const ZB_GRAB := 20.0          ## demi-largeur de la zone tactile autour du trait (px)
+const ZB_SNAP := 0.06          ## aimant du repère AUTO (fraction de la barre)
+const ZB_DOUBLE_TAP_MS := 350  ## deux appuis plus rapprochés = retour en AUTO
+const ZB_FADE_DELAY := 1.0     ## s allumée après avoir relâché, avant le fondu
+const ZB_FADE_TIME := 0.35     ## s de fondu vers l'opacité de repos
+
+
+## Bouts de la barre : {"plus": bout +, "minus": bout –, "vertical": bool}, ou
+## {} si elle est cachée. Les bouts suivent les boutons réels (pause, SAUT,
+## PUMP) pour ne jamais les recouvrir, quelle que soit la taille de l'écran.
+func _zoom_bar_geom() -> Dictionary:
+	if Settings.zoom_bar == Settings.ZOOM_BAR_HIDDEN:
+		return {}
+	var vis: Vector2 = get_viewport().get_visible_rect().size
+	match Settings.zoom_bar:
+		Settings.ZOOM_BAR_RIGHT:
+			# A : bord droit, entre le bouton pause et le bouton du dessus (SAUT)
+			var pb: Dictionary = _get_button("pause")
+			var top: float = (_pos(pb).y + float(pb.get("r", 30)) + 44.0) if not pb.is_empty() else 90.0
+			var ab: Dictionary = _get_button("act")
+			if ab.is_empty():
+				ab = _get_button("jump")   # schéma classique
+			var bottom: float = (_pos(ab).y - float(ab.get("r", 60)) - 34.0) if not ab.is_empty() else vis.y * 0.5
+			bottom = maxf(bottom, top + 110.0)   # au moins 110 px de course
+			var x: float = vis.x - 20.0
+			return {"plus": Vector2(x, top), "minus": Vector2(x, bottom), "vertical": true}
+		Settings.ZOOM_BAR_LEFT:
+			# B : bord gauche, sous le portrait du Maître, au-dessus du joystick
+			var t: float = maxf(110.0, vis.y * 0.20)
+			return {"plus": Vector2(22.0, t), "minus": Vector2(22.0, t + maxf(130.0, vis.y * 0.30)), "vertical": true}
+		_:
+			# C : en bas, centrée entre la zone du joystick et PUMP
+			var left: float = vis.x * 0.38
+			var pump: Dictionary = _get_button("pump")
+			var right: float = (_pos(pump).x - float(pump.get("r", 76))) if not pump.is_empty() else vis.x * 0.8
+			var cx: float = (left + right) * 0.5
+			var half: float = minf(130.0, (right - left) * 0.5 - 30.0)
+			var y: float = vis.y - 22.0
+			return {"plus": Vector2(cx + half, y), "minus": Vector2(cx - half, y), "vertical": false}
+
+
+## Position (0 = bout –, 1 = bout +) du point le plus proche sur la barre.
+func _zb_t(g: Dictionary, pos: Vector2) -> float:
+	var ab: Vector2 = g.plus - g.minus
+	return clampf((pos - g.minus).dot(ab) / maxf(1.0, ab.length_squared()), 0.0, 1.0)
+
+
+## Le doigt touche-t-il la barre (le trait ± ZB_GRAB, un peu plus aux bouts) ?
+func _zb_hit(g: Dictionary, pos: Vector2) -> bool:
+	var t := _zb_t(g, pos)
+	var on: Vector2 = g.minus.lerp(g.plus, t)
+	var along_out: float = 0.0
+	var ab: Vector2 = g.plus - g.minus
+	var proj: float = (pos - g.minus).dot(ab.normalized())
+	if proj < 0.0:
+		along_out = -proj
+	elif proj > ab.length():
+		along_out = proj - ab.length()
+	return pos.distance_to(on) <= ZB_GRAB + 6.0 and along_out <= 24.0
+
+
+## Position sur la barre -> facteur de zoom. Milieu = 1 (AUTO) ; vers + jusqu'à
+## ZOOM_FACTOR_MAX, vers – jusqu'à ZOOM_FACTOR_MIN (courbes en puissance : le
+## même geste fait le même effet ressenti partout).
+func _zb_factor(t: float) -> float:
+	if absf(t - 0.5) < ZB_SNAP:
+		return 1.0
+	if t < 0.5:
+		return pow(Settings.ZOOM_FACTOR_MIN, (0.5 - t) / 0.5)
+	return pow(Settings.ZOOM_FACTOR_MAX, (t - 0.5) / 0.5)
+
+
+## Facteur de zoom -> position sur la barre (inverse de _zb_factor).
+func _zb_pos_of(f: float) -> float:
+	if f < 1.0:
+		return 0.5 - 0.5 * log(f) / log(Settings.ZOOM_FACTOR_MIN)
+	return 0.5 + 0.5 * log(f) / log(Settings.ZOOM_FACTOR_MAX)
+
+
+## Appui / glissé sur la barre ; renvoie vrai si l'événement a servi.
+func _zoom_bar_input(event: InputEvent) -> bool:
+	var g := _zoom_bar_geom()
+	if g.is_empty():
+		return false
+	if event is InputEventScreenTouch and event.pressed and _zb_finger == -1:
+		var pos := _to_reference(event.position)
+		if not _zb_hit(g, pos):
+			return false
+		_zb_finger = event.index
+		var now := Time.get_ticks_msec()
+		if now - _zb_tap_ms < ZB_DOUBLE_TAP_MS:
+			Settings.zoom_factor = 1.0   # deux appuis rapides : retour en AUTO
+		else:
+			Settings.zoom_factor = _zb_factor(_zb_t(g, pos))
+		_zb_tap_ms = now
+		return true
+	if event is InputEventScreenDrag and event.index == _zb_finger:
+		Settings.zoom_factor = _zb_factor(_zb_t(g, _to_reference(event.position)))
+		return true
+	return false
+
+
+## Dessin : trait fin presque transparent au repos ; allumée quand le doigt
+## est dessus (puis fondu ZB_FADE_DELAY + ZB_FADE_TIME après l'avoir relâchée).
+func _draw_zoom_bar() -> void:
+	var g := _zoom_bar_geom()
+	if g.is_empty():
+		return
+	var k := 1.0   # 1 = allumée, 0 = au repos
+	if _zb_finger == -1:
+		var since: float = (Time.get_ticks_msec() - _zb_release_ms) / 1000.0
+		k = clampf(1.0 - (since - ZB_FADE_DELAY) / ZB_FADE_TIME, 0.0, 1.0)
+	var a: float = lerpf(ZB_IDLE_ALPHA, 1.0, k)
+	var white := Color(1, 1, 1, a)
+	var dir: Vector2 = (g.plus - g.minus).normalized()
+	var nrm := Vector2(-dir.y, dir.x)
+	if k > 0.0:
+		# fond sombre arrondi autour de la barre (seulement allumée)
+		var pad := 34.0
+		var p0: Vector2 = g.minus - dir * pad
+		var p1: Vector2 = g.plus + dir * pad
+		_canvas.draw_line(p0, p1, Color(0.08, 0.12, 0.22, 0.62 * k), 34.0)
+		_canvas.draw_circle(p0, 17.0, Color(0.08, 0.12, 0.22, 0.62 * k))
+		_canvas.draw_circle(p1, 17.0, Color(0.08, 0.12, 0.22, 0.62 * k))
+	_canvas.draw_line(g.minus, g.plus, white, lerpf(2.5, 3.5, k), true)
+	# repère AUTO (milieu)
+	var mid: Vector2 = g.minus.lerp(g.plus, 0.5)
+	_canvas.draw_line(mid - nrm * 7.0, mid + nrm * 7.0, white, 2.0, true)
+	# + et – aux bouts
+	var fs := 22
+	for e in [["+", g.plus + dir * 16.0], ["–", g.minus - dir * 16.0]]:
+		var w := _font.get_string_size(e[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		_canvas.draw_string(_font, e[1] + Vector2(-w * 0.5, fs * 0.35), e[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, white)
+	# curseur à la valeur actuelle
+	var f: float = Settings.zoom_factor if Settings.free_zoom_active() else 1.0
+	var c: Vector2 = g.minus.lerp(g.plus, clampf(_zb_pos_of(f), 0.0, 1.0))
+	var r: float = lerpf(6.0, 11.0, k)
+	_canvas.draw_circle(c, r, Color(1.0, 0.84, 0.28, a) if k > 0.0 else white)
+	_canvas.draw_arc(c, r, 0.0, TAU, 24, Color(0.1, 0.15, 0.28, a), 2.0, true)
+	if k > 0.0:
+		# « AUTO » à côté du repère, facteur à côté du curseur (vers l'intérieur de l'écran)
+		var vis: Vector2 = get_viewport().get_visible_rect().size
+		var inward: Vector2 = nrm if (mid + nrm * 10.0).distance_to(vis * 0.5) < (mid - nrm * 10.0).distance_to(vis * 0.5) else -nrm
+		var lab_col := Color(1, 1, 1, 0.85 * k)
+		_zb_label("AUTO", mid + inward * 32.0, 15, lab_col)
+		if absf(f - 1.0) > 0.01:
+			_zb_label("×%.1f" % f, c + inward * 38.0 + (Vector2(0, -24) if not g.vertical else Vector2.ZERO), 19, Color(1.0, 0.84, 0.28, k))
+
+
+func _zb_label(text: String, at: Vector2, size: int, col: Color) -> void:
+	var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	_canvas.draw_string(_font, at + Vector2(-w * 0.5, size * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)

@@ -615,6 +615,25 @@ func _build_tabs() -> void:
 	_move(["UiSizeTitle", "UiSizeSlider"], game_box, _pages["affichage"])
 	_pages["affichage"].add_child(free_zoom)
 	_pages["affichage"].add_child(zoom_help)
+	# [ZOOM 2.37] barre de zoom des commandes tactiles : où l'afficher (A / B /
+	# C de la planche 18) ou la cacher. Choix de l'équipe : « dans les options
+	# on puisse choisir entre A, B ou C ». Défaut : A, bord droit.
+	var zb_title: Label = game_box.get_node("MusicTitle").duplicate()
+	zb_title.name = "ZoomBarTitle"
+	zb_title.text = "Barre de zoom (téléphone)"
+	var zb_choice := OptionButton.new()
+	zb_choice.name = "ZoomBarChoice"
+	zb_choice.custom_minimum_size = Vector2(0, 40)
+	zb_choice.add_item("A · Bord droit, au-dessus de SAUT", Settings.ZOOM_BAR_RIGHT)
+	zb_choice.add_item("B · Bord gauche, au-dessus du joystick", Settings.ZOOM_BAR_LEFT)
+	zb_choice.add_item("C · En bas, entre le joystick et PUMP", Settings.ZOOM_BAR_BOTTOM)
+	zb_choice.add_item("Cachée", Settings.ZOOM_BAR_HIDDEN)
+	zb_choice.select(zb_choice.get_item_index(Settings.zoom_bar))
+	zb_choice.item_selected.connect(func(index): Settings.set_option("zoom_bar", zb_choice.get_item_id(index)))
+	zb_choice.tooltip_text = "Un trait fin presque transparent, qui s'allume quand tu le touches.\nGlisse vers + pour voir de plus près, vers – pour voir plus loin.\nRepère AUTO au milieu ; touche deux fois la barre pour revenir en AUTO."
+	_pages["affichage"].add_child(zb_title)
+	_pages["affichage"].add_child(zb_choice)
+	_pages["affichage"].add_child(_hint("Glisse sur la barre : + plus près, – plus loin.\nDeux appuis rapides : retour au zoom automatique."))
 	_move(["ArrowsTitle", "ArrowsChoice"], game_box, _pages["affichage"])
 	# [GLACE 1.77] style des plateformes (glace / d'origine)
 	_pages["affichage"].add_child(_new_switch("GroundStyle", "Plateformes en glace", Settings.ground_style == 1,
