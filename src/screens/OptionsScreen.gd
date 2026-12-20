@@ -623,6 +623,21 @@ func _build_tabs() -> void:
 
 	# --- contenu de chaque page (les nœuds existants sont déplacés)
 	_move(["KidMode", "HelpOnStart", "MasterWink", "TutorialPause", "GhostEnabled"], game_box, _pages["jeu"])
+	# [AVALANCHE 2.41] collisions entre Pinpouin dans « Avalanche ! » (aussi sur
+	# la page du mode en Solo ; en Multi, c'est le choix de l'hôte qui compte)
+	var av_title: Label = game_box.get_node("MusicTitle").duplicate()
+	av_title.name = "AvalancheCollisionTitle"
+	av_title.text = "Avalanche" + "\u202f" + "! : collisions entre Pinpouin"
+	var av_choice := OptionButton.new()
+	av_choice.name = "AvalancheCollisionChoice"
+	av_choice.custom_minimum_size = Vector2(0, 40)
+	av_choice.add_item("Aucune", 0)
+	av_choice.add_item("Bousculade", 1)
+	av_choice.select(Settings.avalanche_collision)
+	av_choice.item_selected.connect(func(index): Settings.set_option("avalanche_collision", index))
+	_pages["jeu"].add_child(av_title)
+	_pages["jeu"].add_child(av_choice)
+	_pages["jeu"].add_child(_hint("Aucune : on se traverse (les autres un peu transparents). Bousculade : on se pousse, sans jamais tomber. En Multi, c'est le choix de l'hôte."))
 	_pages["affichage"].add_child(fullscreen)
 	_move(["UiSizeTitle", "UiSizeSlider"], game_box, _pages["affichage"])
 	_pages["affichage"].add_child(free_zoom)

@@ -130,6 +130,10 @@ func _draw_hud() -> void:
 		if sp.x < -60 or sp.x > W + 60 or sp.y < -60 or sp.y > H + 60:
 			continue
 		var top := sp + Vector2(0, -58)
+		if r.kind == "bot":
+			# [AVALANCHE 2.41] un bot sur deux un peu plus haut : au départ
+			# (et en peloton), les noms ne se chevauchent plus
+			top.y -= 22.0 * float(rs.find(r) % 2)
 		if r.state != "out" and r.kind == "bot":   # (les joueurs en ligne ont déjà leur nom)
 			var tri := PackedVector2Array([top + Vector2(-10, -6), top + Vector2(10, -6), top + Vector2(0, 7)])
 			_canvas.draw_colored_polygon(tri, r.col)

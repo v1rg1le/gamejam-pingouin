@@ -73,7 +73,7 @@ func _on_start_pressed() -> void:
 			if NetSession.players.size() < 2:
 				status_label.text = "Avalanche" + "\u202f" + "! se joue à 2 au moins."
 				return
-			NetSession.start_race(c.ref, Settings.MODE_CHILL, "avalanche:1")
+			NetSession.start_race(c.ref, Settings.MODE_CHILL, "avalanche:1:%d" % Settings.avalanche_collision)   # [AVALANCHE 2.41] + collisions de l'hôte
 		_:
 			status_label.text = "Choisis une course dans la liste."
 

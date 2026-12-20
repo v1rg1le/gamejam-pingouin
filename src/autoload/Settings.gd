@@ -140,6 +140,13 @@ var hook_highlight: bool = true      # contour jaune de la prise que le grappin 
 var hook_assist_forward: bool = true # dans le cône : les prises devant d'abord
 var hook_assist_near: bool = true    # marge minimale de près (HookAssist.NEAR_MARGIN px)
 var hook_buffer: bool = true         # tir « tamponné » (HookAssist.BUFFER_TIME s)
+# [AVALANCHE 2.41] collisions entre Pinpouin dans « Avalanche ! » (demande de
+# l'équipe du 20/12) : 0 = aucune (par défaut : ils se traversent, les autres
+# un peu transparents), 1 = bousculade (échange de vitesse, jamais de chute).
+# En Multi, c'est le choix de l'hôte qui compte. Voir AvalancheMode.gd.
+const AV_COLLISION_NONE := 0
+const AV_COLLISION_BUMP := 1
+var avalanche_collision: int = 0
 
 
 ## [VISÉE 2.40] Ouverture du cône d'aide en degrés, « Auto » résolu.
@@ -383,6 +390,7 @@ func _load_options() -> void:
 		hook_assist_forward = bool(cfg.get_value("options", "hook_assist_forward", true))
 		hook_assist_near = bool(cfg.get_value("options", "hook_assist_near", true))
 		hook_buffer = bool(cfg.get_value("options", "hook_buffer", true))
+		avalanche_collision = clampi(int(cfg.get_value("options", "avalanche_collision", 0)), 0, 1)   # [AVALANCHE 2.41]
 		zoom_bar = clampi(int(cfg.get_value("options", "zoom_bar", ZOOM_BAR_RIGHT)), ZOOM_BAR_RIGHT, ZOOM_BAR_HIDDEN)   # [ZOOM 2.37]
 		# [OPTIONS 1.72]
 		fullscreen = bool(cfg.get_value("options", "fullscreen", false))

@@ -55,6 +55,14 @@ const RESPAWN_SPEED := 1400.0      # px/s après une chute (EndlessGenerator.res
 const COUNTDOWN := 3.0             # Solo : « 3, 2, 1… GO ! »
 const BANNER_TIME := 3.5           # s d'affichage du gagnant de la manche
 const NET_FRONT_RATE := 0.1        # Multi : l'hôte envoie l'avalanche 10 fois par seconde
+# [AVALANCHE 2.41] collisions entre Pinpouin (Settings.avalanche_collision)
+const GHOST_ALPHA := 0.6           # « aucune » : les autres un peu transparents…
+const OTHERS_Z := 99               # … et dessinés derrière le tien (Pinpouin : z 100)
+const BUMP_RADIUS := 70.0          # « bousculade » : deux Pinpouin à moins de 70 px se touchent
+const BUMP_SHARE := 0.3            # ils s'échangent 30 % de leur écart de vitesse
+const BUMP_POP := 160.0            # petit bond vers le haut (px/s)
+const BUMP_COOLDOWN := 0.6         # s avant une nouvelle bousculade entre les deux mêmes
+const BUMP_START := 3.0            # rien pendant les 3 premières secondes (départ groupé)
 
 ## Noms et couleurs des bots (pas de vrais noms : des choses de la banquise)
 const BOT_NAMES := ["Flocon", "Givre", "Grésil", "Igloo", "Morse", "Banquise", "Glaçon"]
@@ -73,6 +81,7 @@ static var round_no := 1           # manche en cours (1, 2, 3…)
 static var prev_game_mode := -1    # mode Chill / Score du joueur, remis en sortant
 static var instance: AvalancheMode = null   # la partie en cours (callbacks réseau)
 static var test_autoplay := false  # (tests) le joueur est joué par un bot Ninja
+static var collision_mode := 0     # [AVALANCHE 2.41] 0 aucune, 1 bousculade (voir Settings)
 
 
 ## Solo : nouvelle partie contre `count` bots de niveau `level`.
@@ -83,6 +92,7 @@ static func start_solo(count: int, level: int) -> void:
 	bot_level = clampi(level, 0, 3)
 	scores = {}
 	round_no = 1
+	collision_mode = Settings.avalanche_collision   # [AVALANCHE 2.41]
 	_force_chill()
 	Engine.get_main_loop().change_scene_to_file(Menu21.ENDLESS)
 
@@ -96,6 +106,8 @@ static func net_round_start(kind: String) -> void:
 	net = true
 	bot_count = 0
 	var n := int(kind.get_slice(":", 1)) if kind.contains(":") else 1
+	# [AVALANCHE 2.41] "avalanche:N:C" : C = collisions choisies par l'hôte
+	collision_mode = int(kind.get_slice(":", 2)) if kind.get_slice_count(":") > 2 else 0
 	if n <= 1:
 		scores = {}
 	round_no = maxi(1, n)
@@ -165,6 +177,7 @@ func _ready() -> void:
 			_spawn_bot(i)
 	if test_autoplay:
 		_autoplay_player()
+	_setup_collisions()
 	# --- la masse de neige, derrière le terrain (le décor du devant la cache en bas)
 	_mass = preload("res://src/levels/avalanche/AvalancheMass.gd").new()
 	_mass.mode = self
@@ -232,6 +245,99 @@ func _spawn_bot(i: int) -> void:
 	_add_racer("bot%d" % i, BOT_NAMES[i % BOT_NAMES.size()], BOT_COLORS[i % BOT_COLORS.size()], bot, "bot", brain)
 
 
+## [AVALANCHE 2.41] Collisions entre Pinpouin.
+## Le Pinpouin du joueur garde, dans les niveaux, un masque de collision qui
+## comprend le calque « player » (réglage d'origine des scènes, collision_mask
+## = 7, pour se poser sur d'anciens objets restés sur ce calque) : il HEURTAIT
+## les bots (calque « player ») et s'arrêtait net en leur rentrant dedans par
+## derrière (mesuré : 1 500 → 0 px/s), pendant qu'eux le traversaient
+## (masque 6). Correction : tous les Pinpouin d'une partie s'ignorent entre
+## eux (add_collision_exception_with), et les bots prennent le même masque
+## que le joueur (ils se posent sur les mêmes objets que lui). Le contact
+## entre Pinpouin n'existe donc plus que par la « bousculade » (_update_bumps),
+## si elle est choisie.
+func _setup_collisions() -> void:
+	var bodies: Array = []
+	for r in _racers:
+		if r.kind in ["me", "bot"] and is_instance_valid(r.node):
+			bodies.append(r.node)
+	for i in bodies.size():
+		for j in range(i + 1, bodies.size()):
+			bodies[i].add_collision_exception_with(bodies[j])
+			bodies[j].add_collision_exception_with(bodies[i])
+	for r in _racers:
+		if r.kind == "bot" and is_instance_valid(r.node):
+			r.node.collision_mask = _player.collision_mask
+			if collision_mode == Settings.AV_COLLISION_NONE:
+				r.node.modulate.a = GHOST_ALPHA
+				r.node.z_index = OTHERS_Z
+
+
+var _bump_cd := {}                 # « clé1|clé2 » -> s restantes avant une autre bousculade
+
+## [AVALANCHE 2.41] Bousculade : deux Pinpouin qui se touchent s'échangent
+## BUMP_SHARE de leur écart de vitesse (le plus rapide ralentit, le plus lent
+## est poussé) et font un petit bond. Jamais de chute : seule la vitesse
+## change. Chaque jeu ne s'occupe que de SES Pinpouin (le joueur, et les bots
+## en Solo), avec la position qu'il voit des autres : en Multi, les deux
+## joueurs font chacun leur moitié du choc, sans serveur.
+func _update_bumps(delta: float) -> void:
+	for k in _bump_cd.keys():
+		_bump_cd[k] -= delta
+		if _bump_cd[k] <= 0.0:
+			_bump_cd.erase(k)
+	# vitesse de chacun (estimée pour les autres joueurs du Multi)
+	for r in _racers:
+		var x := racer_x(r)
+		if r.kind == "remote":
+			r["vx"] = lerpf(float(r.get("vx", 0.0)), (x - float(r.get("px", x))) / maxf(delta, 0.0001), 0.3)
+		elif is_instance_valid(r.node):
+			r["vx"] = r.node._velocity.x
+		r["px"] = x
+	if collision_mode != Settings.AV_COLLISION_BUMP or t < BUMP_START:
+		return
+	var al := alive()
+	for i in al.size():
+		for j in range(i + 1, al.size()):
+			var a: Dictionary = al[i]
+			var b: Dictionary = al[j]
+			var la: bool = a.kind in ["me", "bot"]
+			var lb: bool = b.kind in ["me", "bot"]
+			if not la and not lb:
+				continue
+			if not is_instance_valid(a.node) or not is_instance_valid(b.node):
+				continue
+			var pa: Vector2 = a.node.global_position
+			var pb: Vector2 = b.node.global_position
+			if pa.distance_to(pb) > BUMP_RADIUS:
+				continue
+			var key: String = a.key + "|" + b.key
+			if _bump_cd.has(key):
+				continue
+			var va: float = a.vx
+			var vb: float = b.vx
+			# seulement s'ils se rapprochent (sinon ils se séparent déjà)
+			if (pb.x - pa.x) * (va - vb) <= 0.0:
+				continue
+			_bump_cd[key] = BUMP_COOLDOWN
+			var dv := (vb - va) * BUMP_SHARE
+			if la:
+				_bump_one(a, dv)
+			if lb:
+				_bump_one(b, -dv)
+
+
+func _bump_one(r: Dictionary, dv: float) -> void:
+	var p = r.node
+	if p._respawning or p.sled_ride != null:
+		return
+	p._velocity.x += dv
+	p._velocity.y = minf(p._velocity.y, -BUMP_POP)
+	if r.kind == "me":
+		Sfx.play("atterrissage", -6.0, 1.3)
+		GameFeel.vibrate(70, 0.4)
+
+
 ## (tests) le joueur est joué par un cerveau Ninja, comme un bot.
 func _autoplay_player() -> void:
 	_player.inp.bot = true
@@ -251,6 +357,9 @@ func _sync_remotes() -> void:
 		if _find(key).is_empty():
 			var n: String = NetSession.players[id].name if NetSession.players.has(id) else "?"
 			var r := _add_racer(key, n, _remote_color(id), node, "remote")
+			if collision_mode == Settings.AV_COLLISION_NONE:
+				node.modulate.a = GHOST_ALPHA   # [AVALANCHE 2.41] les autres, un peu transparents
+				node.z_index = OTHERS_Z
 			if _go and t > AV_DELAY and node.global_position.x < front_x:
 				r.state = "out"   # arrivé en retard, déjà derrière l'avalanche
 	# joueurs partis : éliminés
@@ -377,6 +486,7 @@ func _physics_process(delta: float) -> void:
 		return
 	t += delta
 	_update_front(delta)
+	_update_bumps(delta)   # [AVALANCHE 2.41]
 	if not _round_over:
 		_update_racers(delta)
 		if not net or NetSession.is_host():
@@ -494,9 +604,14 @@ func _eliminate(r: Dictionary, announce: bool) -> void:
 		p.chain.release()
 		var tw: Tween = p.create_tween()
 		tw.tween_property(p, "modulate:a", 0.0, 0.5)
+		# (référence faible : si la manche suivante est lancée pendant le fondu,
+		# le Pinpouin est déjà libéré, et le fondu ne doit plus y toucher)
+		var wr: WeakRef = weakref(p)
 		tw.tween_callback(func():
-			p.visible = false
-			p.process_mode = Node.PROCESS_MODE_DISABLED)
+			var q = wr.get_ref()
+			if q != null:
+				q.visible = false
+				q.process_mode = Node.PROCESS_MODE_DISABLED)
 	if r.kind == "me":
 		GameFeel.vibrate(400, 0.9)
 		if net and announce:
@@ -562,7 +677,7 @@ func _after_banner() -> void:
 	round_no += 1
 	if net:
 		if NetSession.is_host():
-			NetSession.start_race(Menu21.ENDLESS, Settings.MODE_CHILL, "avalanche:%d" % round_no)
+			NetSession.start_race(Menu21.ENDLESS, Settings.MODE_CHILL, "avalanche:%d:%d" % [round_no, collision_mode])
 	else:
 		get_tree().reload_current_scene()
 
