@@ -95,6 +95,13 @@ func enter(player: CharacterBody2D, _previous_state: PlayerState) -> void:
 	if angle_aimed == Vector2.ZERO:
 		angle_aimed = Vector2(500*player.facing,-500)
 
+	# [VISÉE 2.40] aide à la visée : si la visée ne touche rien d'accrochable mais
+	# qu'une surface accrochable est à quelques degrés, le crochet part vers elle
+	# (HookAssist.gd, angle dans Options → Affichage)
+	var assist: Dictionary = HookAssist.resolve(player, angle_aimed)
+	angle_aimed = assist.dir
+	player.hook_will_hold = assist.ok   # [VISÉE 2.40] pour le tir tamponné (Player._update_hook_buffer)
+	player.hook_shot_t = 0.0
 	player.chain.shoot(angle_aimed) #(get_global_mouse_position() - global_position).normalized())  #event.position - get_viewport().size * 0.5)
 
 	player.animated_sprite.animation = "hooking"

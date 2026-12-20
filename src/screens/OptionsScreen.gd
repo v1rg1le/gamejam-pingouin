@@ -38,7 +38,7 @@ extends Control
 
 ## [OPTIONS 1.72] Onglets, dans l'ordre : [clé, titre affiché]
 # [TOUCHES 2.6] onglet « Touches » (changer les touches du clavier et de la manette)
-const TABS := [["jeu", "JEU"], ["touches", "TOUCHES"], ["affichage", "AFFICHAGE"], ["son", "SON"], ["fantomes", "FANTÔMES"], ["dev", "DÉVELOPPEUR"]]
+const TABS := [["jeu", "JEU"], ["touches", "TOUCHES"], ["grappin", "GRAPPIN"], ["affichage", "AFFICHAGE"], ["son", "SON"], ["fantomes", "FANTÔMES"], ["dev", "DÉVELOPPEUR"]]
 ## [OPTIONS 1.72] Dernier onglet ouvert (gardé tant que le jeu tourne)
 static var _last_tab := "jeu"
 var _pages := {}          # clé -> VBoxContainer de la page
@@ -680,8 +680,8 @@ func _build_tabs() -> void:
 	aim_choice.add_item("Aucune", Settings.AIM_NONE)
 	aim_choice.select(aim_choice.get_item_index(Settings.aim_indicator))
 	aim_choice.item_selected.connect(func(index): Settings.set_option("aim_indicator", aim_choice.get_item_id(index)))
-	_pages["affichage"].add_child(aim_title)
-	_pages["affichage"].add_child(aim_choice)
+	_pages["grappin"].add_child(aim_title)   # [VISÉE 2.40] onglet GRAPPIN
+	_pages["grappin"].add_child(aim_choice)   # [VISÉE 2.40] onglet GRAPPIN
 	# [VISÉE 2.17] quand l'afficher (défaut : seulement quand on vise au
 	# joystick) et son opacité (défaut : normale, un peu transparente)
 	var aim_show := OptionButton.new()
@@ -692,7 +692,7 @@ func _build_tabs() -> void:
 	aim_show.select(aim_show.get_item_index(Settings.aim_indicator_show))
 	aim_show.item_selected.connect(func(index): Settings.set_option("aim_indicator_show", aim_show.get_item_id(index)))
 	aim_show.tooltip_text = "Au joystick : la visée n'apparaît que quand tu orientes le grappin\nau stick droit (ou en glissant le bouton GRAPPIN sur mobile).\nToujours : elle montre aussi la visée par défaut (avant + haut)."
-	_pages["affichage"].add_child(aim_show)
+	_pages["grappin"].add_child(aim_show)   # [VISÉE 2.40] onglet GRAPPIN
 	# [VISÉE 2.18] opacité au CURSEUR, de 10 à 100 % (demande de l'équipe,
 	# 13/12 ; remplace les 3 choix Discrète / Normale / Bien visible de la 2.17),
 	# avec un petit aperçu de la flèche à côté (sur un bout de ciel et de neige)
@@ -727,8 +727,38 @@ func _build_tabs() -> void:
 	# (clavier / manette), pour ne pas écrire le fichier à chaque cran
 	alpha_slider.drag_ended.connect(func(_c): Settings.set_option("aim_indicator_opacity", alpha_slider.value))
 	alpha_slider.focus_exited.connect(func(): Settings.set_option("aim_indicator_opacity", alpha_slider.value))
-	_pages["affichage"].add_child(alpha_title)
-	_pages["affichage"].add_child(alpha_row)
+	_pages["grappin"].add_child(alpha_title)   # [VISÉE 2.40] onglet GRAPPIN
+	_pages["grappin"].add_child(alpha_row)   # [VISÉE 2.40] onglet GRAPPIN
+	# [VISÉE 2.40] onglet GRAPPIN (demande de l'équipe du 20/12 : « tout ça en
+	# option dans le menu Options, range-les du mieux que tu peux ») : la visée
+	# (ci-dessus, venue d'AFFICHAGE) puis l'aide à la visée et ses compléments
+	var assist_title: Label = game_box.get_node("MusicTitle").duplicate()
+	assist_title.name = "HookAssistTitle"
+	assist_title.text = "Aide à la visée"
+	var assist_choice := OptionButton.new()
+	assist_choice.name = "HookAssistChoice"
+	assist_choice.custom_minimum_size = Vector2(0, 40)
+	for deg in Settings.HOOK_ASSIST_CHOICES:
+		var label := "Auto" if deg < 0 else ("Aucune" if deg == 0 else "%d°" % deg)
+		assist_choice.add_item(label, deg + 1)   # (les id d'OptionButton commencent à 0)
+	assist_choice.select(maxi(0, assist_choice.get_item_index(Settings.hook_assist + 1)))
+	assist_choice.item_selected.connect(func(index): Settings.set_option("hook_assist", assist_choice.get_item_id(index) - 1))
+	assist_choice.tooltip_text = "Si tu vises à quelques degrés d'une prise, le grappin s'y accroche quand même.\nAuto : 5° sur ordinateur, 10° sur téléphone, 20° en mode enfant."
+	_pages["grappin"].add_child(assist_title)
+	_pages["grappin"].add_child(assist_choice)
+	_pages["grappin"].add_child(_hint("Auto : 5° sur ordinateur, 10° sur téléphone, 20° en mode enfant."))
+	_pages["grappin"].add_child(_new_switch("HookHighlight", "Contour de la prise visée", Settings.hook_highlight,
+		func(v): Settings.set_option("hook_highlight", v),
+		"La prise que le grappin attrapera s'allume en jaune, quel que soit le style de visée."))
+	_pages["grappin"].add_child(_new_switch("HookAssistForward", "Les prises devant d'abord", Settings.hook_assist_forward,
+		func(v): Settings.set_option("hook_assist_forward", v),
+		"Dans l'aide à la visée, une prise dans le sens de la course passe avant une prise derrière."))
+	_pages["grappin"].add_child(_new_switch("HookAssistNear", "Aide aussi de près", Settings.hook_assist_near,
+		func(v): Settings.set_option("hook_assist_near", v),
+		"Les tirs courts sont aidés aussi (cavernes, plafonds bas), pas seulement les tirs lointains."))
+	_pages["grappin"].add_child(_new_switch("HookBuffer", "Tir rattrapé", Settings.hook_buffer,
+		func(v): Settings.set_option("hook_buffer", v),
+		"Appuyé un poil trop tôt ? Si une prise arrive dans la visée juste après, le grappin y va."))
 	_move(["MusicTitle", "MusicSlider", "SfxTitle", "SfxSlider"], game_box, _pages["son"])
 	# [SONS DE LÉO 1.94] voix de Pinpouin (hop, aïe, youhou), activées par défaut.
 	# Un « hop » d'essai quand on les rallume, pour entendre ce que ça change.
@@ -859,6 +889,10 @@ func _hint(text: String) -> Label:
 ## restent : elles s'affichent toujours au survol de la souris).
 var SHORT_HINTS := {   # [TACTILE 2.2] (var : complété par code)
 	"KidMode": "Avance tout seul, coup de pouce dans les creux, jamais de chute",
+	"HookHighlight": "La prise que le grappin attrapera s'allume en jaune",   # [VISÉE 2.40]
+	"HookAssistForward": "Une prise devant passe avant une prise derrière",
+	"HookAssistNear": "Les tirs courts sont aidés aussi (cavernes, plafonds)",
+	"HookBuffer": "Appuyé un poil trop tôt : le grappin va quand même à la prise",
 	"KidAutopilot": "En mode enfant : prend le relais après 3 s sans toucher",
 	"HelpOnStart": "Rappel des commandes avant de partir",
 	"MasterWink": "Après une figure réussie",

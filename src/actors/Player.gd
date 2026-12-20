@@ -129,6 +129,10 @@ var direction: Vector2
 #    relit simplement Input (rien ne change) ; pour un bot, son cerveau appuie.
 var is_bot := false
 var inp := PlayerInput.new()
+# [VISÉE 2.40] tir tamponné : le crochet lancé tiendra-t-il ? (posé par les
+# états du grappin au tir, avec HookAssist) et depuis combien de temps il vole
+var hook_will_hold := true
+var hook_shot_t := 0.0
 @export var running_speed = 500
 
 # =============================================================================
@@ -555,6 +559,11 @@ func _ready():
 	aim.player = self
 	if not is_bot:   # [AVALANCHE 2.39] pas de flèche de visée sur les bots
 		add_child(aim)
+		# [VISÉE 2.40] contour de la prise que le grappin attrapera (option)
+		var hl := HookHighlight.new()
+		hl.name = "HookHighlight"
+		hl.player = self
+		add_child(hl)
 	# [DOJO 2.23] bandeau de la dernière ceinture obtenue (HeadBand.gd ; rien
 	# sans ceinture : le bandeau noir d'origine reste tel quel)
 	# [CEINTURES 2.31] Décision de l'équipe (19/12) : « on oublie de changer de
@@ -666,6 +675,7 @@ func _physics_step(delta: float) -> void:
 		if gn != Vector2.ZERO:
 			_last_ground_normal = gn
 
+	_update_hook_buffer(delta)   # [VISÉE 2.40] tir tamponné
 	# [CATAPULTE 2.4] luge libre : seules les commandes de la luge (SAUT)
 	if sled_ride != null and sled_mode == "free":
 		sled_ride.free_input(self, delta)
@@ -1782,6 +1792,25 @@ func _get_aim_direction() -> Vector2:
 			if _hook_by_mouse or mouse_recent:
 				return (get_global_mouse_position() - global_position).normalized()
 			return Vector2.ZERO
+
+
+## [VISÉE 2.40] Tir « tamponné » (option Settings.hook_buffer, demande de
+## l'équipe du 20/12) : un crochet lancé alors que rien d'accrochable n'était
+## dans la visée (aide comprise) est relancé si, pendant les
+## HookAssist.BUFFER_TIME s qui suivent, bouton toujours tenu, une surface
+## accrochable arrive dans la visée (on a appuyé un poil trop tôt, la prise
+## n'était pas encore à portée). Il repart alors de Pinpouin vers elle.
+func _update_hook_buffer(delta: float) -> void:
+	if is_bot or not Settings.hook_buffer or hook_will_hold or not chain.flying:
+		return
+	hook_shot_t += delta
+	if hook_shot_t > HookAssist.BUFFER_TIME or not inp.is_action_pressed("hook"):
+		return
+	var aim := _get_aim_direction()
+	var res: Dictionary = HookAssist.resolve(self, aim if aim != Vector2.ZERO else HookAssist.default_dir(self))
+	if res.ok:
+		hook_will_hold = true
+		chain.shoot(res.dir)
 
 
 func _on_Chain_chain_hooked(current_length):

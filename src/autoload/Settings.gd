@@ -127,6 +127,28 @@ enum { AIM_SHOW_STICK, AIM_SHOW_ALWAYS }
 var aim_indicator_show: int = AIM_SHOW_STICK
 # [VISÉE 2.17] opacité de l'indicateur ; [VISÉE 2.18] réglée au curseur, de 0,1 à 1 (défaut 0,75)
 var aim_indicator_opacity: float = 0.75
+# [VISÉE 2.40] aide à la visée du grappin : ouverture du « cône de sécurité »
+# en degrés de chaque côté de la visée. Voir HookAssist.gd. Demandes de
+# l'équipe du 20/12 : angle réglable ; par défaut 5° sur PC et 10° sur
+# téléphone ; 20° en mode enfant. -1 = « Auto » (ces trois valeurs selon
+# l'appareil et le mode enfant), sinon le nombre de degrés choisi (0 = aucune).
+const HOOK_ASSIST_CHOICES := [-1, 0, 5, 10, 15, 20]
+var hook_assist: int = -1
+# [VISÉE 2.40] et ses compléments (onglet GRAPPIN des Options), tous activés
+# par défaut (choix de l'équipe : « tout ça en option ») :
+var hook_highlight: bool = true      # contour jaune de la prise que le grappin attrapera
+var hook_assist_forward: bool = true # dans le cône : les prises devant d'abord
+var hook_assist_near: bool = true    # marge minimale de près (HookAssist.NEAR_MARGIN px)
+var hook_buffer: bool = true         # tir « tamponné » (HookAssist.BUFFER_TIME s)
+
+
+## [VISÉE 2.40] Ouverture du cône d'aide en degrés, « Auto » résolu.
+func hook_assist_deg() -> float:
+	if hook_assist >= 0:
+		return float(hook_assist)
+	if kid_mode:
+		return 20.0
+	return 10.0 if is_mobile_device else 5.0
 # [ZOOM 2.37] Barre de zoom des commandes tactiles (demande de l'équipe :
 # « une petite barre latérale en transparent quand on ne l'utilise pas pour
 # zoomer / dézoomer, discrète… on pourra l'enlever ou régler son
@@ -356,6 +378,11 @@ func _load_options() -> void:
 		aim_indicator = clampi(int(cfg.get_value("options", "aim_indicator", AIM_ARROW)), AIM_ARROW, AIM_NONE)   # [VISÉE 2.17]
 		aim_indicator_show = clampi(int(cfg.get_value("options", "aim_indicator_show", AIM_SHOW_STICK)), AIM_SHOW_STICK, AIM_SHOW_ALWAYS)
 		aim_indicator_opacity = clampf(float(cfg.get_value("options", "aim_indicator_opacity", 0.75)), 0.1, 1.0)
+		hook_assist = clampi(int(cfg.get_value("options", "hook_assist", -1)), -1, 20)   # [VISÉE 2.40]
+		hook_highlight = bool(cfg.get_value("options", "hook_highlight", true))
+		hook_assist_forward = bool(cfg.get_value("options", "hook_assist_forward", true))
+		hook_assist_near = bool(cfg.get_value("options", "hook_assist_near", true))
+		hook_buffer = bool(cfg.get_value("options", "hook_buffer", true))
 		zoom_bar = clampi(int(cfg.get_value("options", "zoom_bar", ZOOM_BAR_RIGHT)), ZOOM_BAR_RIGHT, ZOOM_BAR_HIDDEN)   # [ZOOM 2.37]
 		# [OPTIONS 1.72]
 		fullscreen = bool(cfg.get_value("options", "fullscreen", false))

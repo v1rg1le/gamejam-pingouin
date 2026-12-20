@@ -56,6 +56,7 @@ var _since_stick := 99.0           # s depuis la dernière fois qu'on visait au 
 var _reticle_pos = null            # point visé (repère local, px écran) ou null
 var _reticle_ok := true            # le crochet tiendra-t-il là ?
 var _reticle_hit := false          # touche-t-il quelque chose ?
+var _assisted := false             # [VISÉE 2.40] l'aide à la visée a corrigé le point
 
 
 func _ready() -> void:
@@ -121,16 +122,15 @@ func _process(delta: float) -> void:
 		z = maxf(player.camera.zoom.x, 0.05)
 	scale = Vector2.ONE / z
 	_reticle_pos = null
-	if style == Settings.AIM_RETICLE:
-		var tip: Node = player.chain.get_node_or_null("Tip")
-		var mask: int = tip.collision_mask if tip != null and "collision_mask" in tip else player.collision_mask
-		var reach: float = player.chain.distance_max
-		var q := PhysicsRayQueryParameters2D.create(origin, origin + _dir * reach, mask, [player.get_rid()])
-		var r := get_world_2d().direct_space_state.intersect_ray(q)
-		_reticle_hit = not r.is_empty()
-		_reticle_ok = _reticle_hit and not r.collider.is_in_group("no_hook")
-		var world: Vector2 = r.position if _reticle_hit else origin + _dir * reach
-		_reticle_pos = (world - origin) * z     # en px écran, dans notre repère mis à l'échelle
+	if style == Settings.AIM_RETICLE or style == Settings.AIM_DOTS:
+		# [VISÉE 2.40] où le crochet va VRAIMENT se planter, aide à la visée
+		# comprise (HookAssist.gd : même calcul que le tir) ; avant (2.17-2.39) :
+		# un seul rayon dans la direction visée
+		var res: Dictionary = HookAssist.resolve(player, _dir)
+		_reticle_hit = res.hit
+		_reticle_ok = res.ok
+		_assisted = res.assisted
+		_reticle_pos = (res.point - origin) * z     # en px écran, dans notre repère mis à l'échelle
 	queue_redraw()
 
 
@@ -180,8 +180,38 @@ func _draw_arrow() -> void:
 	_stroke(PackedVector2Array([back + n * 10.0, tip, back - n * 10.0]), 3.5, _a(1.0))
 
 
-## B : pointillés jusqu'à la portée max (de plus en plus petits et pâles)
+## B : [VISÉE 2.40] pointillés jusqu'à l'endroit où le crochet va se planter,
+## aide à la visée comprise (demande de l'équipe du 20/12) : JAUNES et un petit
+## anneau au bout si ça tiendra ; blancs, pâles, jusqu'à la portée maximale si
+## rien ne tiendra (comme avant). Quand l'aide corrige, la ligne part droit
+## vers la prise trouvée (et non plus dans l'axe du stick).
 func _draw_dots() -> void:
+	if _reticle_pos == null:
+		_draw_dots_old()
+		return
+	var end: Vector2 = _reticle_pos
+	var length := end.length()
+	if length < 1.0:
+		return
+	var dir := end / length
+	var col: Color = COL_RETICLE if _reticle_ok else COL_LINE
+	var spacing := 26.0                       # px écran entre deux points
+	var count := int(length / spacing)
+	for i in range(2, count + 1):
+		var t := float(i) / maxf(count, 1)
+		var p := dir * spacing * i
+		var k := 1.0 if _reticle_ok else (1.0 - t * 0.75)   # qui tient : bien net jusqu'au bout
+		draw_circle(p, 5.0 * k + 1.5, Color(COL_HALO, _a(0.45 * k)))
+		draw_circle(p, 3.4 * k + 1.0, Color(col, _a(0.95 * k)))
+	if _reticle_ok:
+		# l'anneau au point d'accroche
+		draw_arc(end, 11.0, 0.0, TAU, 24, Color(COL_HALO, _a(0.55)), 6.0, true)
+		draw_arc(end, 11.0, 0.0, TAU, 24, Color(col, _a(1.0)), 3.0, true)
+
+
+## (2.17-2.39) pointillés jusqu'à la portée max, toujours dans l'axe de la
+## visée (gardé : sert si le point d'accroche n'a pas pu être calculé)
+func _draw_dots_old() -> void:
 	# portée en px écran = portée monde × zoom = distance_max / scale.x
 	var length: float = player.chain.distance_max / scale.x
 	var count := 16
