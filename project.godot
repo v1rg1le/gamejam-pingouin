@@ -15,12 +15,13 @@ ss2d/version="3.3.2"
 [application]
 
 config/name="Pinpouin"
-config/version="2.45"
+config/version="2.46"
 config/quit_on_go_back=false
 run/main_scene="res://src/screens/MainScreen.tscn"
 config/features=PackedStringArray("4.7")
 config/icon="res://icon.png"
-boot_splash/bg_color=Color(0.0705882, 0.0862745, 0.180392, 1)
+boot_splash/bg_color=Color(0.396078, 0.486275, 0.584314, 1)
+boot_splash/show_image=false
 boot_splash/stretch_mode=1
 boot_splash/use_filter=false
 boot_splash/image="res://sprites/screens/splash_boot_nuit.png"

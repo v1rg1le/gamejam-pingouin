@@ -2204,3 +2204,16 @@ Barème validé par l'équipe le 22/12 après mesures aux bots (doc `claude/bare
 - **Chute** (`Player._update_fall_and_safe_position`, règle 2 « chute rapide de plus de 4 s ») : ne tue plus s'il y a un sol sous Pinpouin (`_ground_somewhere_below`). Dans le toboggan du Spaghetti 2.44, sauter du bout d'un brin sans pomper en l'air faisait voler plus de 4 s le long de la pente et comptait comme une chute.
 - Carte de résultat et bandeau : « vitesse + style » et les points de figures.
 - Vérifié : 190 fichiers sans erreur ; carte de résultat capturée (Flat : 3 240 + 1 640 = 4 880) ; scores calculés en jeu identiques au modèle (Spaghetti 43,17 s et 3 000 points de figures : 3 130 + 1 960) ; bonus présent sur les 7 courses ; migration testée sur une sauvegarde d'essai ; tuto au bot 50,08 s, ceinture orange (combos ×3) réussie.
+
+## 158. Version 2.46 : nouvel écran de démarrage (splash, PRESS TO PLAY, menu 1/3 – 2/3) (version 2.46)
+
+Design validé par l'équipe le 22/12 (maquettes 35 à 42, vidéo `boucle-splash-press-to-play-menu.mp4`).
+
+- **`src/screens/AccueilIntro.gd`** (nouveau, ajouté par `MainScreen` par-dessus le menu, une seule fois par lancement : `already_shown`) :
+  - **splash** : grand Pinpouin (sprites `main_screen_pinpouin_1/2/3`, animés comme dans le menu) posé sur le bord bas de l'écran, sur le fond gris-bleu de l'accueil (101, 124, 149) ; pas de rond ;
+  - il **s'envole en arc** vers sa place au-dessus du logo, le bas du corps s'efface pendant le vol (petit shader), pendant que le logo monte devant ;
+  - **accueil** : logo + Pinpouin, bouton d'origine `press_to_play_2` (`press_to_play_3` quand on appuie) et un texte selon l'appareil : « Touche l'écran pour jouer » (tactile), « Appuie sur Ⓐ pour jouer » (manette), « Appuie sur une touche pour jouer » (clavier/souris) ; il change si on change de manette ;
+  - **appui** : le logo glisse vers sa place du menu, le fond uni s'efface sur la scène du menu, les boutons montent ; un appui pendant le splash le passe.
+- **`MainScreen.gd`** : menu en **1/3 – 2/3** : en haut `BlocTitre` (logo + Pinpouin, mêmes sprites, découpés au même cadre que l'intro pour que le passage soit sans saut) ; en dessous `Actions` (SOLO / MULTI, Reprendre, Créer des niveaux | Options, un peu plus grands). Nouvelles fonctions `title_block_rect`, `set_intro_alpha`, `intro_done`. L'ancienne intro `SplashIntro.gd` n'est plus appelée (fichier gardé).
+- **Écran de lancement** (`project.godot`) : fond de la même couleur, sans image (`boot_splash/show_image=false`, chemin de l'image gardé). **Android 12+** : le fond de l'icône adaptative, que le système utilise aussi pour son propre écran de lancement, passe à la même couleur (`assets/android/fond_splash_432.png`, réglé dans le préréglage d'export Android : `launcher_icons/adaptive_background_432x432`. Comme `export_presets.cfg` n'est pas dans le dépôt, refaire ce réglage dans Projet > Exporter > Android > Launcher Icons). L'orientation de l'icône à cet instant est décidée par Android, pas par le jeu.
+- Vérifié : 191 fichiers sans erreur ; captures en jeu en 1600×900 (clavier, manette), 2340×1080 (tactile) et 1280×1024 ; ligne « Reprendre » présente ; retour au menu sans rejouer l'intro.
