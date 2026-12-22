@@ -5,7 +5,10 @@ extends Control
 #  Parcours validé par l'équipe le 22/12 (vidéo « boucle complète », planches
 #  35 à 42) :
 #   1. SPLASH : le grand Pinpouin de la 1.0 (main_screen_pinpouin_1/2/3, son
-#      bandeau flotte au vent) monte depuis le bas et reste posé sur le BORD
+#      bandeau flotte au vent) arrive de la gauche en GLISSANT sur le bord bas
+#      (2.47, variante « G1 » choisie le 22/12 : gerbe de neige, il freine en
+#      se penchant en arrière et s'arrête pile sur le « ding » du jingle de
+#      Léo ; avant, en 2.46, il montait depuis le bas) et reste posé sur le BORD
 #      BAS de l'écran : la coupure du dessin (il est coupé net en bas) est
 #      cachée par le bord. Fond = celui de l'écran d'accueil (demande de
 #      l'équipe : « garde le même fond pour le splash que pour l'écran press
@@ -58,7 +61,17 @@ const HINT_GAP := 22.0
 const HINT_SIZE := 34
 
 # --- minutage (s) ---
-const RISE := 0.55            # Pinpouin monte depuis le bas
+const RISE := 0.55            # 2.46 : Pinpouin montait depuis le bas (plus utilisé depuis la 2.47)
+# [SON CALÉ 2.47] Glissade du splash, calée sur le jingle « titre_start_01 »
+# de Léo (joué au même instant que le début de l'intro) : son souffle de vent
+# dure ~1 s, puis le « clac / ding » du grappin attaque à 1,075 s (mesuré
+# sur le fichier). Pinpouin s'arrête PILE à ce moment-là, visage plein écran.
+const GLIDE_START := 0.12     # il entre dans l'écran (par la gauche)
+const GLIDE_STOP := 1.075     # il s'arrête = attaque du ding dans titre_start_01
+const GLIDE_LEAN := 6.0       # degrés : il se penche en arrière en freinant
+const GLIDE_BOUNCE := 34.0    # petit rebond à l'arrêt (unités de référence 1600 × 900)
+const SNOW_COUNT := 260       # grains de neige de la gerbe
+const SNOW_LIFE := 0.7        # durée de vie d'un grain (s)
 const SPLASH_END := 1.9       # fin du splash
 const FLIGHT := 0.85          # vol jusqu'à sa place au-dessus du logo
 const LOGO_DELAY := 0.3       # le logo commence à monter (après le début du vol)
@@ -88,6 +101,10 @@ var _ptp_up: AtlasTexture
 var _ptp_down: AtlasTexture
 var _bust_mat: ShaderMaterial
 var _target := Rect2()        # place du bloc titre dans le menu (calculée à l'appui)
+# [SON CALÉ 2.47] gerbe de neige de la glissade (dessinée derrière Pinpouin)
+var _snow: Control
+var _snow_grains: Array = []  # [instant d'émission, écart, tirage 0-1, taille en pixels du dessin]
+var _snow_draw: Array = []    # grains à dessiner à cette image : [Rect2, Color]
 
 
 ## Ajoute l'intro par-dessus le menu si elle n'a pas encore été jouée.
@@ -112,6 +129,16 @@ func _ready() -> void:
 	_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_bg)
+	# [SON CALÉ 2.47] couche de la gerbe de neige, entre le fond et Pinpouin
+	_snow = Control.new()
+	_snow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_snow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_snow.draw.connect(_draw_snow)
+	add_child(_snow)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7   # même gerbe à chaque lancement
+	for i in SNOW_COUNT:
+		_snow_grains.append([rng.randf_range(GLIDE_START, GLIDE_STOP + 0.03), rng.randf_range(-1.0, 1.0), rng.randf(), [1.0, 1.0, 1.5, 2.0][rng.randi() % 4]])
 	# buste (dessiné AVANT le logo : son bas passe derrière, comme en 1.0)
 	for p in PP_TEX:
 		var at := AtlasTexture.new()
@@ -147,6 +174,8 @@ func _ready() -> void:
 	# le menu est caché pendant l'intro (il apparaîtra en montant)
 	_set_menu_alpha(0.0)
 	# [SONS DE LÉO 1.94] jingle de démarrage, une seule fois au lancement du jeu
+	# [SON CALÉ 2.47] il part au même instant que l'intro : son ding (1,075 s)
+	# tombe pile quand Pinpouin s'arrête de glisser (GLIDE_STOP)
 	Sfx.play("titre_start", -3.0, 1.0)
 	_update()
 
@@ -286,13 +315,24 @@ func _update() -> void:
 	var bust := splash
 	var fade := 0.0
 	if _t < SPLASH_END:
-		# monte depuis le bas (jamais AU-DESSUS du bord : la coupure reste cachée),
-		# puis respire (descend d'un pixel du dessin de temps en temps)
-		var y := lerpf(size.y, splash.position.y, _ease_out(_t / RISE))
-		if int(_t * 2.2) % 2 == 1:
-			y += sk
-		bust.position.y = y
+		# [SON CALÉ 2.47] glisse depuis la gauche sur le bord bas, s'arrête sur
+		# le ding (GLIDE_STOP), petit rebond, puis respire (descend d'un pixel
+		# du dessin de temps en temps, comme en 2.46)
+		bust.position.x = _glide_x(_t, splash, f)
+		var ang := _glide_lean(_t)
+		# en se penchant, un coin du bas se soulève : on l'enfonce d'autant dans
+		# le bord pour que la coupure du dessin reste cachée
+		bust.position.y += bust.size.x * 0.5 * sin(deg_to_rad(absf(ang)))
+		if _t > GLIDE_STOP + 0.3 and int(_t * 2.2) % 2 == 1:
+			bust.position.y += sk
+		_bust.pivot_offset = Vector2(bust.size.x * 0.5, bust.size.y * 1.2)   # pivot sous l'écran (bas du corps)
+		_bust.rotation = -deg_to_rad(ang)   # négatif = le haut part vers la gauche (en arrière)
+		_update_snow(splash, f, sk)
 	else:
+		_bust.rotation = 0.0
+		if not _snow_draw.is_empty():
+			_snow_draw.clear()
+			_snow.queue_redraw()
 		# --- 2. vol jusqu'à sa place, en arc ---
 		var u := _t - SPLASH_END
 		var g := _ease_in_out(u / FLIGHT)
@@ -345,6 +385,68 @@ func _update() -> void:
 		var hu := pt - HINT_DELAY
 		var breathe := 0.55 + 0.45 * (0.5 + 0.5 * sin(hu * TAU / 1.8))
 		_hint.modulate.a = _ease_out(hu / 0.5) * breathe * ptp_a
+
+
+# =============================================================================
+#  [SON CALÉ 2.47] Glissade du splash et gerbe de neige
+# =============================================================================
+## Position x du buste pendant la glissade : part hors de l'écran à gauche,
+## freine (courbe « ease out ») et s'arrête sur sa place du splash à
+## GLIDE_STOP, avec un petit rebond amorti juste après.
+func _glide_x(t: float, splash: Rect2, f: float) -> float:
+	var from := -splash.size.x - 40.0 * f
+	if t < GLIDE_STOP:
+		var u := (t - GLIDE_START) / (GLIDE_STOP - GLIDE_START)
+		return lerpf(from, splash.position.x, _ease_out(u))
+	var a := t - GLIDE_STOP
+	return splash.position.x + GLIDE_BOUNCE * f * exp(-a * 9.0) * sin(a * 14.0)
+
+
+## Inclinaison (degrés, positif = en arrière) : il se penche en freinant (fin de
+## la glissade), puis se redresse en oscillant après l'arrêt.
+func _glide_lean(t: float) -> float:
+	var u := (t - GLIDE_START) / (GLIDE_STOP - GLIDE_START)
+	if t < GLIDE_STOP:
+		return GLIDE_LEAN * _ease_out((u - 0.55) / 0.45) if u > 0.55 else 0.0
+	var a := t - GLIDE_STOP
+	return GLIDE_LEAN * exp(-a * 7.0) * cos(a * 13.0)
+
+
+## Calcule les grains de neige visibles : ils partent de l'arrière du ventre,
+## au point de contact avec le bord bas, vers la gauche et le haut, retombent
+## et s'effacent. Il y en a plus au freinage (dernières 0,45 s) et une bouffée
+## plus haute au moment de l'arrêt. Grains en gros pixels (taille et position
+## arrondies au pixel du dessin : style pixel art).
+func _update_snow(splash: Rect2, f: float, sk: float) -> void:
+	_snow_draw.clear()
+	for g in _snow_grains:
+		var te: float = g[0]
+		var age := _t - te
+		if age < 0.0 or age > SNOW_LIFE:
+			continue
+		var r: float = g[2]   # tirage 0-1 du grain
+		var brake := 1.0 if te > GLIDE_STOP - 0.45 else 0.35
+		if r > brake:
+			continue
+		var sp: float = g[1]
+		var x0: float = _glide_x(minf(te, GLIDE_STOP), splash, f) + 0.06 * splash.size.x + 60.0 * f * r
+		var vx := -(406.0 + 312.0 * absf(sp)) * f
+		var vy := -(594.0 + 656.0 * absf(sp)) * f * (1.6 if te > GLIDE_STOP - 0.12 else 1.0)
+		var px := x0 + vx * age
+		var py := size.y - 4.0 * f + vy * age + 1406.0 * f * age * age
+		var q := sk * 0.5   # grille du pixel art
+		var sz: float = g[3] * sk
+		var col := Color(1.0, 0.98, 0.96) if r < 0.6 else Color(0.84, 0.92, 0.98)
+		col.a = 1.0 - age / SNOW_LIFE
+		_snow_draw.append([Rect2(Vector2(floorf(px / q) * q, floorf(py / q) * q), Vector2(sz, sz)), col])
+	_snow.queue_redraw()
+
+
+func _draw_snow() -> void:
+	for d in _snow_draw:
+		var rr: Rect2 = d[0]
+		var cc: Color = d[1]
+		_snow.draw_rect(rr, cc)
 
 
 func _place(c: Control, r: Rect2) -> void:
