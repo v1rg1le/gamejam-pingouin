@@ -10,7 +10,8 @@ class_name HookingOnGroundState
 #  La formule de traction au sol (normale + direction, frictions) est conservée.
 # =============================================================================
 
-const CHAIN_PULL = 15
+# [DEV PHYSIQUE 2.48] CHAIN_PULL : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var CHAIN_PULL = 15
 var pull_factor = 1
 
 func _handle_input(player: CharacterBody2D, delta: float) -> void:

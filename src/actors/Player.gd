@@ -85,8 +85,10 @@ const MAX_SPEED_HOOKED = Vector2(1000,1000)
 ## vitesse TOTALE (et plus axe par axe) : un peu au-dessus des limites
 ## théoriques air + glace. Chute libre : √(g/k) ≈ 4800 px/s -> 5000.
 ## Grappin : balancier à corde maximale (2000 px), √(2·g·2L) ≈ 2530 -> 2600.
-const HARD_CAP_SPEED := 5000.0
-const HARD_CAP_SPEED_HOOKED := 2600.0
+# [DEV PHYSIQUE 2.48] HARD_CAP_SPEED : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var HARD_CAP_SPEED := 5000.0
+# [DEV PHYSIQUE 2.48] HARD_CAP_SPEED_HOOKED : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var HARD_CAP_SPEED_HOOKED := 2600.0
 ## [1.68] false = 100 % air + glace (aucun plafond) ; true = plafonds
 ## HARD_CAP_SPEED / HARD_CAP_SPEED_HOOKED sur la vitesse totale.
 @export var hard_speed_caps: bool = false
@@ -486,10 +488,16 @@ const GHOST_FILTER_MAX_BLOCKED_FRAMES = 6
 @export var doomed_fall_depth: float = 600.0
 ## Temps (s) pendant lequel la chute doit rester « sans retour » avant la réapparition.
 @export var doomed_confirm_time: float = 0.15
+## [DEV PHYSIQUE 2.48] Profondeur (px) du rayon qui cherche un sol SOUS
+## Pinpouin quand le niveau n'a pas de fond connu (fall_death_y = INF) :
+## règle 2 (exception « un sol est dessous », 2.45) et règle 3 (« rien sous
+## lui »). Avant la 2.48 : 6000 écrit en dur aux deux endroits.
+@export var ground_check_depth: float = 6000.0
 ## Durée max (s) de trajectoire vérifiée devant le pingouin.
 ## [1.52] 1,2 -> 6 s (la simulation s'arrête au fond du niveau) : les longs
 ## sauts vers une piste beaucoup plus basse ne sont plus pris pour une chute.
-const DOOMED_LOOKAHEAD := 6.0
+# [DEV PHYSIQUE 2.48] DOOMED_LOOKAHEAD : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var DOOMED_LOOKAHEAD := 6.0
 ## [1.52] Nombre de rayons lancés tout autour du pingouin pour chercher une
 ## prise de grappin utile à portée (un tous les 11,25°, comme les 32 rayons
 ## de la caméra AdaptiveCamera).
@@ -970,7 +978,8 @@ func _unstick_from_ground() -> void:
 # =============================================================================
 ## [GLISSE LISSE 1.53] Pente au-delà de laquelle une cassure n'est plus
 ## « lissée » (c'est un vrai choc : mur, bord de tremplin…).
-const SMOOTH_KINK_MAX_DEG := 25.0
+# [DEV PHYSIQUE 2.48] SMOOTH_KINK_MAX_DEG : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var SMOOTH_KINK_MAX_DEG := 25.0
 ## [GLISSE LISSE 1.53] vrai si le pingouin touchait le sol AVANT le mouvement
 ## de cette image (mis à jour dans _physics_process).
 var was_grounded_before_move := false
@@ -1267,7 +1276,7 @@ func _update_fall_and_safe_position(delta: float) -> void:
 ## longtemps au-dessus d'une très grande pente.
 func _ground_somewhere_below() -> bool:
 	var space := get_world_2d().direct_space_state
-	var bottom: float = fall_death_y if fall_death_y < INF else global_position.y + 6000.0
+	var bottom: float = fall_death_y if fall_death_y < INF else global_position.y + ground_check_depth   # [DEV PHYSIQUE 2.48] avant : 6000
 	var q := PhysicsRayQueryParameters2D.create(global_position, Vector2(global_position.x, maxf(bottom, global_position.y + 50.0)), collision_mask, [get_rid()])
 	return not space.intersect_ray(q).is_empty()
 
@@ -1283,7 +1292,7 @@ func _is_doomed_fall() -> bool:
 		return false   # pas encore assez bas
 	var space := get_world_2d().direct_space_state
 	# 1. rien sous lui, jusqu'au fond du niveau (ou 6000 px si pas de fond connu)
-	var bottom: float = fall_death_y if fall_death_y < INF else global_position.y + 6000.0
+	var bottom: float = fall_death_y if fall_death_y < INF else global_position.y + ground_check_depth   # [DEV PHYSIQUE 2.48] avant : 6000
 	var q := PhysicsRayQueryParameters2D.create(global_position, Vector2(global_position.x, maxf(bottom, global_position.y + 50.0)), collision_mask, [get_rid()])
 	if not space.intersect_ray(q).is_empty():
 		return false
@@ -1893,7 +1902,8 @@ func _on_Chain_chain_hooked(current_length):
 #  Partout ailleurs, le pump ne change pas (même formule que PumpState 1.10).
 # =============================================================================
 ## Pente (degrés) au-delà de laquelle la surface est un « mur » pour le pump.
-const PUMP_WALL_DEG := 75.0
+# [DEV PHYSIQUE 2.48] PUMP_WALL_DEG : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var PUMP_WALL_DEG := 75.0
 
 
 ## [PUMP MUR 1.54] Vrai si Pinpouin est sur un mur (> PUMP_WALL_DEG) en train
@@ -1931,7 +1941,8 @@ func pump_blocked_on_wall() -> bool:
 #     petit son « vide » quand on pompe pour rien (_update_sounds) ;
 #   - en l'air, le PUMP (descendre plus vite) ne change pas.
 #  La règle des MURS (1.54) reste : au-delà de 75°, crochet au-dessus exigé.
-const PUMP_UPHILL_DEG := 5.0
+# [DEV PHYSIQUE 2.48] PUMP_UPHILL_DEG : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var PUMP_UPHILL_DEG := 5.0
 
 
 ## [PUMP MONTÉE 2.15] Vrai si Pinpouin monte une pente de plus de 5° au sol,
@@ -1981,7 +1992,8 @@ func pump_blocked() -> bool:
 #  Le saut « coyote » (juste après avoir quitté le sol) suit la même règle,
 #  grâce à la dernière normale de sol retenue (_last_ground_normal).
 # =============================================================================
-const WALL_JUMP_PUSH := 450.0          # px/s : vitesse pour se décoller du mur
+# [DEV PHYSIQUE 2.48] WALL_JUMP_PUSH : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var WALL_JUMP_PUSH := 450.0          # px/s : vitesse pour se décoller du mur
 var _last_ground_normal := Vector2.UP  # normale du dernier sol touché (saut coyote)
 
 ## [SAUT MUR 1.58] Normale du mur si un saut maintenant doit seulement

@@ -32,7 +32,8 @@ class_name LandingStyle
 # =============================================================================
 
 ## Au-delà de cet écart avec la pente (degrés), c'est la chute.
-const CRASH_ANGLE_DEG := 120.0
+# [DEV PHYSIQUE 2.48] CRASH_ANGLE_DEG : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var CRASH_ANGLE_DEG := 120.0
 ## Bec en avant d'au moins cet angle (degrés) : nose.
 const NOSE_ANGLE_DEG := 35.0
 ## Points du nose (une figure = 100) ; comptent dans le combo du saut.
@@ -46,9 +47,11 @@ const NOSE_POINTS := 50
 ##   entre -30° et +35°        -> ventre (glisse d'origine)
 ##   bec relevé de 30° à 120°  -> pattes (debout)
 ##   au-delà de 120°           -> chute
-const FEET_ANGLE_DEG := 30.0
+# [DEV PHYSIQUE 2.48] FEET_ANGLE_DEG : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var FEET_ANGLE_DEG := 30.0
 ## Temps en l'air minimum pour que l'atterrissage compte (s).
-const MIN_AIR_TIME := 0.25
+# [DEV PHYSIQUE 2.48] MIN_AIR_TIME : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var MIN_AIR_TIME := 0.25
 
 # =============================================================================
 #  [TAIL 1.50] Atterrissage bec relevé = « TAIL ! » + glisse en équilibre
@@ -85,9 +88,11 @@ const TAIL_RETURN_SPEED_DEG := 220.0
 ## (MANUAL_MIN_DEG à MANUAL_MAX_DEG) prend la place ; on ne se couche sur le
 ## ventre qu'au-delà, comme on ne tombe en arrière qu'au-delà de TAIL_FALL_DEG
 ## (même angle des deux côtés : 70°).
-const TAIL_TO_BELLY_DEG := 70.0
+# [DEV PHYSIQUE 2.48] TAIL_TO_BELLY_DEG : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var TAIL_TO_BELLY_DEG := 70.0
 ## Penché vers l'arrière d'au moins cet angle : chute (roulade).
-const TAIL_FALL_DEG := 70.0
+# [DEV PHYSIQUE 2.48] TAIL_FALL_DEG : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var TAIL_FALL_DEG := 70.0
 
 # =============================================================================
 #  [MANUAL 1.97] Le « manual » sur la tail, comme en skate
@@ -140,11 +145,14 @@ var manual_kind := "manual"
 #     (dos, figure ratée) : perdus. S'accrocher au grappin : terminé.
 # =============================================================================
 ## Inclinaison vers l'avant juste après un atterrissage BEAK (degrés).
-const BEAK_START_DEG := 38.0
+# [DEV PHYSIQUE 2.48] BEAK_START_DEG : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var BEAK_START_DEG := 38.0
 ## Turbo du Beak ride (px/s², le long de la pente, tant qu'on tient).
-const BEAK_RIDE_ACCEL := 260.0
+# [DEV PHYSIQUE 2.48] BEAK_RIDE_ACCEL : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var BEAK_RIDE_ACCEL := 260.0
 ## [BEAK RIDE 2.0] pente maxi (°) où le turbo du Beak ride pousse encore
-const BEAK_TURBO_MAX_SLOPE := 35.0
+# [DEV PHYSIQUE 2.48] BEAK_TURBO_MAX_SLOPE : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var BEAK_TURBO_MAX_SLOPE := 35.0
 ## Couleur de la traînée pendant le Beak ride (même rose que le boost de figure).
 const BEAK_RIDE_COLOR := Color(1.0, 0.45, 0.85)
 ## [BEAK RIDE 1.99] manual en pause (en l'air) et son inclinaison au décollage
@@ -152,8 +160,10 @@ var manual_paused := false
 var _paused_tilt := 0.0
 ## Zone du manual : penché vers l'arrière (ou l'avant pour le nose manual)
 ## entre ces deux angles (degrés).
-const MANUAL_MIN_DEG := 22.0
-const MANUAL_MAX_DEG := 62.0
+# [DEV PHYSIQUE 2.48] MANUAL_MIN_DEG : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var MANUAL_MIN_DEG := 22.0
+# [DEV PHYSIQUE 2.48] MANUAL_MAX_DEG : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var MANUAL_MAX_DEG := 62.0
 ## Dans la zone, il se redresse tout seul à cette vitesse (degrés / s).
 const MANUAL_RETURN_SPEED_DEG := 45.0
 ## Dans la zone, les touches de rotation le font pencher moins vite (plus précis).
@@ -204,9 +214,11 @@ var _wobble_t := 0.0
 #  Mode enfant : rien ne change (il se redresse tout seul, comme avant).
 #  Le Beak ride (debout sur le bec) garde ses règles et son dessin.
 # =============================================================================
-const FEET_UNSTABLE_RATE := 0.6       # (1/s) l'inclinaison grandit de 60 % par seconde
+# [DEV PHYSIQUE 2.48] FEET_UNSTABLE_RATE : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var FEET_UNSTABLE_RATE := 0.6       # (1/s) l'inclinaison grandit de 60 % par seconde
 const FEET_DRIFT_DEG := 6.0           # (°/s) petite dérive qui le fait partir
-const FEET_TERRAIN_GAIN := 0.3        # part du changement d'angle du sol qui le fait pencher   # [FEET 2.11] 0.6 au départ : chute en ~1 s au test, trop dur
+# [DEV PHYSIQUE 2.48] FEET_TERRAIN_GAIN : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var FEET_TERRAIN_GAIN := 0.3        # part du changement d'angle du sol qui le fait pencher   # [FEET 2.11] 0.6 au départ : chute en ~1 s au test, trop dur
 const FEET_ZONE_RETURN_DEG := 20.0    # (°/s) redressement dans les zones BACK / FRONT FOOT
 var _drift_t := 0.0
 
@@ -227,8 +239,10 @@ var _drift_t := 0.0
 #  - Tant que Pinpouin reste lent au sol sans toucher Avancer / Reculer,
 #    l'animation « idle » est jouée (_slow_idle) ; dès qu'il avance de
 #    nouveau (touche, pente, PUMP) l'état au sol reprend son animation.
-const FEET_MIN_SPEED := 200.0         # (px/s) en dessous : plus de figure debout
-const FEET_SLOW_TIME := 0.3           # (s) durée sous le seuil avant le retour à l'idle
+# [DEV PHYSIQUE 2.48] FEET_MIN_SPEED : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var FEET_MIN_SPEED := 200.0         # (px/s) en dessous : plus de figure debout
+# [DEV PHYSIQUE 2.48] FEET_SLOW_TIME : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var FEET_SLOW_TIME := 0.3           # (s) durée sous le seuil avant le retour à l'idle
 var _slow_t := 0.0                    # temps passé sous le seuil, debout au sol
 var _slow_idle := false               # vrai : on montre l'idle tant qu'il reste lent
 var _prev_ground_rot := INF

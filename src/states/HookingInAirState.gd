@@ -26,17 +26,21 @@ class_name HookingInAirState
 #      automatique si le grappin s'est décroché tout seul.
 # =============================================================================
 
-const CHAIN_PULL = 25
+# [DEV PHYSIQUE 2.48] CHAIN_PULL : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var CHAIN_PULL = 25
 ## [GRAPPIN 1.58] longueur de corde en dessous de laquelle, sans tirer, Pinpouin
 ## n'est plus retenu contre la prise : il retombe à cette distance du crochet
 ## (voir swing()). En tirant ({pull}), aucune limite.
-const ROPE_MIN_LENGTH := 160.0
+# [DEV PHYSIQUE 2.48] ROPE_MIN_LENGTH : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var ROPE_MIN_LENGTH := 160.0
 ## [BALANÇOIRE 1.62] PUMP au bas du balancier (voir swing()) : poussée le long
 ## de l'arc (px/s²), zone du bas où elle agit (cos de l'angle à la verticale :
 ## 0,7 = ±45°), vitesse au-delà de laquelle on ne pousse plus (px/s).
-const SWING_PUMP_ACCEL := 700.0
+# [DEV PHYSIQUE 2.48] SWING_PUMP_ACCEL : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var SWING_PUMP_ACCEL := 700.0
 const SWING_PUMP_ZONE := 0.7
-const SWING_PUMP_MAX := 1250.0
+# [DEV PHYSIQUE 2.48] SWING_PUMP_MAX : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var SWING_PUMP_MAX := 1250.0
 var pull_factor = 1
 var friction_chain_default = 1.65
 var friction = friction_chain_default

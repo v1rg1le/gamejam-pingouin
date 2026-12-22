@@ -30,7 +30,8 @@ var sub_state_name := "CRASHING"
 const ROLL_TIME := 0.35
 ## Durée « assis étourdi » après la roulade (s). [ROULADE 1.50] utilisée
 ## aussi pour les figures ratées (qui avaient 2 s « sonné » avant).
-const DIZZY_TIME := 1.0
+# [DEV PHYSIQUE 2.48] DIZZY_TIME : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var DIZZY_TIME := 1.0
 ## Vitesse de rotation du dessin pendant la roulade (radians / s).
 ## [CHUTE PHYSIQUE 2.14] plus utilisée (gardée pour mémoire) : la rotation
 ## vient maintenant de la vitesse réelle (roulement sans glissement).
@@ -62,11 +63,15 @@ const ROLL_SPIN := 18.0
 #     au moins ROLL_TIME, ou au bout de ROLL_MAX_TIME : assis étourdi.
 const BALL_R_FACTOR := 0.85      # rayon = 85 % du demi-côté du dessin (traits de vitesse autour)
 const FLOOR_Y := 10.0            # (px) le sol est à ~10 px sous l'origine du pingouin
-const ROLL_DECEL := 1600.0       # (px/s²) frottement de la roulade au sol
+# [DEV PHYSIQUE 2.48] ROLL_DECEL : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var ROLL_DECEL := 1600.0       # (px/s²) frottement de la roulade au sol
 const ROLL_STOP_SPEED := 160.0   # (px/s) en dessous : la roulade est finie
-const ROLL_MAX_TIME := 1.3       # (s) durée maximale de la roulade
-const BOUNCE_E := 0.3            # restitution du rebond (0 = aucun, 1 = parfait)
-const ROLL_KEEP := 0.85          # part de la vitesse le long de la pente gardée au choc
+# [DEV PHYSIQUE 2.48] ROLL_MAX_TIME : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var ROLL_MAX_TIME := 1.3       # (s) durée maximale de la roulade
+# [DEV PHYSIQUE 2.48] BOUNCE_E : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var BOUNCE_E := 0.3            # restitution du rebond (0 = aucun, 1 = parfait)
+# [DEV PHYSIQUE 2.48] ROLL_KEEP : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var ROLL_KEEP := 0.85          # part de la vitesse le long de la pente gardée au choc
 const BOUNCE_MIN := 250.0        # (px/s) vitesse dans le sol en dessous de laquelle on ne rebondit pas
 const DRAWING_OFFSET := Vector2(0, -15)   # offset habituel du dessin (Player.tscn)
 

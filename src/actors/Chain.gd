@@ -28,14 +28,17 @@ var tip := Vector2(0,0)			# The global position the tip should be in
 								# moves.
 @onready var tip_collision_shape = $Tip/CollisionShape2D
 
-const distance_max = 1200  # distance max quand tirer dans le vide
-const distance_max_stretch = 2000 # distance max du grapin une fois accroche
+# [DEV PHYSIQUE 2.48] distance_max : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var distance_max = 1200  # distance max quand tirer dans le vide
+# [DEV PHYSIQUE 2.48] distance_max_stretch : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var distance_max_stretch = 2000 # distance max du grapin une fois accroche
 # [GRAPPIN 2.17] demande de l'équipe : « que le grappin parte plus vite, c'est
 # galère de viser des blocs quand on va vite » ; choix : × 2. Avant : 50 px par
 # image physique (3 000 px/s, 0,4 s jusqu'au bout de la corde) ; maintenant
 # 100 (6 000 px/s, 0,2 s). move_and_collide balaie tout le trajet de l'image :
 # le crochet ne traverse pas les prises fines.
-const SPEED = 100	# The speed with which the chain moves (px par image physique)
+# [DEV PHYSIQUE 2.48] SPEED : était une constante, devient une variable (même nom, même valeur) pour être réglable en jeu (Options -> Développeur -> Physique).
+var SPEED = 100	# The speed with which the chain moves (px par image physique)
 const max_length = 300  # utiliser pour le mode corde fixe
 const distance_min_hook = 40  # [GRAPPIN] en dessous, l'accroche est ignorée (crochet collé au joueur)
 

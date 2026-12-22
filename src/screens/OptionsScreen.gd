@@ -833,6 +833,7 @@ func _build_tabs() -> void:
 	_pages["dev"].add_child(trick_title)
 	_pages["dev"].add_child(trick_choice)
 	_build_trick_boost(_pages["dev"], trick_title)   # [FIGURES 2.43] (même style de titre que « Touche FIGURE »)
+	_build_physics_dev(_pages["dev"], trick_title)   # [DEV PHYSIQUE 2.48] tous les réglages de la physique
 	_build_keys_page(_pages["touches"])   # [TOUCHES 2.6]
 
 	# clavier / manette : depuis une page, « gauche » revient à son onglet
@@ -936,6 +937,112 @@ func _build_trick_boost(page: VBoxContainer, title_model: Label) -> void:
 		int(PhysicsTuner.default_of("trick_boost_base")), int(PhysicsTuner.default_of("trick_boost_per_combo")),
 		str(PhysicsTuner.default_of("trick_boost_time")).replace(".", ",")]))
 
+
+
+# =============================================================================
+#  [DEV PHYSIQUE 2.48] « Physique » (onglet Développeur)
+# -----------------------------------------------------------------------------
+#  Demande de l'équipe (22/12) : régler dans le jeu TOUS les paramètres de la
+#  physique, dont ceux qui décident qu'une chute est mortelle. Liste validée
+#  le 22/12 : groupes A à H, plus « Anciens réglages » (ancienne physique,
+#  coup de fouet) en bas. La liste elle-même est dans PhysicsTuner.DEV_GROUPS.
+#   - chaque groupe se déplie d'un appui sur son titre (tous repliés au début :
+#     la page reste courte) ;
+#   - chaque réglage : son nom, sa valeur d'origine, un curseur ET une case où
+#     taper n'importe quelle valeur (le curseur s'arrête à ses bornes, la case
+#     non) ; appliqué tout de suite au pingouin s'il y en a un en jeu (Options
+#     ouvertes depuis la pause) et mémorisé pour les prochaines parties ;
+#   - « Par défaut » remet tout aux valeurs du code ; « Copier » met tout en
+#     texte dans le presse-papiers (réglages changés marqués d'une étoile) ;
+#  Mêmes valeurs que le panneau F2 (même section "physique" du cfg).
+# =============================================================================
+func _build_physics_dev(page: VBoxContainer, title_model: Label) -> void:
+	var title: Label = title_model.duplicate()   # même style de titre
+	title.name = "PhysicsDevTitle"
+	title.text = "Physique (tous les réglages)"
+	page.add_child(title)
+	page.add_child(_hint("Appliqué tout de suite et gardé pour les prochaines parties. Le curseur a des bornes, la case accepte toutes les valeurs. Les records faits avec d'autres réglages ne sont plus comparables en temps."))
+	var tools := HBoxContainer.new()
+	tools.name = "PhysicsDevTools"
+	tools.add_theme_constant_override("separation", 10)
+	page.add_child(tools)
+	var rows := {}   # identifiant -> [curseur, case]
+	var reset := Button.new()
+	reset.text = "Tout par défaut"
+	reset.custom_minimum_size = Vector2(0, 44)
+	reset.pressed.connect(func() -> void:
+		PhysicsTuner.dev_reset_all()
+		for id in rows:
+			rows[id][0].set_value_no_signal(PhysicsTuner.dev_get(id))
+			rows[id][1].set_value_no_signal(PhysicsTuner.dev_get(id)))
+	tools.add_child(reset)
+	var copy := Button.new()
+	copy.text = "Copier les réglages"
+	copy.custom_minimum_size = Vector2(0, 44)
+	copy.pressed.connect(func() -> void:
+		DisplayServer.clipboard_set(PhysicsTuner.dev_copy_text())
+		copy.text = "Copié !")
+	tools.add_child(copy)
+	for g in PhysicsTuner.DEV_GROUPS:
+		# titre du groupe = bouton qui déplie / replie
+		var head := Button.new()
+		head.toggle_mode = true
+		head.text = "▸  " + str(g[0])
+		head.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		head.custom_minimum_size = Vector2(0, 46)
+		page.add_child(head)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 4)
+		box.visible = false
+		page.add_child(box)
+		head.toggled.connect(func(on: bool) -> void:
+			box.visible = on
+			head.text = ("▾  " if on else "▸  ") + str(g[0]))
+		for e in g[1]:
+			var id: String = e[0]
+			var d := PhysicsTuner.dev_default(id)
+			var l := Label.new()
+			l.text = "%s   (origine : %s)" % [e[1], _num(d)]
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.add_theme_font_size_override("font_size", 16)
+			box.add_child(l)
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 12)
+			var slider := HSlider.new()
+			slider.min_value = e[2]
+			slider.max_value = e[3]
+			slider.step = e[4]
+			slider.allow_greater = true
+			slider.allow_lesser = true
+			slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			slider.custom_minimum_size = Vector2(0, 40)
+			slider.value = PhysicsTuner.dev_get(id)
+			row.add_child(slider)
+			var spin := SpinBox.new()
+			spin.min_value = -100000.0
+			spin.max_value = 100000.0
+			spin.allow_greater = true
+			spin.allow_lesser = true
+			spin.step = 0.001 if float(e[4]) < 0.01 else 0.01   # on tape la valeur exacte
+			spin.custom_minimum_size = Vector2(170, 40)
+			spin.select_all_on_focus = true
+			spin.value = PhysicsTuner.dev_get(id)
+			row.add_child(spin)
+			box.add_child(row)
+			rows[id] = [slider, spin]
+			slider.value_changed.connect(func(v: float) -> void:
+				spin.set_value_no_signal(v)
+				PhysicsTuner.dev_set(id, v))
+			spin.value_changed.connect(func(v: float) -> void:
+				slider.set_value_no_signal(v)
+				PhysicsTuner.dev_set(id, v))
+
+
+## Nombre lisible : entier si c'est un entier, sinon jusqu'à 3 décimales, virgule française.
+func _num(v: float) -> String:
+	if absf(v - roundf(v)) < 0.0001:
+		return str(int(roundf(v)))
+	return String.num(v, 3).replace(".", ",")
 
 ## Ouvre la page `key` (et coche son onglet).
 func _show_tab(key: String) -> void:

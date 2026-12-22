@@ -16,7 +16,7 @@ extends Control
 #   2. Il quitte le bord en arc et rétrécit jusqu'à SA place au-dessus du logo
 #      (pendant le vol, le bas de son corps s'efface en fondu : shader
 #      BUST_FADE) ; le logo monte devant lui.
-#   3. ÉCRAN D'ACCUEIL : « PRESS TO PLAY » d'origine (press_to_play_2, et
+#   3. ÉCRAN D'ACCUEIL (2.48 : sans le texte dessous, SHOW_HINT) : « PRESS TO PLAY » d'origine (press_to_play_2, et
 #      press_to_play_3 quand on appuie, comme dans la 1.0) collé sous
 #      « LE NINJA », et dessous un texte selon l'appareil (tutoiement, charte
 #      d'écriture de l'équipe) : « Touche l'écran pour jouer » / « Appuie sur
@@ -59,6 +59,11 @@ const SPLASH_DX := 30.0       # un peu à droite du centre (son bec regarde à d
 const PTP_GAP := 6.0          # « PRESS TO PLAY » juste sous « LE NINJA »
 const HINT_GAP := 22.0
 const HINT_SIZE := 34
+## [ACCUEIL 2.48] Demande de l'équipe (22/12) : « enlève "appuie sur une
+## touche pour jouer" en français sur l'écran press to play mais garde press
+## to play ». Le texte selon l'appareil (2.46) n'est plus affiché ; son code
+## est gardé (_build_hint, _hint_text, _pad_a) : true pour le remettre.
+const SHOW_HINT := false
 
 # --- minutage (s) ---
 const RISE := 0.55            # 2.46 : Pinpouin montait depuis le bas (plus utilisé depuis la 2.47)
@@ -215,6 +220,9 @@ void fragment() {
 func _build_hint() -> void:
 	if _hint != null and is_instance_valid(_hint):
 		_hint.queue_free()
+	if not SHOW_HINT:   # [ACCUEIL 2.48] plus de texte sous PRESS TO PLAY
+		_hint = null
+		return
 	var box := HBoxContainer.new()
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -285,7 +293,9 @@ func _accueil_block() -> Rect2:
 	var f := _f()
 	var k := K_ACCUEIL * f
 	var bs := BLOCK.size * k
-	var total := bs.y + (PTP_GAP + PTP_REGION.size.y * K_ACCUEIL + HINT_GAP + HINT_SIZE * 1.3) * f
+	var total := bs.y + (PTP_GAP + PTP_REGION.size.y * K_ACCUEIL) * f
+	if SHOW_HINT:   # [ACCUEIL 2.48] sans texte, le bloc se recentre sur logo + PRESS TO PLAY
+		total += (HINT_GAP + HINT_SIZE * 1.3) * f
 	return Rect2(Vector2((size.x - bs.x) / 2.0, (size.y - total) / 2.0), bs)
 
 
