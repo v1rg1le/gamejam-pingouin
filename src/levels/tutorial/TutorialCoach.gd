@@ -1015,10 +1015,15 @@ func _loop_velocity() -> Vector2:
 func _update_skip() -> void:
 	var limit: int = KID_FAILS_BEFORE_SKIP if Settings.kid_mode else FAILS_BEFORE_SKIP
 	var on := false
+	# [GRAPPIN AUTO 2.42] « laisse le dojo comme il est, mais on pourra le
+	# passer si l'option est activée » (équipe, 21/12) : avec le grappin
+	# automatique, « Passer » est là tout de suite (l'auto, lui, ne joue pas
+	# dans le dojo : voir HookAuto._allowed)
+	var auto_hook: bool = Settings.hook_auto != Settings.HOOK_AUTO_OFF
 	if _index < 0:
-		on = _done_before
+		on = _done_before or auto_hook
 	elif not _completed:
-		on = _done_before or _fails >= limit
+		on = _done_before or _fails >= limit or auto_hook
 	bubble.set_skip_visible(on, _index < 0)
 
 

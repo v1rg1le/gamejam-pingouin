@@ -145,6 +145,9 @@ var free_ride := false
 ## plus courte que la vraie, elle ne compte ni pour le record, ni pour la
 ## médaille, ni pour le meilleur score (KidAssist._pilot_guard le met à vrai).
 var pilot_skipped := false
+## [GRAPPIN AUTO 2.42] le grappin automatique a aidé pendant cette course :
+## le record porte la marque « grappin auto » (choix de l'équipe, 21/12)
+var hook_auto_used := false
 
 ## Courir contre son meilleur fantôme (réglable dans le menu des niveaux).
 var ghost_enabled: bool = true
@@ -406,6 +409,7 @@ func _physics_process(delta: float) -> void:
 func _start_race() -> void:
 	has_finish = not get_tree().get_nodes_in_group("finish_gate").is_empty()
 	pilot_skipped = false   # [PILOTE AUTO 2.0]
+	hook_auto_used = false  # [GRAPPIN AUTO 2.42]
 	_show_start_help()   # [AIDE 1.7] carte d'aide (jeu en pause) si l'option est active
 	# [MODE ENFANT 1.23] aide de jeu pour les petits (poussée auto, coup de
 	# pouce, cercles sur ▶ / PUMP). Toujours créée en solo, y compris dans les
@@ -413,8 +417,15 @@ func _start_race() -> void:
 	# peut donc l'activer/désactiver depuis les Options sans relancer.
 	if not NetSession.in_race:
 		var kid = preload("res://src/ui/race/KidAssist.gd").new()
+		kid.add_to_group("kid_assist")   # [GRAPPIN AUTO 2.42] (HookAuto et le guide lumineux le cherchent)
 		kid.setup(_player)
 		get_tree().current_scene.add_child(kid)
+	# [GUIDE 2.42] guide lumineux (option, Settings.guide_lights) : créé dans
+	# toutes les courses, solo comme multi ; il ne fait rien tant que l'option
+	# est coupée (on peut l'allumer depuis les Options sans relancer)
+	var guide := GuideLights.new()
+	guide.setup(_player)
+	get_tree().current_scene.add_child(guide)
 	# [AVALANCHE 2.39] partie d'« Avalanche ! » (Solo contre des bots, ou Multi) :
 	# le Sans fin reçoit l'arbitre du mode (bots, avalanche, manches, écran)
 	if AvalancheMode.active and level_path.ends_with("LevelEndless.tscn"):
@@ -557,6 +568,7 @@ func finish_race() -> bool:
 		is_record = false
 	if is_record:
 		_rec.time = race_time
+		_rec["hook_auto"] = hook_auto_used   # [GRAPPIN AUTO 2.42] marque « grappin auto »
 		_save_ghost(_rec)
 	_finish_record = {"is_record": is_record, "previous_best": previous_best}
 	if is_record:   # [BRUITAGES 1.34] petites notes montantes, juste après l'arrivée
@@ -956,7 +968,7 @@ func on_remote_state(id: int, state: PackedFloat32Array, anim: String) -> void:
 	var node = _remotes.get(id)
 	if node == null or not is_instance_valid(node):
 		node = preload("res://src/ui/race/RemotePenguin.gd").new()
-		var p_name: String = NetSession.players[id].name if NetSession.players.has(id) else "?"
+		var p_name: String = NetSession.display_name(id)   # [GRAPPIN AUTO 2.42] « nom ⚓ »
 		node.setup(_player, p_name, id)
 		get_tree().current_scene.add_child(node)
 		_remotes[id] = node
@@ -1099,7 +1111,24 @@ func get_best_time(path: String) -> float:
 	if not _best_cache.has(path):
 		var g = load_best_ghost(path)
 		_best_cache[path] = float(g.time) if g != null else -1.0
+		_best_auto_cache[path] = g != null and bool(g.get("hook_auto", false))   # [GRAPPIN AUTO 2.42]
 	return _best_cache[path]
+
+
+## [GRAPPIN AUTO 2.42] Le record de ce niveau a-t-il été fait avec le grappin
+## automatique ? (marque « grappin auto », choix de l'équipe du 21/12)
+var _best_auto_cache := {}
+func best_is_hook_auto(path: String) -> bool:
+	get_best_time(path)
+	return bool(_best_auto_cache.get(path, false))
+
+
+## [GRAPPIN AUTO 2.42] Texte à ajouter après un record : « ⚓ grappin auto »
+## (long) ou « ⚓ » (court, pastilles des cartes) ; "" sinon.
+func hook_auto_mark(path: String, short := false) -> String:
+	if not best_is_hook_auto(path):
+		return ""
+	return " ⚓" if short else "  ⚓ grappin auto"
 
 
 static func format_time(t: float) -> String:

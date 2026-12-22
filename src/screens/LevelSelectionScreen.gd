@@ -284,7 +284,7 @@ func _refresh_mode() -> void:
 		var best_score: int = RaceManager.get_best_score(b.next_scene_path)
 		var rec := PackedStringArray()
 		if best >= 0.0:
-			rec.append(RaceManager.format_time(best))
+			rec.append(RaceManager.format_time(best) + RaceManager.hook_auto_mark(b.next_scene_path, true))   # [GRAPPIN AUTO 2.42]
 		if best_score >= 0:
 			rec.append("%d pts" % best_score)
 		b.text = before + "\n" + ("  ·  ".join(rec) if not rec.is_empty() else "pas encore de record")
@@ -1185,7 +1185,7 @@ func _build_races(body: Control, score_mode: bool) -> void:
 func _set_race_badge(c: LevelCard, path: String) -> void:
 	var best: float = RaceManager.get_best_time(path)
 	c.medal = RaceManager.get_best_medal(path)
-	c.badge_text = RaceManager.format_time(best) if best >= 0.0 else ""
+	c.badge_text = (RaceManager.format_time(best) + RaceManager.hook_auto_mark(path, true)) if best >= 0.0 else ""   # [GRAPPIN AUTO 2.42] ⚓
 
 
 # --- page « libre » -------------------------------------------------------------

@@ -564,6 +564,12 @@ func _ready():
 		hl.name = "HookHighlight"
 		hl.player = self
 		add_child(hl)
+		# [GRAPPIN AUTO 2.42] grappin automatique (option, Settings.hook_auto) :
+		# ne fait rien tant que l'option est coupée (voir HookAuto.gd)
+		var ha := HookAuto.new()
+		ha.name = "HookAuto"
+		ha.setup(self)
+		add_child(ha)
 	# [DOJO 2.23] bandeau de la dernière ceinture obtenue (HeadBand.gd ; rien
 	# sans ceinture : le bandeau noir d'origine reste tel quel)
 	# [CEINTURES 2.31] Décision de l'équipe (19/12) : « on oublie de changer de

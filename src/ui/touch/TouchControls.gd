@@ -135,6 +135,7 @@ func _process(delta: float) -> void:
 	if _scheme != "classic":
 		_ctx = _context()   # [TACTILE 2.2] ce que fait Pinpouin en ce moment
 		_update_spin(delta)
+		_icons_update(delta)   # [BOUTONS 2.42] animations et fondus des icônes
 
 	# [BOUTONS v2] l'état accroché peut changer sans que le doigt bouge
 	if _hook_finger != -1:
@@ -547,7 +548,13 @@ func _get_button(id: String) -> Dictionary:
 func _draw_buttons() -> void:
 	_draw_zoom_bar()   # [ZOOM 2.37] (dessous des boutons : elle ne cache jamais SAUT)
 	if _scheme != "classic":
-		_draw_v3()   # [TACTILE 2.2] (le reste : anneau de pause, repères du grappin, en commun)
+		# [BOUTONS 2.42] nouveaux boutons à icônes (défaut) ou ancien dessin à
+		# texte (Options → Jeu → « Boutons tactiles : texte »)
+		if Settings.touch_look == Settings.TOUCH_LOOK_ICONS:
+			_draw_v3_icons()
+		else:
+			_draw_v3()   # [TACTILE 2.2] (le reste : anneau de pause, repères du grappin, en commun)
+			_draw_guide()   # [GUIDE 2.42]
 	for b in (_buttons if _scheme == "classic" else []):
 		var pressed: bool = _pressed_count.get(b.id, 0) > 0
 		var a := 0.85 if pressed else BUTTON_ALPHA
@@ -583,7 +590,10 @@ func _draw_buttons() -> void:
 		_canvas.draw_circle(hook_pos, 4.0, target_col)
 	# [BOUTONS v2] accroché : cercle pointillé = distance à franchir pour TIRER
 	var player = get_tree().get_first_node_in_group("player")
-	if _hook_finger != -1 and player != null and player.chain.hooked:
+	if _hook_finger != -1 and player != null and player.chain.hooked and _scheme != "classic" \
+			and Settings.touch_look == Settings.TOUCH_LOOK_ICONS:
+		_draw_pull_elastic(hook_pos)   # [BOUTONS 2.42] élastique de lance-pierre
+	elif _hook_finger != -1 and player != null and player.chain.hooked:
 		var ring_col := Color(1, 0.6, 0.15, 0.9) if _pulling else Color(1, 1, 1, 0.55)
 		var seg := 24
 		for k in seg:
@@ -595,7 +605,10 @@ func _draw_buttons() -> void:
 		var tw := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
 		_canvas.draw_string(_font, hook_pos + Vector2(-tw * 0.5, -PULL_DISTANCE - 10), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, ring_col)
 	# flèche de visée du grappin pendant le glissé (orange quand on tire)
-	if _hook_finger != -1 and _aim_vec.length() >= AIM_DEADZONE and (not _free_hook or _aim_vec.length() >= PULL_RELEASE):
+	# [BOUTONS 2.42] (pas avec l'élastique : il la remplace quand on est accroché)
+	var elastic: bool = _scheme != "classic" and Settings.touch_look == Settings.TOUCH_LOOK_ICONS \
+		and player != null and player.chain.hooked
+	if _hook_finger != -1 and not elastic and _aim_vec.length() >= AIM_DEADZONE and (not _free_hook or _aim_vec.length() >= PULL_RELEASE):
 		var col := Color(1, 0.6, 0.15, 0.95) if _pulling else Color(1, 0.95, 0.4, 0.9)
 		var tip: Vector2 = hook_pos + _aim_vec.normalized() * clampf(_aim_vec.length(), 110.0, 160.0)
 		_canvas.draw_line(hook_pos, tip, col, 5.0, true)
@@ -1119,3 +1132,503 @@ func _draw_zoom_bar() -> void:
 func _zb_label(text: String, at: Vector2, size: int, col: Color) -> void:
 	var w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	_canvas.draw_string(_font, at + Vector2(-w * 0.5, size * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+
+
+# =============================================================================
+#  [BOUTONS 2.42] NOUVEAUX BOUTONS À ICÔNES
+# -----------------------------------------------------------------------------
+#  Demandes et choix de l'équipe (21/12, maquettes 21 à 31 dans
+#  « maquettes-boutons-tactiles ») :
+#   - boutons « plus simples, comme un vrai designer » : à plat, un fond sombre
+#     translucide et un fin contour blanc, une couleur par action (bleu SAUT,
+#     or FIGURE, vert PUMP, orange TIRER), sans relief ni dégradé ;
+#   - « la forme dit ce que fait le bouton » : SAUT = une flèche vers le haut ;
+#     en l'air, la flèche s'enroule en ANNEAU DEBOUT autour de Pinpouin et
+#     devient la FIGURE (dessin de l'équipe : le devant de l'anneau, du côté
+#     où regarde Pinpouin, descend) ; PUMP = un rectangle arrondi (une pédale) ;
+#   - sur chaque bouton, Pinpouin (blanc, bec orange) FAIT l'action, lentement
+#     au repos et plus vite quand on appuie : il saute ; il tourne sur lui-même
+#     avec l'anneau ; il pompe dans la pente avec le vent ; en l'air, le PUMP
+#     le montre qui descend et se pose ;
+#   - les icônes prennent la POSTURE (ventre, pattes, bec) et la DIRECTION du
+#     vrai Pinpouin (en l'air : la posture dans laquelle il retomberait, voir
+#     LandingStyle.icon_pose) ;
+#   - les boutons qui ne servent à rien s'EFFACENT : pendant une chute, et le
+#     PUMP en montée sans grappin (avant : grisé). Ils restent « touchables »
+#     (un pouce dessus ne lance jamais le grappin par erreur) ;
+#   - joystick à plat : un disque bleu sur un socle translucide (plus de
+#     flèches courbes autour : « enlève les tourbillons partout ») ;
+#   - TIRER au grappin : un élastique de lance-pierre entre le point touché et
+#     le doigt, qui claque en orange quand on tire ;
+#   - « Icônes animées » : toujours (défaut) / seulement quand on appuie /
+#     jamais (Settings.touch_icon_anim) ; l'ancien dessin à texte reste au
+#     choix (Settings.touch_look).
+#  Les zones à toucher NE CHANGENT PAS (mêmes places, mêmes rayons que la 2.2).
+# =============================================================================
+
+const IC_DARK := Color(0.04, 0.07, 0.16)
+const IC_BLUE := Color(0.30, 0.64, 1.0)
+const IC_GOLD := Color(1.0, 0.76, 0.2)
+const IC_TEAL := Color(0.2, 0.83, 0.6)
+const IC_ORANGE := Color(1.0, 0.55, 0.18)
+const IC_SWEEP := deg_to_rad(280.0)     # longueur de l'anneau-flèche (le reste = l'ouverture)
+const IC_MORPH_TIME := 0.06             # constante de temps : la flèche s'enroule en ~0,15 s
+const IC_FADE_TIME := 0.2               # un bouton inutile s'efface / revient en 0,2 s
+## vitesses des animations (au repos, appuyé) : SAUT en sauts par seconde,
+## FIGURE en radians par seconde, PUMP en battements par seconde
+const IC_SPEED_JUMP := Vector2(0.5, 1.4)
+const IC_SPEED_FIG := Vector2(1.6, 8.0)
+const IC_SPEED_PUMP := Vector2(0.8, 2.4)
+
+## état des animations : phase, vitesse, appui (0..1, lissé)
+var _ic := {"jump": [0.0, 0.0, 0.0], "fig": [0.0, 0.0, 0.0], "pump": [0.0, 0.0, 0.0]}
+var _ic_morph := 0.0        # 0 = SAUT (flèche droite), 1 = FIGURE (anneau)
+var _ic_pull := 0.0         # 1 = bouton TIRER (accroché au grappin)
+var _ic_a_act := 1.0        # opacité du bouton du haut (s'efface pendant une chute)
+var _ic_a_pump := 1.0       # opacité du PUMP (chute, montée sans grappin)
+var _ic_a_joy := 1.0        # opacité du joystick
+var _ic_pose := "belly"     # posture de Pinpouin pour les icônes
+var _ic_flip := false       # vrai = Pinpouin regarde vers la gauche
+var _ic_slope := 0.3        # pente sous Pinpouin (rad), pour l'icône du PUMP
+var _ic_air := false        # Pinpouin en l'air (le PUMP montre la chute)
+var _ic_box := StyleBoxFlat.new()
+
+
+## Met à jour les animations, la transformation SAUT ⇄ FIGURE et les fondus.
+func _icons_update(delta: float) -> void:
+	var player = get_tree().get_first_node_in_group("player")
+	var act_pressed: bool = _pressed_count.get("act", 0) > 0
+	var pump_pressed: bool = _pressed_count.get("pump", 0) > 0 or _pressed_count.get("right", 0) > 0
+	var label := _act_label()
+	_ic_step("jump", delta, act_pressed and label == "SAUT", IC_SPEED_JUMP)
+	_ic_step("fig", delta, act_pressed and label == "FIGURE", IC_SPEED_FIG)
+	_ic_step("pump", delta, pump_pressed, IC_SPEED_PUMP)
+	var k := minf(1.0, delta / IC_MORPH_TIME)
+	_ic_morph += ((1.0 if label == "FIGURE" else 0.0) - _ic_morph) * k
+	_ic_pull += ((1.0 if label == "TIRER" else 0.0) - _ic_pull) * k
+	# fondus : chute = boutons effacés ; PUMP inutile (montée sans grappin) = effacé
+	var down := _ctx == "down"
+	var kf := minf(1.0, delta / IC_FADE_TIME)
+	_ic_a_act += ((0.0 if down else 1.0) - _ic_a_act) * kf
+	_ic_a_pump += ((0.0 if (down or _pump_useless()) else 1.0) - _ic_a_pump) * kf
+	_ic_a_joy += ((0.35 if down else 1.0) - _ic_a_joy) * kf
+	if player == null:
+		return
+	if player.get("landing") != null and player.landing.has_method("icon_pose"):
+		_ic_pose = player.landing.icon_pose()
+	_ic_flip = player.facing < 0
+	_ic_air = not player.is_on_ground
+	if player.is_on_ground:
+		var sl: float = clampf(wrapf(player.rotation, -PI, PI), -0.6, 0.6)
+		_ic_slope += (sl - _ic_slope) * minf(1.0, delta / 0.1)
+	else:
+		_ic_slope += (0.0 - _ic_slope) * minf(1.0, delta / 0.2)   # en l'air : sol à plat sous lui
+
+
+## Une animation d'icône : la vitesse rejoint en douceur celle du repos ou de
+## l'appui (selon l'option « Icônes animées »).
+func _ic_step(key: String, delta: float, pressed: bool, speeds: Vector2) -> void:
+	var st: Array = _ic[key]
+	var target: float = speeds.y if pressed else speeds.x
+	match Settings.touch_icon_anim:
+		Settings.ICON_ANIM_PRESSED:
+			if not pressed:
+				target = 0.0
+		Settings.ICON_ANIM_NEVER:
+			target = 0.0
+	st[1] += (target - st[1]) * minf(1.0, delta / 0.25)
+	st[2] += ((1.0 if pressed else 0.0) - st[2]) * minf(1.0, delta / 0.12)
+	st[0] += st[1] * delta
+
+
+func _ic_ease(t: float) -> float:
+	t = clampf(t, 0.0, 1.0)
+	return t * t * (3.0 - 2.0 * t)
+
+
+# --- dessin -------------------------------------------------------------------
+func _draw_v3_icons() -> void:
+	_draw_v3_icons_body()
+	_draw_guide()   # [GUIDE 2.42]
+
+
+func _draw_v3_icons_body() -> void:
+	# joystick (nouveau schéma seulement ; le mode enfant n'en a pas)
+	if _scheme == "v3":
+		var c: Vector2 = _joy_origin if _joy_finger != -1 else _pos({"pos": JOY_HOME})
+		var a: float = (0.95 if _joy_finger != -1 else 0.6) * _ic_a_joy
+		_canvas.draw_circle(c, JOY_R, Color(IC_DARK, 0.3 * a))
+		_canvas.draw_arc(c, JOY_R, 0, TAU, 64, Color(1, 1, 1, 0.5 * a), 2.0, true)
+		var knob: Vector2 = c + _joy_vec
+		_canvas.draw_circle(knob, JOY_R * 0.42, Color(IC_BLUE, 0.95 * a))
+		_canvas.draw_arc(knob, JOY_R * 0.42 - 5.0, deg_to_rad(200), deg_to_rad(300), 16, Color(1, 1, 1, 0.55 * a), 4.0, true)
+		if _spin_dir != 0:
+			# [TACTILE 2.2] le mot reste (« VRILLE ! » / « BALANCE ») ; plus d'arcs autour
+			var t := "VRILLE !" if _ctx != "balance" else "BALANCE"
+			var tw := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+			_canvas.draw_string(_font, c + Vector2(-tw * 0.5, -JOY_R - 14), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 0.9, 0.4, a))
+	for b in _buttons:
+		var c: Vector2 = _pos(b)
+		var pressed: bool = _pressed_count.get(b.id, 0) > 0
+		match b.id:
+			"act":
+				_draw_act_icon(c, float(b.r), pressed, _ic_a_act)
+			"pump":
+				_draw_pump_icon(c, float(b.r), pressed, _ic_a_pump)
+			"right":   # mode enfant : ▶ « plus vite »
+				_draw_plate_circle(c, b.r, pressed, _ic_a_pump)
+				_draw_triangle(c + Vector2(b.r * 0.08, 0), 1, b.r * 0.4, Color(1, 1, 1, 0.95 * _ic_a_pump))
+			"pause":
+				_draw_plate_circle(c, b.r, pressed, 1.0)
+				for dx in [-6.0, 6.0]:
+					_canvas.draw_rect(Rect2(c + Vector2(dx - 2.5, -9), Vector2(5, 18)), Color(1, 1, 1, 0.95))
+
+
+func _draw_plate_circle(c: Vector2, r: float, pressed: bool, a: float) -> void:
+	if a <= 0.01:
+		return
+	_canvas.draw_circle(c, r, Color(IC_DARK, (0.5 if pressed else 0.34) * a))
+	_canvas.draw_arc(c, r, 0, TAU, 64, Color(1, 1, 1, (0.9 if pressed else 0.55) * a), 2.5 if pressed else 2.0, true)
+
+
+func _draw_plate_rect(c: Vector2, size: Vector2, pressed: bool, a: float) -> void:
+	if a <= 0.01:
+		return
+	_ic_box.bg_color = Color(IC_DARK, (0.5 if pressed else 0.34) * a)
+	_ic_box.border_color = Color(1, 1, 1, (0.9 if pressed else 0.55) * a)
+	_ic_box.set_border_width_all(3 if pressed else 2)
+	_ic_box.set_corner_radius_all(int(size.y * 0.3))
+	_ic_box.anti_aliasing = true
+	_canvas.draw_style_box(_ic_box, Rect2(c - size * 0.5, size))
+
+
+## Pinpouin blanc dans la posture voulue. anchor_bottom : pos = bas du dessin.
+func _draw_pinpouin(pos: Vector2, size: float, pose: String, flip: bool, a: float,
+		rot := 0.0, squash := Vector2.ONE, anchor_bottom := false) -> void:
+	var player = get_tree().get_first_node_in_group("player")
+	if player == null or a <= 0.01:
+		return
+	var res = TouchIcons.pose_texture(player.animated_sprite.sprite_frames, pose, size)
+	if res == null:
+		return
+	var tex: Texture2D = res[0]
+	var ts: Vector2 = tex.get_size()
+	var k: float = size / maxf(ts.x, ts.y)
+	var sc := Vector2(k * squash.x * (-1.0 if flip else 1.0), k * squash.y)
+	_canvas.draw_set_transform(pos, rot, sc)
+	var off := Vector2(-ts.x * 0.5, -ts.y if anchor_bottom else -ts.y * 0.5)
+	_canvas.draw_texture(tex, off, Color(1, 1, 1, a))
+	_canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+# --- SAUT ⇄ FIGURE (et TIRER) --------------------------------------------------
+## Points de la flèche : droite vers le haut (te = 0) -> anneau DEBOUT autour
+## de Pinpouin (te = 1). z = profondeur (> 0 : devant Pinpouin, < 0 : derrière).
+func _arrow_points(c: Vector2, r: float, te: float, spin: float, flip: bool) -> Array:
+	var rx := r * 0.3
+	var ry := r * 0.74
+	var d := -1.0 if flip else 1.0
+	var pts := []
+	var n := 40
+	for i in n + 1:
+		var s := float(i) / n
+		var straight := Vector2(0.0, r * 0.55 - s * r * 1.0)
+		# au repos : la pointe en bas devant, vers le bas (dessin de l'équipe)
+		var ph: float = spin + PI * 0.5 - 0.35 - IC_SWEEP + s * IC_SWEEP
+		var ring := Vector2(d * rx * cos(ph), ry * sin(ph))
+		pts.append([c + straight.lerp(ring, te), cos(ph) * te])
+	return pts
+
+
+## Morceaux de la flèche devant (front) ou derrière Pinpouin.
+func _arrow_runs(pts: Array, front: bool) -> Array:
+	var runs := []
+	var cur := PackedVector2Array()
+	for i in pts.size():
+		var ok: bool = (pts[i][1] >= 0.0) == front
+		if ok:
+			if cur.is_empty() and i > 0:
+				cur.append(pts[i - 1][0])   # on recouvre la jonction (pas de cassure)
+			cur.append(pts[i][0])
+		elif not cur.is_empty():
+			cur.append(pts[i][0])
+			runs.append(cur)
+			cur = PackedVector2Array()
+	if not cur.is_empty():
+		runs.append(cur)
+	return runs
+
+
+func _draw_run(run: PackedVector2Array, col: Color, w: float) -> void:
+	if run.size() < 2:
+		return
+	_canvas.draw_polyline(run, col, w, true)
+	_canvas.draw_circle(run[0], w * 0.5, col)
+	_canvas.draw_circle(run[run.size() - 1], w * 0.5, col)
+
+
+func _draw_arrow_tip(pts: Array, col: Color, w: float) -> void:
+	var p2: Vector2 = pts[pts.size() - 1][0]
+	var p1: Vector2 = pts[pts.size() - 4][0]
+	var u := (p2 - p1).normalized()
+	if u == Vector2.ZERO:
+		u = Vector2.UP
+	var nrm := Vector2(-u.y, u.x)
+	var s := w * 1.25
+	_canvas.draw_colored_polygon(PackedVector2Array([p2 + u * s * 1.1, p2 + nrm * s, p2 - nrm * s]), col)
+
+
+func _draw_act_icon(c: Vector2, r: float, pressed: bool, a: float) -> void:
+	if a <= 0.01:
+		return
+	_draw_plate_circle(c, r, pressed, a)
+	if _ic_pull > 0.5 and _scheme != "kid":
+		_draw_pull_icon(c, r, pressed, a * _ic_ease((_ic_pull - 0.5) * 2.0))
+		return
+	var fade := a * (1.0 - _ic_ease(_ic_pull * 2.0)) if _scheme != "kid" else a
+	var te := _ic_ease(_ic_morph) if _scheme != "kid" else 0.0
+	var col: Color = IC_BLUE.lerp(IC_GOLD, te)
+	var back: Color = col.lerp(IC_DARK, 0.4)
+	# FIGURE : tour « pirouette » (il reste tourné dans sa direction un moment,
+	# puis fait un tour complet ; l'anneau suit le même angle)
+	var p: float = _ic["fig"][0] / TAU
+	var f: float = fposmod(p, 1.0)
+	var spin: float = TAU * (floorf(p) + _ic_ease((f - 0.5) / 0.5)) * te
+	var pts := _arrow_points(c, r, te, spin, _ic_flip)
+	var w: float = lerpf(r * 0.2, r * 0.13, te)
+	var tip_front: bool = pts[pts.size() - 1][1] >= 0.0
+	if te > 0.01:
+		for run in _arrow_runs(pts, false):
+			_draw_run(run, Color(back, 0.95 * fade), w)
+		if not tip_front:
+			_draw_arrow_tip(pts, Color(back, 0.95 * fade), w)
+	else:
+		var all := PackedVector2Array()
+		for q in pts:
+			all.append(q[0])
+		_draw_run(all, Color(col, 0.95 * fade), w)
+		_draw_arrow_tip(pts, Color(col, 0.95 * fade), w)
+	if te > 0.5:
+		# FIGURE : Pinpouin dans sa posture tourne autour de l'axe de son corps,
+		# comme l'anneau (hauteur = cos de l'angle : il passe sur le dos)
+		var cs := cos(spin)
+		var sy := maxf(0.22, absf(cs)) * (1.0 if cs >= 0.0 else -1.0)
+		var size := r * (1.1 if _ic_pose == "belly" else 0.9)
+		_draw_pinpouin(c, size, _ic_pose, _ic_flip, fade, 0.0, Vector2(1.0, sy))
+	else:
+		# SAUT : il s'accroupit, saute et retombe (plus haut quand on appuie)
+		var u: float = fposmod(_ic["jump"][0], 1.0)
+		var hgt: float = r * (0.26 + 0.12 * _ic["jump"][2])
+		var y := 0.0
+		var sq := Vector2.ONE
+		if u < 0.15:
+			var k := sin(PI * u / 0.15)
+			sq = Vector2(1.0 + 0.1 * k, 1.0 - 0.2 * k)
+		elif u < 0.65:
+			y = -hgt * sin(PI * (u - 0.15) / 0.5)
+		elif u < 0.78:
+			var k2 := sin(PI * (u - 0.65) / 0.13)
+			sq = Vector2(1.0 + 0.08 * k2, 1.0 - 0.15 * k2)
+		var size2: float = r * (0.62 if _ic_pose != "belly" else 0.8)
+		_draw_pinpouin(c + Vector2(0, r * 0.62 + y), size2, _ic_pose, _ic_flip, fade, 0.0, sq, true)
+	if te > 0.01:
+		for run in _arrow_runs(pts, true):
+			_draw_run(run, Color(col, 0.95 * fade), w)
+		if tip_front:
+			_draw_arrow_tip(pts, Color(col, 0.95 * fade), w)
+
+
+## TIRER (accroché au grappin) : Pinpouin en bas, la corde vers la prise en
+## haut, une flèche qui va vers la prise (orange).
+func _draw_pull_icon(c: Vector2, r: float, pressed: bool, a: float) -> void:
+	var d := -1.0 if _ic_flip else 1.0
+	var hook := c + Vector2(d * r * 0.42, -r * 0.45)
+	var pin := c + Vector2(-d * r * 0.2, r * 0.28)
+	var col := Color(IC_ORANGE, 0.95 * a)
+	_canvas.draw_line(pin, hook, col, r * (0.13 if pressed else 0.1), true)
+	_canvas.draw_circle(hook, r * 0.1, col)
+	var u := (hook - pin).normalized()
+	var mid := pin.lerp(hook, 0.62)
+	var nrm := Vector2(-u.y, u.x)
+	_canvas.draw_colored_polygon(PackedVector2Array([mid + u * r * 0.22, mid + nrm * r * 0.16, mid - nrm * r * 0.16]), col)
+	_draw_pinpouin(pin, r * 0.62, _ic_pose, _ic_flip, a)
+
+
+# --- PUMP -------------------------------------------------------------------------
+func _draw_pump_icon(c: Vector2, r: float, pressed: bool, a: float) -> void:
+	if a <= 0.01:
+		return
+	var size := Vector2(r * 2.3, r * 1.4)
+	_draw_plate_rect(c, size, pressed, a)
+	var st: Array = _ic["pump"]
+	var d := -1.0 if _ic_flip else 1.0
+	var half := size * 0.5 - Vector2(8, 8)    # intérieur du bouton (on n'en sort pas)
+	var gy := size.y * 0.26
+	if not _ic_air:
+		# au sol : la pente, le vent qui file, Pinpouin qui pompe (fléchit et se tend)
+		var sl := _ic_slope
+		var p_a := _ic_clip_point(c, half, Vector2(-size.x, gy), sl)
+		var p_b := _ic_clip_point(c, half, Vector2(size.x, gy), sl)
+		_canvas.draw_line(p_a, p_b, Color(IC_TEAL, 0.95 * a), 4.0, true)
+		var n := 3 + int(3.0 * st[2])
+		var winds := [[0.13, 0.0], [0.37, 0.55], [0.61, 0.2], [0.83, 0.75], [0.25, 0.9], [0.5, 0.35]]
+		for i in n:
+			var yy: float = winds[i][0]
+			var ph: float = winds[i][1]
+			var x: float = d * (size.x * 0.4 - fposmod(st[0] * 0.55 + ph, 1.0) * size.x * 0.8)
+			var ln: float = r * (0.3 + 0.35 * st[2]) * d
+			var yw := -size.y * 0.32 + yy * size.y * 0.45
+			var q1 := c + Vector2(x, yw).rotated(sl)
+			var q2 := c + Vector2(x + ln, yw).rotated(sl)
+			if _ic_inside(c, half, q1) and _ic_inside(c, half, q2):
+				_canvas.draw_line(q1, q2, Color(1, 1, 1, (0.5 + 0.35 * st[2]) * a), 2.5, true)
+		var bob: float = sin(st[0] * TAU * 0.35) * (0.05 + 0.1 * st[2])
+		var foot := c + Vector2(0, gy).rotated(sl)
+		var sz: float = r * (0.95 if _ic_pose != "belly" else 1.05)
+		_draw_pinpouin(foot, sz, _ic_pose, _ic_flip, a, sl, Vector2(1.0 + bob * 0.5, 1.0 - bob), true)
+	else:
+		# en l'air : Pinpouin descend et se pose (le PUMP en l'air fait
+		# redescendre plus vite), puis recommence ; plus vite quand on appuie
+		_canvas.draw_line(c + Vector2(-half.x, gy), c + Vector2(half.x, gy), Color(IC_TEAL, 0.95 * a), 4.0, true)
+		var u: float = fposmod(st[0] * 0.45, 1.0)
+		var fall := minf(1.0, u / 0.7)
+		var fy := -size.y * 0.5 * (1.0 - pow(fall, 1.6))
+		var sq := Vector2.ONE
+		if u >= 0.7:
+			var k := sin(PI * minf(1.0, (u - 0.7) / 0.18))
+			sq = Vector2(1.0 + 0.1 * k, 1.0 - 0.18 * k)
+			for sd in [-1.0, 1.0]:
+				_canvas.draw_circle(c + Vector2(sd * r * (0.35 + 0.3 * (u - 0.7)), gy - 4), 3.0 * (1.0 - (u - 0.7) / 0.3), Color(1, 1, 1, 0.8 * a))
+		else:
+			for sd in [-1.0, 1.0]:
+				var top := c + Vector2(sd * r * 0.18, gy + fy - r * 0.8)
+				if _ic_inside(c, half, top):
+					_canvas.draw_line(top, top - Vector2(0, r * (0.2 + 0.2 * st[2])), Color(1, 1, 1, 0.6 * a), 2.5, true)
+		_draw_pinpouin(c + Vector2(0, gy + fy), r * 0.8, _ic_pose, _ic_flip, a, 0.0, sq, true)
+
+
+## Point local (x, y) tourné de sl autour de c, ramené dans l'intérieur du bouton.
+func _ic_clip_point(c: Vector2, half: Vector2, local: Vector2, sl: float) -> Vector2:
+	var dir := Vector2(1, 0).rotated(sl) * signf(local.x)   # le long de la pente, du côté de local.x
+	var base := c + Vector2(0, local.y).rotated(sl)
+	var p := base + Vector2(absf(local.x), 0).rotated(sl) * signf(local.x)
+	if _ic_inside(c, half, p):
+		return p
+	# on recule le long de la pente jusqu'au bord du bouton
+	var lo := 0.0
+	var hi := absf(local.x)
+	for _i in 12:
+		var mid := (lo + hi) * 0.5
+		if _ic_inside(c, half, base + dir * mid):
+			lo = mid
+		else:
+			hi = mid
+	return base + dir * lo
+
+
+func _ic_inside(c: Vector2, half: Vector2, p: Vector2) -> bool:
+	return absf(p.x - c.x) <= half.x and absf(p.y - c.y) <= half.y
+
+
+# --- TIRER : élastique de lance-pierre ------------------------------------------
+## Entre le point touché et le doigt : il s'étire, puis claque en orange quand
+## on tire (au-delà de PULL_DISTANCE, comme avant).
+func _draw_pull_elastic(origin: Vector2) -> void:
+	var finger := origin + _aim_vec
+	var col := IC_ORANGE if _pulling else Color(1, 1, 1)
+	# repère discret : la distance à franchir pour tirer
+	_canvas.draw_arc(origin, PULL_DISTANCE, 0, TAU, 64, Color(col, 0.35), 2.0, true)
+	var v := finger - origin
+	var nrm := Vector2(-v.y, v.x).normalized() if v.length() > 1.0 else Vector2(0, 1)
+	for sd in [-1.0, 1.0]:
+		var post: Vector2 = origin + nrm * 16.0 * sd
+		_canvas.draw_line(post, finger, Color(IC_DARK, 0.8), 9.0, true)
+		_canvas.draw_line(post, finger, Color(col, 0.95), 5.0, true)
+		_canvas.draw_circle(post, 6.0, Color(IC_DARK, 0.9))
+	_canvas.draw_circle(finger, 16.0, Color(col, 0.9))
+	_canvas.draw_arc(finger, 16.0, 0, TAU, 32, Color(IC_DARK, 0.9), 3.0, true)
+	var t := "TIRE !" if _pulling else "étire pour tirer"
+	var tw := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	_canvas.draw_string(_font, origin + Vector2(-tw * 0.5, -PULL_DISTANCE - 12), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(col, 0.95))
+
+
+# =============================================================================
+#  [GUIDE 2.42] GUIDE LUMINEUX SUR LES BOUTONS (voir GuideLights.gd)
+# -----------------------------------------------------------------------------
+#  Un anneau doré se referme vers le bouton et le touche pile au bon moment ;
+#  puis un halo qui pulse = « maintenant » (PUMP : tant qu'il faut tenir).
+#  Grappin : un rond doré tapote là où toucher l'écran. La lumière baisse
+#  quand le joueur réussit le geste plusieurs fois de suite.
+# =============================================================================
+const GUIDE_GLOW := Color(1.0, 0.93, 0.45)
+
+
+func _draw_guide() -> void:
+	var g = GuideLights.current
+	if g == null or not is_instance_valid(g) or not g.active():
+		return
+	var t: float = Time.get_ticks_msec() / 1000.0
+	for b in _buttons:
+		var acts := []
+		match b.id:
+			"act":
+				var lab := _act_label()
+				if lab == "SAUT":
+					acts = ["jump"]
+				elif lab == "FIGURE":
+					acts = ["trix"]
+			"pump", "right":
+				acts = ["pump"]
+		for a in acts:
+			var st: Array = g.state[a]
+			var s: float = g.strength(a)
+			if st[0] == "" or s <= 0.0:
+				continue
+			var c: Vector2 = _pos(b)
+			if b.id == "pump" and _scheme == "v3" and Settings.touch_look == Settings.TOUCH_LOOK_ICONS:
+				_guide_rect(c, Vector2(b.r * 2.3, b.r * 1.4), st, s, t)
+			else:
+				_guide_circle(c, float(b.r), st, s, t)
+	# grappin : là où toucher
+	var hs: Array = g.state["hook"]
+	var hstr: float = g.strength("hook")
+	if hs[0] != "" and hstr > 0.0 and _hook_finger == -1:
+		var p: Vector2 = g.tap_pos
+		if hs[0] == "ring":
+			var rr: float = lerpf(80.0, 26.0, _ic_ease(hs[1]))
+			_canvas.draw_arc(p, rr, 0, TAU, 48, Color(GUIDE_GLOW, (0.4 + 0.55 * hs[1]) * hstr), 4.0 + 3.0 * hs[1], true)
+		var bob: float = sin(t * TAU * 2.5) * 5.0 if hs[0] == "ring" else 0.0
+		_canvas.draw_circle(p + Vector2(0, bob), 22.0, Color(GUIDE_GLOW, (0.55 if hs[0] == "ring" else 0.85) * hstr))
+		_canvas.draw_arc(p + Vector2(0, bob), 22.0, 0, TAU, 32, Color(1, 1, 1, 0.95 * hstr), 3.0, true)
+
+
+func _guide_circle(c: Vector2, r: float, st: Array, s: float, t: float) -> void:
+	if st[0] == "ring":
+		var rr: float = lerpf(r * 1.9, r * 1.08, _ic_ease(st[1]))
+		_canvas.draw_arc(c, rr, 0, TAU, 64, Color(GUIDE_GLOW, (0.35 + 0.6 * st[1]) * s), 4.0 + 4.0 * st[1], true)
+	else:
+		var p := 0.5 + 0.5 * sin(t * TAU * 3.0)
+		for w_a in [[18.0, 0.18], [9.0, 0.4], [4.0, 0.95]]:
+			_canvas.draw_arc(c, r * 1.08 + 2.0, 0, TAU, 64, Color(GUIDE_GLOW, w_a[1] * (0.7 + 0.3 * p) * s), w_a[0], true)
+
+
+var _guide_box := StyleBoxFlat.new()
+
+func _guide_rect(c: Vector2, size: Vector2, st: Array, s: float, t: float) -> void:
+	_guide_box.draw_center = false
+	_guide_box.anti_aliasing = true
+	if st[0] == "ring":
+		var k: float = lerpf(1.6, 1.06, _ic_ease(st[1]))
+		var sz := size * k
+		_guide_box.set_corner_radius_all(int(sz.y * 0.3))
+		_guide_box.set_border_width_all(int(4.0 + 4.0 * st[1]))
+		_guide_box.border_color = Color(GUIDE_GLOW, (0.35 + 0.6 * st[1]) * s)
+		_canvas.draw_style_box(_guide_box, Rect2(c - sz * 0.5, sz))
+	else:
+		var p := 0.5 + 0.5 * sin(t * TAU * 3.0)
+		for w_a in [[14, 0.18], [8, 0.4], [4, 0.95]]:
+			var sz2 := size * 1.06 + Vector2(w_a[0], w_a[0])
+			_guide_box.set_corner_radius_all(int(sz2.y * 0.3))
+			_guide_box.set_border_width_all(w_a[0])
+			_guide_box.border_color = Color(GUIDE_GLOW, w_a[1] * (0.7 + 0.3 * p) * s)
+			_canvas.draw_style_box(_guide_box, Rect2(c - sz2 * 0.5, sz2))

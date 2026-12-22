@@ -206,9 +206,11 @@ func _my_key() -> String:
 
 
 func _my_name() -> String:
+	# [GRAPPIN AUTO 2.42] ⚓ après le nom quand on joue avec le grappin automatique
+	var mark: String = (" " + NetSession.HOOK_AUTO_ICON) if Settings.hook_auto != Settings.HOOK_AUTO_OFF else ""
 	if net:
-		return NetSession.player_name if NetSession.player_name != "" else "Toi"
-	return "Toi"
+		return (NetSession.player_name if NetSession.player_name != "" else "Toi") + mark
+	return "Toi" + mark
 
 
 ## Un concurrent : clé (scores), nom, couleur, nœud (Player ou RemotePenguin),
@@ -355,7 +357,7 @@ func _sync_remotes() -> void:
 			continue
 		var key := "p%d" % id
 		if _find(key).is_empty():
-			var n: String = NetSession.players[id].name if NetSession.players.has(id) else "?"
+			var n: String = NetSession.display_name(id)   # [GRAPPIN AUTO 2.42] « nom ⚓ »
 			var r := _add_racer(key, n, _remote_color(id), node, "remote")
 			if collision_mode == Settings.AV_COLLISION_NONE:
 				node.modulate.a = GHOST_ALPHA   # [AVALANCHE 2.41] les autres, un peu transparents

@@ -268,7 +268,7 @@ func _refresh() -> void:
 		lines.append("Joueurs (%d) :" % NetSession.players.size())
 		for id in NetSession.players:
 			var mark := "  ★ " if id == 1 else "  • "   # ★ = l'hôte
-			lines.append(mark + str(NetSession.players[id].name) + ("  (toi)" if id == NetSession.my_id() else ""))
+			lines.append(mark + NetSession.display_name(id) + ("  (toi)" if id == NetSession.my_id() else ""))   # [GRAPPIN AUTO 2.42] ⚓
 	# [MENUS 1.61] « Dernière course » : vrai tableau à colonnes (voir
 	# _fill_results), plus dans ce texte
 	players_label.text = "\n".join(lines)
@@ -818,7 +818,7 @@ func _fill_players21() -> void:
 		r.add_child(dot)
 		var l := Label.new()
 		# ★ = l'hôte (comme avant), « (toi) » = soi
-		l.text = ("★ " if id == 1 else "") + str(NetSession.players[id].name) + ("  (toi)" if id == NetSession.my_id() else "")
+		l.text = ("★ " if id == 1 else "") + NetSession.display_name(id) + ("  (toi)" if id == NetSession.my_id() else "")   # [GRAPPIN AUTO 2.42] ⚓
 		l.add_theme_font_override("font", Menu21.FONT_BOLD)
 		l.add_theme_font_size_override("font_size", 19)
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS

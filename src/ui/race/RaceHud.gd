@@ -306,6 +306,8 @@ func show_bonus(time: float, is_record: bool, previous_best: float, seconds: flo
 	var head := "ARRIVÉE  " + RaceManager.format_time(time)
 	if is_record:
 		head += "  ·  NOUVEAU RECORD !"
+		if RaceManager.hook_auto_used:   # [GRAPPIN AUTO 2.42]
+			head += " ⚓"
 	set_meta("bonus_head", head)
 	if is_record:
 		set_best(time)
@@ -376,6 +378,8 @@ func set_best(best: float) -> void:
 		_best_label.text = "En attente des autres joueurs…"
 		return
 	_best_label.text = ("Record  " + RaceManager.format_time(best)) if best >= 0.0 else "Pas encore de record"
+	if best >= 0.0:   # [GRAPPIN AUTO 2.42] record fait avec le grappin automatique
+		_best_label.text += RaceManager.hook_auto_mark(RaceManager.level_path)
 	# [MODES 1.25] + la prochaine médaille à décrocher (ou l'or, déjà eu)
 	if RaceManager.gold_time > 0.0:
 		var have: int = RaceManager.get_best_medal(RaceManager.level_path)
@@ -686,6 +690,8 @@ func show_end_card21(back_path: String) -> void:
 	var highlight := ""
 	if rec.get("is_record", false):
 		highlight = "NOUVEAU RECORD !"
+		if RaceManager.hook_auto_used:   # [GRAPPIN AUTO 2.42] marque « grappin auto »
+			highlight += "  ⚓ grappin auto"
 	elif sc.get("new_medal", false):
 		highlight = "NOUVELLE MÉDAILLE !"
 	elif sc.get("is_best_score", false) and int(sc.get("best_score", -1)) >= 0:

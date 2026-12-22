@@ -638,6 +638,23 @@ func _build_tabs() -> void:
 	_pages["jeu"].add_child(av_title)
 	_pages["jeu"].add_child(av_choice)
 	_pages["jeu"].add_child(_hint("Aucune : on se traverse (les autres un peu transparents). Bousculade : on se pousse, sans jamais tomber. En Multi, c'est le choix de l'hôte."))
+	# [GUIDE 2.42] guide lumineux (demande de l'équipe du 21/12) : les boutons,
+	# ou les touches sur PC, s'allument quand il faut appuyer. Pour tout le
+	# monde ; « Auto » = seulement en mode enfant (défaut)
+	var guide_title: Label = game_box.get_node("MusicTitle").duplicate()
+	guide_title.name = "GuideTitle"
+	guide_title.text = "Guide lumineux"
+	var guide_choice := OptionButton.new()
+	guide_choice.name = "GuideChoice"
+	guide_choice.custom_minimum_size = Vector2(0, 40)
+	guide_choice.add_item("Auto", 0)       # -1 : en mode enfant seulement
+	guide_choice.add_item("Toujours", 1)   #  1
+	guide_choice.add_item("Jamais", 2)     #  0
+	guide_choice.select({-1: 0, 1: 1, 0: 2}[Settings.guide_lights])
+	guide_choice.item_selected.connect(func(index): Settings.set_option("guide_lights", [-1, 1, 0][index]))
+	_pages["jeu"].add_child(guide_title)
+	_pages["jeu"].add_child(guide_choice)
+	_pages["jeu"].add_child(_hint("Le bouton (ou la touche, sur ordinateur) s'allume quand il faut appuyer : un anneau se referme, appuie quand il touche le bouton. Moins de lumière quand tu réussis. Auto : en mode enfant seulement."))
 	_pages["affichage"].add_child(fullscreen)
 	_move(["UiSizeTitle", "UiSizeSlider"], game_box, _pages["affichage"])
 	_pages["affichage"].add_child(free_zoom)
@@ -774,6 +791,22 @@ func _build_tabs() -> void:
 	_pages["grappin"].add_child(_new_switch("HookBuffer", "Tir rattrapé", Settings.hook_buffer,
 		func(v): Settings.set_option("hook_buffer", v),
 		"Appuyé un poil trop tôt ? Si une prise arrive dans la visée juste après, le grappin y va."))
+	# [GRAPPIN AUTO 2.42] grappin automatique (demande de l'équipe du 21/12 :
+	# « pour un enfant ou un adulte qui aurait du mal avec le grappin ») ; les
+	# records faits avec portent la marque ⚓, et ⚓ suit le nom en multijoueur
+	var auto_title: Label = game_box.get_node("MusicTitle").duplicate()
+	auto_title.name = "HookAutoTitle"
+	auto_title.text = "Grappin automatique"
+	var auto_choice := OptionButton.new()
+	auto_choice.name = "HookAutoChoice"
+	auto_choice.custom_minimum_size = Vector2(0, 40)
+	for item in [["Non", 0], ["Visée auto", 1], ["Tir auto", 2], ["Tout auto", 3]]:
+		auto_choice.add_item(item[0], item[1])
+	auto_choice.select(Settings.hook_auto)
+	auto_choice.item_selected.connect(func(index): Settings.set_option("hook_auto", index))
+	_pages["grappin"].add_child(auto_title)
+	_pages["grappin"].add_child(auto_choice)
+	_pages["grappin"].add_child(_hint("Visée auto : tu tires, le grappin choisit la prise. Tir auto : il tire tout seul quand il le faut, tu lâches (grappin ou SAUT). Tout auto : il fait tout. Records marqués ⚓, et ⚓ à côté de ton nom en multijoueur. Pas dans le dojo (on peut le passer)."))
 	_move(["MusicTitle", "MusicSlider", "SfxTitle", "SfxSlider"], game_box, _pages["son"])
 	# [SONS DE LÉO 1.94] voix de Pinpouin (hop, aïe, youhou), activées par défaut.
 	# Un « hop » d'essai quand on les rallume, pour entendre ce que ça change.
@@ -965,6 +998,34 @@ func _style21() -> void:
 		"Les 9 boutons d'avant (◀ ▶ ↺ ↻, SAUT, PUMP, GRAPPIN, FIGURE). Coupé : joystick + 2 boutons qui changent selon le moment.")
 	_pages["jeu"].add_child(classic)
 	SHORT_HINTS["TouchClassic"] = "Coupé : joystick + 2 boutons qui changent selon le moment"
+	# [BOUTONS 2.42] nouveaux boutons à icônes (défaut) ou ancien dessin à texte,
+	# et l'animation des icônes (Pinpouin qui fait l'action)
+	var look_title: Label = _pages["jeu"].get_node("AvalancheCollisionTitle").duplicate()
+	look_title.name = "TouchLookTitle"
+	look_title.text = "Boutons tactiles"
+	var look_choice := OptionButton.new()
+	look_choice.name = "TouchLookChoice"
+	look_choice.custom_minimum_size = Vector2(0, 40)
+	look_choice.add_item("Icônes", 0)
+	look_choice.add_item("Texte (avant 2.42)", 1)
+	look_choice.select(Settings.touch_look)
+	look_choice.item_selected.connect(func(index): Settings.set_option("touch_look", index))
+	_pages["jeu"].add_child(look_title)
+	_pages["jeu"].add_child(look_choice)
+	var anim_title: Label = look_title.duplicate()
+	anim_title.name = "TouchAnimTitle"
+	anim_title.text = "Icônes animées"
+	var anim_choice := OptionButton.new()
+	anim_choice.name = "TouchAnimChoice"
+	anim_choice.custom_minimum_size = Vector2(0, 40)
+	anim_choice.add_item("Toujours", 0)
+	anim_choice.add_item("Quand j'appuie", 1)
+	anim_choice.add_item("Jamais", 2)
+	anim_choice.select(Settings.touch_icon_anim)
+	anim_choice.item_selected.connect(func(index): Settings.set_option("touch_icon_anim", index))
+	_pages["jeu"].add_child(anim_title)
+	_pages["jeu"].add_child(anim_choice)
+	_pages["jeu"].add_child(_hint("Sur chaque bouton, Pinpouin fait l'action : lentement au repos, vite quand tu appuies."))
 	# [SENSATIONS 2.8] effets de ressenti (GameFeel.gd), chacun coupable à part
 	# (demande de l'équipe : « certaines personnes pourraient ne pas aimer les
 	# vibrations etc. »). Tous activés par défaut, sauf le frein doux.

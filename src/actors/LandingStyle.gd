@@ -291,6 +291,33 @@ static func ensure_feet_anims(frames: SpriteFrames) -> void:
 ## Posture au sol : "feet" (debout) ou "belly" (à plat ventre, la glisse
 ## d'origine). Au départ du niveau : à plat ventre, comme avant.
 var ride_pose := "belly"
+## [BOUTONS 2.42] Posture à montrer sur les icônes des boutons tactiles
+## (demande de l'équipe, 21/12 : « les icônes de Pinpouin doivent être dans la
+## même direction et la même animation : sur le ventre, sur les pattes, sur le
+## bec ») : "belly", "feet" ou "beak".
+##  - au sol : la posture actuelle (Beak ride = "beak", debout = "feet") ;
+##  - en l'air : la posture dans laquelle il RETOMBERAIT, d'après l'angle de son
+##    corps par rapport à la pente en dessous, avec la même règle que
+##    _on_landing (bec relevé de plus de FEET_ANGLE_DEG = pattes, bec en avant
+##    de plus de NOSE_ANGLE_DEG = bec, sinon ventre). Choix proposé à l'équipe
+##    et gardé (« la pose dans laquelle il retomberait »).
+func icon_pose() -> String:
+	if player == null:
+		return "belly"
+	var grounded: bool = player.is_on_ground
+	if grounded:
+		if ride_pose != "feet":
+			return "belly"
+		var anim := String(player.animated_sprite.animation)
+		return "beak" if anim.begins_with("beak") else "feet"
+	var forward: float = _approach_rel * player.facing   # > 0 : bec vers le bas, vers l'avant
+	if forward > deg_to_rad(NOSE_ANGLE_DEG):
+		return "beak"
+	if forward < -deg_to_rad(FEET_ANGLE_DEG):
+		return "feet"
+	return "belly"
+
+
 ## Dernier « angle de la pente » trouvé sous le pingouin (rotation à avoir
 ## pour être bien posé dessus). Sert à remettre Pinpouin droit après une chute.
 var last_slope_rotation := 0.0

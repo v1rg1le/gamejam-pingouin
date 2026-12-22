@@ -156,7 +156,7 @@ func _build_title21() -> void:
 		if Settings.game_mode == Settings.MODE_SCORE:
 			var best: float = RaceManager.get_best_time(last)
 			if best >= 0.0:
-				info += "  ·  ★ " + RaceManager.format_time(best)
+				info += "  ·  ★ " + RaceManager.format_time(best) + RaceManager.hook_auto_mark(last, true)   # [GRAPPIN AUTO 2.42]
 		var resume := Menu21.big_button(txt, info, "", Vector2(0, 66), 21)
 		resume.name = "Reprendre"
 		resume.add_theme_stylebox_override("normal", Menu21._flat(Color(Menu21.PANEL_DARK, 0.9), 26, 2, Color(1, 1, 1, 0.7), 22, 6))

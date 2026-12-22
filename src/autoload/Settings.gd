@@ -147,6 +147,43 @@ var hook_buffer: bool = true         # tir « tamponné » (HookAssist.BUFFER_TI
 const AV_COLLISION_NONE := 0
 const AV_COLLISION_BUMP := 1
 var avalanche_collision: int = 0
+# [BOUTONS 2.42] Nouveaux boutons tactiles (maquettes 21 à 31 validées le 21/12) :
+# boutons à plat, Pinpouin blanc dans sa pose et sa direction qui fait l'action
+# (lentement au repos, vite quand on appuie). touch_look : 0 = icônes (défaut),
+# 1 = l'ancien dessin à texte (SAUT / FIGURE / TIRER / PUMP, 2.2 à 2.41).
+const TOUCH_LOOK_ICONS := 0
+const TOUCH_LOOK_TEXT := 1
+var touch_look: int = TOUCH_LOOK_ICONS
+# [BOUTONS 2.42] animation des icônes : 0 = toujours (défaut), 1 = seulement
+# quand on appuie, 2 = jamais (icônes fixes)
+const ICON_ANIM_ALWAYS := 0
+const ICON_ANIM_PRESSED := 1
+const ICON_ANIM_NEVER := 2
+var touch_icon_anim: int = ICON_ANIM_ALWAYS
+# [GRAPPIN AUTO 2.42] Grappin automatique (demande de l'équipe, 21/12 : « pour
+# un enfant ou un adulte qui aurait du mal avec le grappin »). Voir HookAuto.gd.
+#   0 = non (défaut) ; 1 = visée auto (on tire, le grappin choisit la prise) ;
+#   2 = tir auto (le jeu tire quand il le faut, on lâche soi-même) ;
+#   3 = tout auto (le jeu tire, tient, tire sur la corde et lâche).
+# Les records faits avec l'option portent la marque « grappin auto » ; en
+# multijoueur, une icône le signale à côté du nom.
+const HOOK_AUTO_OFF := 0
+const HOOK_AUTO_AIM := 1
+const HOOK_AUTO_FIRE := 2
+const HOOK_AUTO_FULL := 3
+var hook_auto: int = HOOK_AUTO_OFF
+# [GUIDE 2.42] Guide lumineux (demande de l'équipe, 21/12) : les boutons (ou
+# les touches, sur PC) s'allument quand le meilleur bot appuierait. Voir
+# GuideLights.gd. -1 = Auto (activé en mode enfant seulement, défaut),
+# 0 = jamais, 1 = toujours (pour tout le monde).
+var guide_lights: int = -1
+
+
+## [GUIDE 2.42] Vrai si le guide lumineux est actif (« Auto » résolu).
+func guide_lights_on() -> bool:
+	if guide_lights >= 0:
+		return guide_lights == 1
+	return kid_mode
 
 
 ## [VISÉE 2.40] Ouverture du cône d'aide en degrés, « Auto » résolu.
@@ -391,6 +428,10 @@ func _load_options() -> void:
 		hook_assist_near = bool(cfg.get_value("options", "hook_assist_near", true))
 		hook_buffer = bool(cfg.get_value("options", "hook_buffer", true))
 		avalanche_collision = clampi(int(cfg.get_value("options", "avalanche_collision", 0)), 0, 1)   # [AVALANCHE 2.41]
+		touch_look = clampi(int(cfg.get_value("options", "touch_look", TOUCH_LOOK_ICONS)), 0, 1)   # [BOUTONS 2.42]
+		touch_icon_anim = clampi(int(cfg.get_value("options", "touch_icon_anim", ICON_ANIM_ALWAYS)), 0, 2)
+		hook_auto = clampi(int(cfg.get_value("options", "hook_auto", HOOK_AUTO_OFF)), 0, 3)   # [GRAPPIN AUTO 2.42]
+		guide_lights = clampi(int(cfg.get_value("options", "guide_lights", -1)), -1, 1)   # [GUIDE 2.42]
 		zoom_bar = clampi(int(cfg.get_value("options", "zoom_bar", ZOOM_BAR_RIGHT)), ZOOM_BAR_RIGHT, ZOOM_BAR_HIDDEN)   # [ZOOM 2.37]
 		# [OPTIONS 1.72]
 		fullscreen = bool(cfg.get_value("options", "fullscreen", false))
@@ -464,6 +505,8 @@ func set_option(key: String, value) -> void:
 		apply_fullscreen()
 	if key == "free_zoom" and not value:   # [OPTIONS 1.72] zoom libre coupé : retour au zoom auto
 		zoom_factor = 1.0
+	if key == "hook_auto" and NetSession.has_method("announce_hook_auto"):   # [GRAPPIN AUTO 2.42] ⚓ en multi
+		NetSession.announce_hook_auto()
 	var cfg := ConfigFile.new()
 	cfg.load(OPTIONS_PATH)   # on garde les autres sections (records, fantôme, nom…)
 	cfg.set_value("options", key, value)

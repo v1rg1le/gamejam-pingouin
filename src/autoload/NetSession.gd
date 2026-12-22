@@ -142,6 +142,7 @@ func host() -> Error:
 		return err
 	multiplayer.multiplayer_peer = _peer
 	players = {1: {"name": player_name, "loaded": false, "time": -1.0, "score": 0}}
+	players[1]["hook_auto"] = Settings.hook_auto != Settings.HOOK_AUTO_OFF   # [GRAPPIN AUTO 2.42]
 	stop_discovery()   # l'hôte n'a pas besoin d'écouter les annonces (et libère le port)
 	_start_announce()
 	emit_signal("players_changed")
@@ -367,6 +368,52 @@ func _version() -> String:
 func _on_connected_to_server() -> void:
 	# l'invité se présente (nom + version) à l'hôte
 	_rpc_register.rpc_id(1, player_name, _version())
+	announce_hook_auto.call_deferred()   # [GRAPPIN AUTO 2.42]
+
+
+# =============================================================================
+#  [GRAPPIN AUTO 2.42] « Autorise, mais indique par une icône grappin
+#  automatique » (équipe, 21/12) : chaque joueur dit à l'hôte s'il joue avec
+#  le grappin automatique (champ « hook_auto » de SA ligne de la liste des
+#  joueurs, déjà envoyée à tous : rien d'autre à transmettre). Les noms
+#  affichés pendant la partie (salon, classement, pingouins des autres,
+#  Avalanche !) passent par display_name : « Léo ⚓ ».
+# =============================================================================
+const HOOK_AUTO_ICON := "⚓"
+
+## Annonce son propre réglage (à la connexion, et quand on le change).
+func announce_hook_auto() -> void:
+	if _peer == null or multiplayer.multiplayer_peer == null:
+		return
+	var on: bool = Settings.hook_auto != Settings.HOOK_AUTO_OFF
+	if is_host():
+		_rpc_hook_auto(on)
+	else:
+		_rpc_hook_auto.rpc_id(1, on)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_hook_auto(on: bool) -> void:
+	if not is_host():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if id == 0:
+		id = 1   # appel local de l'hôte
+	if not players.has(id) or bool(players[id].get("hook_auto", false)) == on:
+		return
+	players[id]["hook_auto"] = on
+	_rpc_players.rpc(players)
+	emit_signal("players_changed")
+
+
+## Nom d'un joueur, suivi de ⚓ s'il joue avec le grappin automatique.
+func display_name(id: int) -> String:
+	if not players.has(id):
+		return "?"
+	var n := str(players[id].name)
+	if bool(players[id].get("hook_auto", false)):
+		n += " " + HOOK_AUTO_ICON
+	return n
 
 
 func _on_connection_failed() -> void:
@@ -621,7 +668,7 @@ func my_rank() -> int:
 func ranking() -> Array:
 	var arr := []
 	for id in players:
-		arr.append([players[id].name, players[id].time, int(players[id].get("score", 0))])
+		arr.append([display_name(id), players[id].time, int(players[id].get("score", 0))])   # [GRAPPIN AUTO 2.42] ⚓
 	arr.sort_custom(func(a, b):
 		if a[1] < 0.0: return false
 		if b[1] < 0.0: return true
