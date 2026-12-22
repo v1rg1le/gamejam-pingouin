@@ -1233,7 +1233,15 @@ func _update_fall_and_safe_position(delta: float) -> void:
 	# Règle 2 : chute rapide ininterrompue trop longue (niveau sans fond, etc.).
 	if not is_on_ground and not is_almost_on_ground and not chain.hooked and _velocity.y > fast_fall_speed:
 		_fall_timer += delta
-		if _fall_timer > max_fall_time:
+		# [CHUTE 2.45] Trouvé par le bot des profils du score (22/12) : dans le
+		# toboggan de la nouvelle fin du Spaghetti (2.44), un joueur qui saute du
+		# bout d'un brin SANS pomper en l'air vole plus de 4 s le long de la
+		# grande pente du tronc (le sol reste ~2 000 px sous lui) : cette règle
+		# le tuait alors qu'il allait bien retomber sur la piste. Désormais, tant
+		# qu'un sol est sous lui (même rayon que la règle 3 : jusqu'au fond du
+		# niveau, ou 6 000 px), on ne le tue pas : il va forcément s'y poser.
+		# Les vrais vides (rien dessous) sont toujours détectés comme avant.
+		if _fall_timer > max_fall_time and not _ground_somewhere_below():
 			die()
 			return
 	else:
@@ -1250,6 +1258,18 @@ func _update_fall_and_safe_position(delta: float) -> void:
 			die()
 	else:
 		_doomed_timer = 0.0
+
+
+## [CHUTE 2.45] Vrai s'il y a un sol (ou n'importe quel décor) sous Pinpouin,
+## jusqu'au fond du niveau (ou 6 000 px s'il n'y a pas de fond connu). Même
+## rayon que le point 1 de _is_doomed_fall() ci-dessous. Sert à la règle 2
+## (« chute rapide trop longue ») pour ne plus tuer un joueur qui vole
+## longtemps au-dessus d'une très grande pente.
+func _ground_somewhere_below() -> bool:
+	var space := get_world_2d().direct_space_state
+	var bottom: float = fall_death_y if fall_death_y < INF else global_position.y + 6000.0
+	var q := PhysicsRayQueryParameters2D.create(global_position, Vector2(global_position.x, maxf(bottom, global_position.y + 50.0)), collision_mask, [get_rid()])
+	return not space.intersect_ray(q).is_empty()
 
 
 ## [CHUTE COURTE 1.51] Vrai si Pinpouin tombe dans le vide sans pouvoir se

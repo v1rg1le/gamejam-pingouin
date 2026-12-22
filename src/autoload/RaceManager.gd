@@ -66,7 +66,11 @@ const SPEED_POINTS = 60000.0         # [SCORE 1.5] ancien barème (60 000 / temp
 const SPEED_BASE = 3000              # [SCORE 1.13] points de vitesse au temps de référence
 const SPEED_PER_SECOND = 100         # [SCORE 1.13] points par seconde d'avance / de retard
 const REF_SPEED = 1250.0             # [SCORE 1.13] px/s : sert à calculer le temps de référence
-const SCORES_SECTION = "scores_v3"   # [MODES 1.25] barème à médailles (avant : "scores_v2", gardée mais ignorée)
+# [BARÈME 2.45] nouveau barème VITESSE + STYLE (voir speed_points / style_points) :
+# les meilleurs scores de l'ancien barème ne sont plus comparables, ils restent
+# dans "scores_v3" (ignorée), comme on l'avait fait en 1.13 et en 1.25.
+#   avant : const SCORES_SECTION = "scores_v3"   # [MODES 1.25] barème à médailles (avant : "scores_v2", gardée mais ignorée)
+const SCORES_SECTION = "scores_v4"
 
 # --- [MODES 1.25] Médailles du mode Score ---------------------------------------
 # Demande de l'équipe : remplacer le « temps de référence » calculé par des
@@ -104,7 +108,10 @@ const MEDAL_GOLD := {
 	# [CATAPULTE 2.4] niveau de test « Catapultes » : bot sans rien toucher
 	# 45,7 s (la luge du départ part seule après 3 s), en partant tout de
 	# suite 43,1 s ; mode enfant 45,6 s, 0 chute
-	"LevelCatapultes": 43.5,
+	# [BARÈME 2.45] remesuré avec la physique 2.44 (bot qui fonce, 22/12) :
+	# 42,6 s ; règle « temps du bot + 8 % » (celle que suivent déjà Flat,
+	# Corridor et Nice Slope) => 46 s. (2.4 à 2.44 : 43,5, trop serré)
+	"LevelCatapultes": 46.0,
 	"LevelBateau": 13.5,          # [1.53] bot 12,38 à 13,27 s selon les figures tirées (1.49 : 13, trop juste ; 1.48 : 13,5)
 	"LevelRandomFlat": 62.0,      # bot 61,55 s avec figures, 64,15 sans (1.48 : 64)
 	"LevelRandomCorridor": 61.5,  # [1.53] bot 61,13 s avec figures (glisse lissée) ; 1.49 : 62 (bot 62,00) ; 1.48 : 66,5
@@ -113,7 +120,10 @@ const MEDAL_GOLD := {
 	# half-pipe et son arche) : le bot met 39,3 à 45,0 s selon le terrain
 	# (moyenne 42,3 s sur 8 parties) ; or à 43 s (validé par l'équipe le 22/12).
 	#   avant : 38.5 (bot 32,3 à 38,4 s selon le terrain, 1.48 : 33,5)
-	"LevelRandomSpaghetti": 43.0,
+	# [BARÈME 2.45] remesuré avec la physique 2.44 (bot qui fonce, 4 terrains,
+	# 22/12) : 38,5 à 43,8 s, médiane 42,1 ; règle « temps du bot + 8 % »
+	# => 45 s (validé par l'équipe). (2.44 : 43, trop serré)
+	"LevelRandomSpaghetti": 45.0,
 	# [GRAPPIN SANS FREIN PAR DÉFAUT 1.96] remesuré avec le nouveau grappin (même
 	# graine, ancien -> nouveau) : Flat, Corridor, Spaghetti identiques (pas de
 	# grappin) ; Nice Slope 40,38 -> 36,25 s ; Hook you fool 86,05 -> 82,15 ;
@@ -132,7 +142,52 @@ const MEDAL_GOLD := {
 }
 const SILVER_FACTOR := 1.25       # argent = or × 1,25
 const BRONZE_FACTOR := 1.6        # bronze = or × 1,6
-const MEDAL_POINTS := [0, 1000, 2000, 3000]   # aucune / bronze / argent / or
+const MEDAL_POINTS := [0, 1000, 2000, 3000]   # aucune / bronze / argent / or (plus utilisé pour le score depuis la 2.45)
+
+# =============================================================================
+#  [BARÈME 2.45] SCORE = VITESSE + STYLE (validé par l'équipe le 22/12)
+# -----------------------------------------------------------------------------
+#  Mesures des bots (doc `claude/bareme-score.md`) : les figures ne coûtent pas
+#  de temps (le boost compense) et Pinpouin vole presque tout le temps, donc
+#  avec un prix fixe par figure les figures faisaient 70 à 80 % du score, et
+#  un joueur plus lent qui enchaînait les combos gagnait partout.
+#  Nouveau calcul, deux « jauges » qui valent chacune 3 000 points à l'or :
+#   - VITESSE = 3 000 × (temps de l'or ÷ temps du joueur)  (speed_points)
+#   - STYLE   = 3 000 × √(points de figures ÷ or de style du niveau)
+#     (style_points). Points de figures = figures de la course + la MOITIÉ
+#     de celles du bonus du half-pipe (STYLE_BONUS_SHARE).
+#  La racine fait que chaque figure rapporte un peu moins que la précédente :
+#  doubler ses figures donne ×1,4 et pas ×2. Les médailles restent sur le
+#  temps seul (medal_for, inchangé).
+# =============================================================================
+const SCORE_GAUGE := 3000.0       # points de chaque jauge quand on fait l'or
+const STYLE_BONUS_SHARE := 0.5    # part des figures du bonus (half-pipe d'arrivée) qui compte
+## [BARÈME 2.45] Option (non retenue pour l'instant, 0 = désactivée) : les
+## STYLE_LINEAR_START premiers points de figures comptent « en ligne droite »
+## au lieu de la racine, pour que la toute 1re figure ne vaille pas autant
+## (avec la racine seule, la 1re figure d'une course rapporte ~370 points).
+const STYLE_LINEAR_START := 0.0
+## Or de style par niveau = points de figures d'un joueur « complet » (figures
+## sur chaque saut assez long, marge de 0,15 s, + moitié du bonus), mesurés au
+## bot le 22/12 (modèle `modele.py`, hors projet), arrondis à 250.
+## Le bonus d'un joueur complet vaut ~3 150 points en 30 s (bot du half-pipe,
+## nouveau combo), donc 1 575 dans le style. Points de figures de la course :
+## temps de vol de chaque saut (bots du 22/12) ÷ 0,62 s par Toupie.
+const STYLE_GOLD := {
+	"LevelRandomFlat": 4000,        # course 2 500 + bonus 1 575 (sauts courts)
+	"LevelRandomCorridor": 4000,    # course 2 500 + bonus 1 575 (sauts courts)
+	"LevelRandomNiceSlope": 7750,   # course 6 250 + bonus 1 575 (grandes descentes)
+	"LevelRandomSpaghetti": 7000,   # course 5 300 (médiane de 8 parties, dont le grand saut du toboggan) + bonus 1 575
+	"LevelCatapultes": 15500,       # course 13 900 (vols des catapultes : 3,5 à 9,7 s) + bonus 1 575
+	"LevelRandomGap": 6750,         # course 5 200 (grappin automatique, vols libres réels) + bonus 1 575
+	"LevelGruyere": 9500,           # course 7 900 + bonus 1 575 (zones de vide)
+	"LevelGruyereSurprise": 16000,  # course 14 400 (médiane de 3 tirages) + bonus 1 575
+	# L'Œuf : pas mesuré (aucun bot ne l'a fini cette fois) -> STYLE_PER_GOLD_SECOND
+}
+## Niveau absent de STYLE_GOLD (L'Œuf, niveaux du créateur…) : or de style =
+## temps de l'or × STYLE_PER_GOLD_SECOND (médiane des niveaux mesurés : de 65
+## points par seconde d'or sur Flat à 340 sur Catapultes, médiane ~90).
+const STYLE_PER_GOLD_SECOND := 90.0
 const MEDAL_NAMES := ["", "BRONZE", "ARGENT", "OR"]
 const MEDALS_SECTION = "medals"   # meilleure médaille par niveau (1..3)
 var gold_time: float = 0.0        # temps de l'or du niveau en cours (s)
@@ -182,7 +237,8 @@ var _waiting_go: bool = false       # pingouin figé, en attente du "GO" de l'h�
 
 # [SCORE 1.5]
 var trick_score = null              # nœud TrickScore de la course en cours
-var last_score := {}                # détail du dernier score : speed, tricks, score
+var last_score := {}                # détail du dernier score : speed, tricks, score (+ style, race_tricks, bonus_tricks depuis la 2.45)
+var _tricks_at_finish: int = 0       # [BARÈME 2.45] points de figures au passage de l'arche (avant le bonus)
 var _best_scores := {}              # niveau -> meilleur score (chargé depuis la config)
 var ref_time: float = 0.0           # [SCORE 1.13] temps de référence du niveau en cours (s)
 
@@ -359,6 +415,7 @@ func next_seed_index() -> int:
 func _reset_race() -> void:
 	racing = false
 	race_time = 0.0
+	_tricks_at_finish = 0   # [BARÈME 2.45] figures de la course (voir finish_race)
 	has_finish = false
 	_player = null
 	_rec = {}
@@ -559,6 +616,9 @@ func finish_race() -> bool:
 	# [SCORE 1.5] une figure en cours en passant la ligne compte (avant de couper le chrono)
 	if trick_score != null and is_instance_valid(trick_score):
 		trick_score.bank()
+	# [BARÈME 2.45] points de figures de la COURSE (avant le bonus) : le bonus
+	# du half-pipe ne compte qu'à moitié dans le style (STYLE_BONUS_SHARE)
+	_tricks_at_finish = trick_score.total if trick_score != null and is_instance_valid(trick_score) else 0
 	Sfx.play("arrivee")   # [BRUITAGES 1.34] passage de la ligne d'arrivée
 	if Settings.is_chill():
 		return _finish_chill()   # [MODES 1.25]
@@ -649,6 +709,22 @@ func _has_bonus_half_pipe() -> bool:
 	for hp in get_tree().get_nodes_in_group("half_pipe"):
 		if hp.global_position.x > gate.global_position.x - 200.0:
 			return true
+		# [BARÈME 2.45] arche posée SUR le half-pipe (Spaghetti depuis la 2.44,
+		# Gruyère, Gruyère surprise) : le half-pipe commence avant l'arche, le
+		# test ci-dessus ne le trouvait pas et ces niveaux n'avaient pas de
+		# bonus (trouvé en mesurant le barème : régression du Spaghetti 2.44).
+		# On regarde donc aussi si l'arche est au-dessus du half-pipe, d'un
+		# bord à l'autre (polygone de collision, en coordonnées du monde).
+		var col = hp.get_node_or_null("CollisionPolygon2D")
+		if col != null and col.polygon.size() > 1:
+			var x_min := INF
+			var x_max := -INF
+			for pt in col.polygon:
+				var gx: float = col.to_global(pt).x
+				x_min = minf(x_min, gx)
+				x_max = maxf(x_max, gx)
+			if gate.global_position.x >= x_min - 200.0 and gate.global_position.x <= x_max:
+				return true
 	return false
 
 
@@ -727,19 +803,29 @@ func _complete_race() -> void:
 	var previous_best: float = _finish_record.get("previous_best", -1.0)
 	# [SCORE 1.5] calcul du score
 	var tricks: int = trick_score.total if trick_score != null and is_instance_valid(trick_score) else 0
-	# [MODES 1.25] points de vitesse selon les médailles (voir speed_points)
+	# [BARÈME 2.45] SCORE = VITESSE + STYLE (voir l'en-tête de STYLE_GOLD)
+	#   avant : score = speed_points (barème à médailles) + tricks (points bruts)
+	var race_tricks: int = mini(_tricks_at_finish, tricks)   # figures faites AVANT l'arche
+	var bonus_tricks: int = tricks - race_tricks              # figures du bonus du half-pipe
+	var figure_points: float = race_tricks + STYLE_BONUS_SHARE * bonus_tricks
+	var style_gold := style_gold_for(level_path, gold_time)
 	var speed := speed_points(race_time, gold_time)
+	var style := style_points(figure_points, style_gold)
+	var total := speed + style
 	var medal := medal_for(race_time, gold_time)
 	var previous_best_score := get_best_score(level_path)
 	var previous_medal := get_best_medal(level_path)
-	last_score = {"speed": speed, "tricks": tricks, "score": speed + tricks, "gold_time": gold_time,
+	# "tricks" garde les points de figures bruts (course + bonus) : affichés
+	# sur la carte de résultat à côté du style qu'ils donnent
+	last_score = {"speed": speed, "style": style, "tricks": tricks, "race_tricks": race_tricks,
+		"bonus_tricks": bonus_tricks, "style_gold": style_gold, "score": total, "gold_time": gold_time,
 		"medal": medal, "new_medal": medal > previous_medal,
-		"best_score": previous_best_score, "is_best_score": speed + tricks > previous_best_score}
+		"best_score": previous_best_score, "is_best_score": total > previous_best_score}
 	if _is_drawn_level() or pilot_skipped:   # [CRÉATEUR 1.45] score affiché mais pas enregistré ; [PILOTE AUTO 2.0] idem
 		last_score.new_medal = false
 		last_score.is_best_score = false
 	if last_score.is_best_score:
-		_save_best_score(level_path, speed + tricks)
+		_save_best_score(level_path, total)
 	if medal > previous_medal and not _is_drawn_level() and not pilot_skipped:
 		_save_best_medal(level_path, medal)
 	# [SONS DE LÉO 1.94] médaille d'or : « youhou ! » (si un record vient déjà
@@ -1158,19 +1244,47 @@ static func format_time(t: float) -> String:
 ##   plus lent que le bronze : 0 (pas de médaille)
 ## (1.13 à 1.24 : 3000 au temps de référence ± 100 par seconde.)
 static func speed_points(time: float, reference: float) -> int:
-	var gold := reference
-	var silver := gold * SILVER_FACTOR
-	var bronze := gold * BRONZE_FACTOR
-	var pts: float
-	if time <= gold:
-		pts = MEDAL_POINTS[3] + (gold - time) * SPEED_PER_SECOND
-	elif time <= silver:
-		pts = lerpf(MEDAL_POINTS[3], MEDAL_POINTS[2], (time - gold) / (silver - gold))
-	elif time <= bronze:
-		pts = lerpf(MEDAL_POINTS[2], MEDAL_POINTS[1], (time - silver) / (bronze - silver))
-	else:
-		pts = 0.0
+	# [BARÈME 2.45] VITESSE = 3 000 × (or ÷ temps), arrondi à la dizaine.
+	# 10 % plus vite que l'or : 3 330 ; 10 % plus lent : 2 730 ; deux fois
+	# plus lent : 1 500. Plus de « marche » au bronze (avant, une seconde de
+	# trop faisait tomber de 1 000 à 0), et c'est juste sur les niveaux courts
+	# comme longs (une seconde pèse autant, en proportion, partout).
+	# Ancien calcul (1.25 à 2.44), gardé pour mémoire :
+	#   if time <= gold : pts = MEDAL_POINTS[3] + (gold - time) * SPEED_PER_SECOND
+	#   elif time <= silver : pts = lerpf(MEDAL_POINTS[3], MEDAL_POINTS[2], (time - gold) / (silver - gold))
+	#   elif time <= bronze : pts = lerpf(MEDAL_POINTS[2], MEDAL_POINTS[1], (time - silver) / (bronze - silver))
+	#   else : pts = 0.0
+	if time <= 0.0 or reference <= 0.0:
+		return 0
+	var pts: float = SCORE_GAUGE * reference / time
 	return maxi(0, int(round(pts / 10.0)) * 10)
+
+
+## [BARÈME 2.45] STYLE = 3 000 × √(points de figures ÷ or de style), arrondi à
+## la dizaine. `figure_points` = figures de la course + STYLE_BONUS_SHARE ×
+## figures du bonus (calculé par _complete_race). Avec STYLE_LINEAR_START > 0,
+## le tout début compte en ligne droite (voir la constante ; 0 par défaut).
+static func style_points(figure_points: float, style_gold: float) -> int:
+	if figure_points <= 0.0 or style_gold <= 0.0:
+		return 0
+	var ratio: float
+	if STYLE_LINEAR_START > 0.0 and figure_points < STYLE_LINEAR_START:
+		# ligne droite de 0 au point où elle rejoint la racine (même valeur en
+		# STYLE_LINEAR_START : pas de saut dans le score)
+		ratio = sqrt(STYLE_LINEAR_START / style_gold) * figure_points / STYLE_LINEAR_START
+	else:
+		ratio = sqrt(figure_points / style_gold)
+	return maxi(0, int(round(SCORE_GAUGE * ratio / 10.0)) * 10)
+
+
+## [BARÈME 2.45] Or de style du niveau (points de figures qui donnent 3 000).
+## Niveaux mesurés : STYLE_GOLD ; sinon (créateur…) proportionnel au temps
+## de l'or, arrondi à 250 (au moins 1 000).
+static func style_gold_for(path: String, gold: float) -> float:
+	var key := path.get_file().get_basename()
+	if STYLE_GOLD.has(key):
+		return float(STYLE_GOLD[key])
+	return maxf(1000.0, roundf(gold * STYLE_PER_GOLD_SECOND / 250.0) * 250.0)
 
 
 ## [MODES 1.25] Médaille obtenue : 3 = or, 2 = argent, 1 = bronze, 0 = aucune.
@@ -1252,6 +1366,17 @@ func _load_config() -> void:
 		# créés ne bougent pas.
 		if not cfg.get_value("migrations", "scores_244", false):
 			_reset_scores_244(cfg)
+		# [BARÈME 2.45] les médailles des défis figures (704, 917, Half-pipe)
+		# se gagnent en POINTS : le combo a changé et leurs ors ont été
+		# remesurés, on efface ces trois médailles une fois. (Les médailles des
+		# courses, gagnées au temps, ne changent pas ; les meilleurs scores
+		# passent dans la section "scores_v4", voir SCORES_SECTION.)
+		if not cfg.get_value("migrations", "defis_245", false):
+			for key in ["LevelChill704", "LevelChill917", "LevelHalfPipe"]:
+				if cfg.has_section_key(MEDALS_SECTION, key):
+					cfg.erase_section_key(MEDALS_SECTION, key)
+			cfg.set_value("migrations", "defis_245", true)
+			cfg.save(CONFIG_PATH)
 		if cfg.has_section(MEDALS_SECTION):
 			for key in cfg.get_section_keys(MEDALS_SECTION):
 				_best_medals[key] = int(cfg.get_value(MEDALS_SECTION, key, 0))
@@ -1273,6 +1398,10 @@ func _reset_scores_244(cfg: ConfigFile) -> void:
 		DirAccess.make_dir_recursive_absolute(GHOST_OLD_DIR)
 		for file in dir.get_files():
 			DirAccess.rename_absolute(GHOST_DIR.path_join(file), GHOST_OLD_DIR.path_join(file))
+	# [BARÈME 2.45] correctif : les meilleurs scores étaient déjà chargés en
+	# mémoire avant cette remise à zéro (_load_config les lit plus haut) : ils
+	# restaient affichés jusqu'au lancement suivant
+	_best_scores.clear()
 	cfg.set_value("migrations", "scores_244", true)
 	cfg.save(CONFIG_PATH)
 	print("[SCORES 2.44] scores, médailles et fantômes remis à zéro (nouvelle physique)")

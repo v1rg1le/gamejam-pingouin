@@ -442,7 +442,15 @@ func show_result(time: float, is_record: bool, previous_best: float, score := {}
 func _score_text(score: Dictionary) -> String:
 	if score.is_empty():
 		return ""
-	var t := "\n\nVitesse %d  +  Figures %d\nSCORE  %d" % [score.speed, score.tricks, score.score]
+	# [BARÈME 2.45] course : « Vitesse + Style », avec les points de figures
+	# bruts qui ont donné le style ; défi figures (TrickAttack, pas de "style") :
+	# comme avant
+	#   avant : var t := "\n\nVitesse %d  +  Figures %d\nSCORE  %d" % [score.speed, score.tricks, score.score]
+	var t: String
+	if score.has("style"):
+		t = "\n\nVitesse %d  +  Style %d\nSCORE  %d\n(figures : %d pts)" % [score.speed, score.style, score.score, score.tricks]
+	else:
+		t = "\n\nVitesse %d  +  Figures %d\nSCORE  %d" % [score.speed, score.tricks, score.score]
 	# [MODES 1.25] la médaille (remplace le rappel du « temps de référence »)
 	if score.has("medal"):
 		if score.medal > 0:
@@ -686,7 +694,15 @@ func show_end_card21(back_path: String) -> void:
 		lines.append(["Ancien record" if rec.get("is_record", false) else "Record", RaceManager.format_time(prev)])
 	if sc.has("score"):
 		lines.append(["Score", "%d pts" % int(sc.score)])
-		lines.append(["   vitesse + figures", "%d + %d" % [int(sc.get("speed", 0)), int(sc.get("tricks", 0))]])
+		# [BARÈME 2.45] course : vitesse + style (et les points de figures qui
+		# ont donné le style, bonus du half-pipe compté à moitié) ; défi
+		# figures (pas de "style") : comme avant
+		#   avant : lines.append(["   vitesse + figures", "%d + %d" % [...speed, ...tricks]])
+		if sc.has("style"):
+			lines.append(["   vitesse + style", "%d + %d" % [int(sc.get("speed", 0)), int(sc.get("style", 0))]])
+			lines.append(["   figures", "%d pts" % int(sc.get("tricks", 0))])
+		else:
+			lines.append(["   vitesse + figures", "%d + %d" % [int(sc.get("speed", 0)), int(sc.get("tricks", 0))]])
 	var highlight := ""
 	if rec.get("is_record", false):
 		highlight = "NOUVEAU RECORD !"

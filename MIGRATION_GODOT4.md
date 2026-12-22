@@ -2186,3 +2186,21 @@ Demandes de l'équipe du 22/12 (rendus `rendus-niveaux-2.44` validés, puis reto
 - **Scores remis à zéro** (`RaceManager._reset_scores_244`, une seule fois, clé `migrations/scores_244`) : meilleurs scores (`scores_v3`), médailles, record du Sans fin effacés ; fantômes (qui portent les meilleurs temps) déplacés dans `user://fantomes_avant_2.44`. Ceintures, options, touches et niveaux créés gardés.
 - Outil de test : `PINPOUIN_TEST_SEED` (variable d'environnement, jamais définie en jeu) impose la graine d'une course (bots hors projet).
 - Vérifié : vérification de tous les scripts (190 fichiers, aucune erreur) ; tuto au bot 50,08 s (inchangé) ; remise à zéro des scores testée sur une sauvegarde d'essai.
+
+## 157. Version 2.45 : nouveau barème du score (vitesse + style), bonus aussi quand l'arche est sur le half-pipe, chute du toboggan du Spaghetti (version 2.45)
+
+Barème validé par l'équipe le 22/12 après mesures aux bots (doc `claude/bareme-score.md`).
+
+- **Mesures** : Toupie et Étoile ninja 0,62 s en l'air, Carpe 0,82 s, un tour de vrille 0,93 s : 100 et 150 points donnent le même gain par seconde de vol (161), gardés. Les figures ne coûtent pas de temps en course (le boost compense) et Pinpouin vole presque sans arrêt : avec l'ancien barème, les figures faisaient 67 à 81 % du score et le joueur plus lent qui enchaînait les combos gagnait partout.
+- **SCORE = VITESSE + STYLE** (`RaceManager`), chaque jauge vaut 3 000 à l'or :
+  - `speed_points` : 3 000 × (or ÷ temps) (avant : 3 000 + 100 par seconde sous l'or, de 3 000 à 1 000 jusqu'au bronze, 0 au-delà) ;
+  - `style_points` : 3 000 × √(points de figures ÷ or de style) ; points de figures = figures de la course + moitié de celles du bonus (`STYLE_BONUS_SHARE`) ; `STYLE_LINEAR_START` (0) permet d'adoucir le tout début si besoin ;
+  - `STYLE_GOLD` par niveau (joueur « complet » mesuré au bot : figures sur chaque saut assez long + moitié du bonus), `STYLE_PER_GOLD_SECOND` = 90 pour les autres (L'Œuf, niveaux du créateur) ;
+  - médailles inchangées (temps seul) ; `last_score` contient aussi `style`, `race_tricks`, `bonus_tricks`, `style_gold`.
+- **Combo** (`TrickScore.COMBO_MULT`) : × 1 / 1,5 / 2 / 2,5 / 3 au lieu de × nombre d'éléments (5 figures : 1 500 au lieu de 2 500). Le texte reste « COMBO ×<nombre d'éléments> » (ce qu'apprennent le tuto et les ceintures).
+- **Ors** : Spaghetti 43 → 45 s, Catapultes 43,5 → 46 s (règle « temps du bot + 8 % », celle que suivent déjà Flat, Corridor et Nice Slope). Défis figures (`TrickAttack.MEDAL_POINTS_GOLD`, 75 % d'un bot qui enchaîne) : 704 3 500 → 8 000, 917 7 000 → 29 500, Half-pipe 5 500 → 14 000.
+- **Sauvegardes** : meilleurs scores dans la nouvelle section `scores_v4` (l'ancienne `scores_v3` est ignorée) ; médailles des trois défis figures effacées une fois (clé `migrations/defis_245`) ; médailles des courses gardées. Correctif : `_reset_scores_244` vide aussi les scores déjà chargés en mémoire.
+- **Bonus du half-pipe** (`_has_bonus_half_pipe`) : vrai aussi quand l'arche est posée SUR le half-pipe (Spaghetti depuis la 2.44 : régression, plus de bonus ; Gruyère et Gruyère surprise n'en avaient jamais eu).
+- **Chute** (`Player._update_fall_and_safe_position`, règle 2 « chute rapide de plus de 4 s ») : ne tue plus s'il y a un sol sous Pinpouin (`_ground_somewhere_below`). Dans le toboggan du Spaghetti 2.44, sauter du bout d'un brin sans pomper en l'air faisait voler plus de 4 s le long de la pente et comptait comme une chute.
+- Carte de résultat et bandeau : « vitesse + style » et les points de figures.
+- Vérifié : 190 fichiers sans erreur ; carte de résultat capturée (Flat : 3 240 + 1 640 = 4 880) ; scores calculés en jeu identiques au modèle (Spaghetti 43,17 s et 3 000 points de figures : 3 130 + 1 960) ; bonus présent sur les 7 courses ; migration testée sur une sauvegarde d'essai ; tuto au bot 50,08 s, ceinture orange (combos ×3) réussie.

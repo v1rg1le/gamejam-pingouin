@@ -47,10 +47,16 @@ const TIME_LIMITS := {
 ## 3280 à 4115, 917 = 6765 à 8290, Half-pipe = 4165 à 4835 (le bot retombe
 ## mal dans les parois en penchant le bec). Ors gardés : un joueur qui fait des
 ## figures ET des Beak rides les atteint.
+## [BARÈME 2.45] combo × 1 / 1,5 / 2 / 2,5 / 3 (TrickScore.COMBO_MULT) et
+## bot qui ENCHAÎNE les figures dans chaque saut (avant : une seule figure par
+## saut, d'où des ors bien trop bas : un joueur qui enchaîne faisait 3 à 5 fois
+## l'or). Bot du 22/12 : 704 = 10 800 en 4 min, 917 = 39 600 en 4 min,
+## Half-pipe = 18 900 en 3 min. Or = 75 % du bot, arrondi à 500.
+##   avant (1.48 à 2.44) : 704 = 3500, 917 = 7000, Half-pipe = 5500 (1.48 : 6500)
 const MEDAL_POINTS_GOLD := {
-	"LevelChill704": 3500,
-	"LevelChill917": 7000,
-	"LevelHalfPipe": 5500,   # 1.48 : 6500
+	"LevelChill704": 8000,
+	"LevelChill917": 29500,
+	"LevelHalfPipe": 14000,
 }
 const SILVER_SHARE := 0.65
 const BRONZE_SHARE := 0.35

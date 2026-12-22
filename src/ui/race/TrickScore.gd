@@ -9,13 +9,18 @@ extends Node
 #      SCORE = points de vitesse + points de figures
 #      points de vitesse : 3000 au temps de référence du niveau, ± 100 par
 #      seconde d'avance / de retard (RaceManager, barème 1.13)
+#  [BARÈME 2.45] depuis la 2.45 : SCORE = VITESSE + STYLE (RaceManager,
+#  speed_points / style_points) ; les points comptés ici deviennent le STYLE
+#  (3 000 × racine(points ÷ or de style du niveau)).
 #
 #  Barème des figures (tout est regroupé dans les constantes ci-dessous) :
 #   - FIGURE réussie (l'animation de figure va jusqu'au bout) : TRICK_POINTS
 #   - VRILLE (un tour complet du pingouin en l'air, touches de rotation) :
 #     SPIN_POINTS par tour
 #   - COMBO : plusieurs éléments dans le MÊME saut => le total du saut est
-#     multiplié par le nombre d'éléments (×2, ×3… jusqu'à MAX_COMBO).
+#     multiplié par COMBO_MULT[nombre d'éléments] (×1,5 / ×2 / ×2,5 / ×3,
+#     MAX_COMBO éléments au plus). [BARÈME 2.45] avant : multiplié par le
+#     nombre d'éléments lui-même (×2, ×3, ×4, ×5).
 #   - Les points d'un saut sont « en jeu » tant qu'on est en l'air : ils sont
 #     gagnés à l'ATTERRISSAGE propre (ou en passant la ligne d'arrivée).
 #     Atterrir pendant une figure (pingouin sonné) ou tomber dans le vide :
@@ -42,6 +47,17 @@ const SPIN_POINTS = 150
 ## désormais à partir de 360° - SPIN_TOLERANCE_DEG (340°), le 2e à 700°, etc. (20° validés par l'équipe ; 40° était trop généreux)
 const SPIN_TOLERANCE_DEG = 20.0
 const MAX_COMBO = 5
+## [BARÈME 2.45] Multiplicateur du combo selon le nombre d'éléments du saut
+## (index = nombre d'éléments, 0 et 1 = pas de combo). Choix de l'équipe du
+## 22/12 (doc `claude/bareme-score.md`) : l'ancien « × nombre d'éléments »
+## faisait grandir le combo AU CARRÉ (5 figures = 500 × 5 = 2 500 points,
+## autant que 25 s de course ; un saut de 4 s au bout du Spaghetti valait
+## 4 500 points). Avec +0,5 par élément, enchaîner reste nettement payant
+## (5 figures = 1 500) sans qu'un seul saut décide de toute la course.
+## Le NOMBRE d'éléments (combo) sert toujours aux sons, au boost de figure,
+## au tuto et aux ceintures (« combo ×3 » = 3 éléments) : seul le calcul
+## des points change.
+const COMBO_MULT := [1.0, 1.0, 1.5, 2.0, 2.5, 3.0]
 
 # Noms affichés des 4 animations de figure existantes (Player.tscn)
 const TRICK_NAMES = {
@@ -216,11 +232,18 @@ func bank() -> void:
 	for item in _pending:
 		sum += item[1]
 	var combo := mini(_pending.size(), MAX_COMBO)
-	var points := sum * combo
+	# [BARÈME 2.45] points = somme × COMBO_MULT (avant : somme × combo),
+	# arrondis à l'entier (somme de 100 / 150 : ×1,5 tombe toujours juste
+	# à 5 près, ex. figure + vrille = 250 × 1,5 = 375)
+	var points := int(round(sum * float(COMBO_MULT[combo])))
 	total += points
 	tricks_done += _pending.size()
 	var label := "+%d" % points
 	if combo > 1:
+		# [BARÈME 2.45] on garde « COMBO ×<nombre d'éléments> » (×2 = 2
+		# éléments enchaînés) : c'est ce que le tuto et les ceintures
+		# apprennent (« COMBO ×2 ! », « 3 combos ×3 »). Le multiplicateur de
+		# points (×1,5, ×2…) se voit dans le nombre affiché juste avant.
 		label += "  COMBO ×%d" % combo
 	# [TUTO 1.41] on garde les noms (lus par TutorialCoach via points_banked)
 	last_bank_items.clear()
