@@ -109,7 +109,11 @@ const MEDAL_GOLD := {
 	"LevelRandomFlat": 62.0,      # bot 61,55 s avec figures, 64,15 sans (1.48 : 64)
 	"LevelRandomCorridor": 61.5,  # [1.53] bot 61,13 s avec figures (glisse lissée) ; 1.49 : 62 (bot 62,00) ; 1.48 : 66,5
 	"LevelRandomNiceSlope": 37.0, # bot 36,88 s avec figures, 41,32 sans : grandes descentes plus rapides (1.48 : 49,5)
-	"LevelRandomSpaghetti": 38.5, # bot 32,3 à 38,4 s selon le terrain (40,5 sur un terrain difficile) (1.48 : 33,5)
+	# [NIVEAUX 2.44] fin du Spaghetti refaite (les brins se rejoignent, puis le
+	# half-pipe et son arche) : le bot met 39,3 à 45,0 s selon le terrain
+	# (moyenne 42,3 s sur 8 parties) ; or à 43 s (validé par l'équipe le 22/12).
+	#   avant : 38.5 (bot 32,3 à 38,4 s selon le terrain, 1.48 : 33,5)
+	"LevelRandomSpaghetti": 43.0,
 	# [GRAPPIN SANS FREIN PAR DÉFAUT 1.96] remesuré avec le nouveau grappin (même
 	# graine, ancien -> nouveau) : Flat, Corridor, Spaghetti identiques (pas de
 	# grappin) ; Nice Slope 40,38 -> 36,25 s ; Hook you fool 86,05 -> 82,15 ;
@@ -330,6 +334,10 @@ func _prepare_level(path: String) -> void:
 		race_seed = int(_ghost_data.seed)
 	else:
 		race_seed = randi()
+	# [TESTS 2.44] outils de test hors projet (bots) : graine imposée par la
+	# variable d'environnement PINPOUIN_TEST_SEED (jamais définie en jeu)
+	if OS.get_environment("PINPOUIN_TEST_SEED") != "":
+		race_seed = int(OS.get_environment("PINPOUIN_TEST_SEED"))
 	# [FANTÔME SANS FIN 1.36] « Rejouer » relance le terrain de la partie qu'on
 	# vient de finir ; le fantôme ne vient que s'il a été fait sur ce terrain
 	if endless_replay_seed >= 0 and path.ends_with("LevelEndless.tscn") and not NetSession.in_race:
@@ -1236,10 +1244,38 @@ func _load_config() -> void:
 					cfg.erase_section_key(section, TUTO_LEVEL)
 			cfg.set_value("migrations", "tuto_141", true)
 			cfg.save(CONFIG_PATH)
+		# [SCORES 2.44] nouvelle physique (coup de fouet retiré, boost des
+		# figures réduit, niveaux refaits) : demande de l'équipe du 22/12,
+		# « enlève tous les scores avec la nouvelle physique ». Une seule fois :
+		# meilleurs scores et médailles effacés, fantômes (qui portent les
+		# meilleurs temps) rangés à part. Ceintures, options, touches et niveaux
+		# créés ne bougent pas.
+		if not cfg.get_value("migrations", "scores_244", false):
+			_reset_scores_244(cfg)
 		if cfg.has_section(MEDALS_SECTION):
 			for key in cfg.get_section_keys(MEDALS_SECTION):
 				_best_medals[key] = int(cfg.get_value(MEDALS_SECTION, key, 0))
 
+
+
+## [SCORES 2.44] Remise à zéro des scores (voir _load_config). Les fantômes ne
+## sont pas supprimés : ils sont déplacés dans GHOST_OLD_DIR (on peut les
+## retrouver à la main), donc plus aucun record ni fantôme dans le jeu.
+const GHOST_OLD_DIR = "user://fantomes_avant_2.44"
+func _reset_scores_244(cfg: ConfigFile) -> void:
+	for section in [SCORES_SECTION, MEDALS_SECTION]:
+		if cfg.has_section(section):
+			cfg.erase_section(section)
+	if cfg.has_section_key("endless", "best_meters"):   # record du Sans fin (EndlessScore)
+		cfg.erase_section_key("endless", "best_meters")
+	var dir := DirAccess.open(GHOST_DIR)
+	if dir != null:
+		DirAccess.make_dir_recursive_absolute(GHOST_OLD_DIR)
+		for file in dir.get_files():
+			DirAccess.rename_absolute(GHOST_DIR.path_join(file), GHOST_OLD_DIR.path_join(file))
+	cfg.set_value("migrations", "scores_244", true)
+	cfg.save(CONFIG_PATH)
+	print("[SCORES 2.44] scores, médailles et fantômes remis à zéro (nouvelle physique)")
 
 
 # =============================================================================

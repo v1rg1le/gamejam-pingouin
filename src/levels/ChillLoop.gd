@@ -62,6 +62,12 @@ extends Node2D
 @export var boost_min_climb: float = 12.0      # degrés
 @export var boost_spacing: float = 2600.0      # px entre deux boosts
 @export var boost_max: int = 12                # par tour de boucle (réparties sur tout le tour)
+## [NIVEAUX 2.44] Pas de boost automatique avant ce x (px). 917 : le point de
+## départ a été avancé dans la pente (demande de l'équipe du 22/12) et le tout
+## premier boost, dans le creux d'avant, ne servait plus à rien (« enlève le
+## tout premier »). Un boost posé à la main (Objects/BoostDepart, dans la
+## scène) relance un peu après le départ.
+@export var boost_skip_before_x: float = -INF
 
 var _period := Vector2.ZERO      # décalage entre deux copies (fin - début)
 var _start := Vector2.ZERO       # début du terrain d'origine (monde)
@@ -216,6 +222,8 @@ func _add_boosts(lines: Array, level: Node) -> void:
 		var climb := rad_to_deg(atan2(a.y - b.y, b.x - a.x))     # > 0 : ça monte vers la droite
 		# trop raide = mur ou bord de half-pipe : pas de boost (on n'escalade pas)
 		if climb < boost_min_climb or climb > 60.0 or a.x - last_x < boost_spacing:
+			continue
+		if a.x < boost_skip_before_x:   # [NIVEAUX 2.44]
 			continue
 		# pied de la montée : la tranche d'avant doit être nettement moins pentue
 		var p0 := Vector2((k - 2) * 64.0, buckets.get(k - 2, a.y))

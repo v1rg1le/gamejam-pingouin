@@ -861,10 +861,14 @@ func _build_tabs() -> void:
 # =============================================================================
 ## [nom du bouton, boost d'une figure, en plus par figure du combo] (px/s)
 ## (-1 = « Normal » : valeurs d'origine de Player.gd)
+# [FIGURES 2.44] « Normal » vaut maintenant 100 / 40 (l'ancien « Doux ») :
+# Doux passe à 60 / 25, et « Comme en 2.43 » rejoint la liste.
+#   avant : Aucun, Doux (100 / 40), Normal, Comme en 2.42 (220 / 90), Fort (320 / 130)
 const TRICK_BOOST_PRESETS := [
 	["Aucun", 0.0, 0.0],
-	["Doux", 100.0, 40.0],
+	["Doux", 60.0, 25.0],
 	["Normal", -1.0, -1.0],
+	["Comme en 2.43", 160.0, 60.0],
 	["Comme en 2.42", 220.0, 90.0],
 	["Fort", 320.0, 130.0],
 ]
@@ -928,7 +932,7 @@ func _build_trick_boost(page: VBoxContainer, title_model: Label) -> void:
 		presets.add_child(b)
 	page.add_child(presets)
 	page.add_child(fields)
-	page.add_child(_hint("Normal (2.43) : +%d px/s pour une figure, +%d par figure de combo en plus, pendant %s s. Avant la 2.43 : +220 et +90. Tape la valeur que tu veux, sans limite. Mêmes réglages que le panneau F2." % [
+	page.add_child(_hint("Normal (2.44) : +%d px/s pour une figure, +%d par figure de combo en plus, pendant %s s. En 2.43 : +160 et +60 (1,6 s) ; avant : +220 et +90. Tape la valeur que tu veux, sans limite. Mêmes réglages que le panneau F2." % [
 		int(PhysicsTuner.default_of("trick_boost_base")), int(PhysicsTuner.default_of("trick_boost_per_combo")),
 		str(PhysicsTuner.default_of("trick_boost_time")).replace(".", ",")]))
 

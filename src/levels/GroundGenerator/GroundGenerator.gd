@@ -14,6 +14,11 @@ var block_res= preload("res://src/levels/parts/StaticBody2DFish.tscn")
 @export var ramp_length = UNIT_SIZE*15
 
 #var max_gap = UNIT_SIZE * 10
+## [NIVEAUX 2.44] Décalage vers le BAS de la pente de départ (px). 0 = comme
+## avant (Corridor, Nice Slope…). Demande de l'équipe (22/12) pour Flat and
+## fun : « baisser la première pente pour qu'on ne se cogne pas au plafond de
+## la suite même si on pump à fond ». Réglé dans LevelRandomFlat.tscn.
+@export var tremplin_drop: float = 0.0
 @export var gap = UNIT_SIZE * 5 #Gap horizontale entre chaque ilot
 #export var gap = [1000, UNIT_SIZE * 5,UNIT_SIZE * 5,UNIT_SIZE * 5] #Gap horizontale entre chaque ilot
 @export var gap_offset = 7 #Gap verticale = gap_offset*UNIT_SIZE
@@ -63,7 +68,9 @@ func _ready():
 	var next_pos = Vector2(0,0)
 	
 #	add_tremplin(Vector2(tan(deg2rad(32))*slope_length,-slope_length-ramp_length))
-	add_tremplin(Vector2(-slope_length-ramp_length-gap,-tan(deg_to_rad(32))*slope_length))
+	# [NIVEAUX 2.44] tremplin_drop : la pente de départ descend de ce nombre de
+	# px (Flat and fun : on se cognait au plafond de la 1re île en pompant à fond)
+	add_tremplin(Vector2(-slope_length-ramp_length-gap,-tan(deg_to_rad(32))*slope_length + tremplin_drop))
 	# set position pinpouin dans add_tremplin()
 	
 ### GENERATION DES ILOTS

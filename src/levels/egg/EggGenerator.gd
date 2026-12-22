@@ -195,6 +195,7 @@ func _ready() -> void:
 	_add_right_zigzag()      # [1.60]
 	_add_start_dome()        # [1.94] plafond lisse en courbe au-dessus du départ (idée n°2 du schéma)
 	_add_wall_bend()         # [1.94] virage en U au bout de la 1re corniche
+	_add_zigzag_bends()      # [NIVEAUX 2.44] même virage en U à chaque bout du zigzag
 	_add_floor_boosts()      # [1.94] flèches « Trackmania » sur le sol du bas (vers la gauche)
 	_add_gaps_and_stalactites()
 	_add_left_path()         # [1.60] remplace la cheminée
@@ -202,7 +203,49 @@ func _ready() -> void:
 	_add_finish_and_half_pipe(slot_x1)
 	_define_checkpoints()
 	_add_signs()             # [1.60] panneaux flèches (le parcours du bot)
+	_unify_look()            # [NIVEAUX 2.44] une seule matière pour tout le terrain
 	get_parent()._set_spawn_position(spawn_point)
+
+
+# =============================================================================
+#  [NIVEAUX 2.44] Cohérence visuelle : une seule matière de glace
+# -----------------------------------------------------------------------------
+#  Demande de l'équipe (22/12) : « redesign le niveau pour avoir une cohérence
+#  visuelle totale ». Le niveau mélangeait trois rendus : le pixel art de l'œuf
+#  et des corniches (tuile_glace), les grandes parois unies (repeintes en
+#  « glace à facettes » par IceStyle) et le half-pipe de la fente (glace claire
+#  de HalfPipe.tscn). Maintenant TOUT le terrain qui n'est pas l'œuf prend la
+#  même tuile pixel art que les corniches et les virages (ICE_TILE, accrochée
+#  au monde : les morceaux voisins se raccordent sans couture) :
+#   - les parois, le plafond et le sol de la grotte (remplissages unis) ;
+#   - la plateforme de départ, le toboggan, le plafond courbe du départ ;
+#   - le half-pipe d'arrivée au cœur de l'œuf ;
+#  le fond reste la roche sombre (tuile_roche), l'œuf garde son image. La
+#  bordure de neige (IceStyle) est la même partout. Rien n'est supprimé : on
+#  change seulement la texture des remplissages unis (couleurs ROCK_COLOR /
+#  ICE_COLOR d'origine).
+# =============================================================================
+func _unify_look() -> void:
+	var nodes: Array = find_children("*", "Polygon2D", true, false)
+	for hp in get_tree().get_nodes_in_group("half_pipe"):
+		if hp.get_parent() == self:
+			nodes.append_array(hp.find_children("*", "Polygon2D", true, false))
+	for n in nodes:
+		var p := n as Polygon2D
+		if p == null or p.texture != null or p.material != null:
+			continue           # déjà une image (œuf, corniches, fond, voiles)
+		var c := p.color
+		var terrain := c.is_equal_approx(ROCK_COLOR) or c.is_equal_approx(ICE_COLOR)
+		if not terrain:
+			continue           # boosts, arrivée, prises… : pas du terrain
+		# même réglage que _skin, mais en coordonnées du MONDE : le half-pipe
+		# (nœud déplacé) se raccorde à la tuile des corniches voisines
+		p.texture = ICE_TILE
+		p.color = Color.WHITE
+		p.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		p.texture_scale = Vector2.ONE / ART_SCALE
+		p.texture_offset = p.get_global_transform().origin
+		p.set_meta("ice_style", true)   # IceStyle : déjà habillé
 
 
 # =============================================================================
@@ -815,6 +858,89 @@ func _add_wall_bend() -> void:
 	inner.append_array(arc)
 	_add_edge(body, inner)                                 # bordure de glace sous le toit et dans le virage
 	u_turn = {"center": center, "radius": U_RADIUS, "entry": p, "exit": arc[n]}
+
+
+# =============================================================================
+#  [NIVEAUX 2.44] Virages en U à TOUS les bouts du zigzag
+# -----------------------------------------------------------------------------
+#  Demande de l'équipe (22/12, capture avec une courbe rouge tracée entre deux
+#  corniches) : « rabats Pinpouin avec une courbe ». Au bout d'une corniche,
+#  Pinpouin partait dans le vide, tapait la paroi ou l'œuf et retombait sur la
+#  corniche du dessous, souvent à l'arrêt. Le virage en U du bout de la 1re
+#  corniche (1.94, validé : tunnel + demi-cercle, Pinpouin est plaqué et
+#  ressort sur la corniche suivante dans le bon sens) est maintenant posé à
+#  CHAQUE bout de corniche :
+#   - côté paroi (corniche accrochée à l'œuf) : le même virage qu'en 1.94 ;
+#   - côté œuf (corniche accrochée à la paroi) : le même virage, en miroir,
+#     dont la roche se fond dans l'œuf.
+#  Même calcul que _add_wall_bend (rayon choisi pour que la sortie tombe pile
+#  sur la corniche du dessous), même habillage (glace des corniches, bordure).
+# =============================================================================
+var u_turns: Array = []         # [NIVEAUX 2.44] tous les virages (bots, sondes)
+
+func _add_zigzag_bends() -> void:
+	for i in range(1, zigzag.size() - 1):
+		var z0: Dictionary = zigzag[i]
+		var z1: Dictionary = zigzag[i + 1]
+		# corniche accrochée à l'œuf : son bout libre est contre la paroi
+		_add_u_bend(z0.top, z1.top, z0.attach == "mur")
+
+
+## Virage en U entre le bout libre de la corniche `top0` et la corniche
+## `top1` du dessous. `mirror` : le bout libre est côté œuf (on calcule le
+## virage de la paroi en miroir, x -> -x, puis on le remet à l'endroit).
+func _add_u_bend(top0: Array, top1: Array, mirror: bool) -> void:
+	var m := func(p: Vector2) -> Vector2: return Vector2(-p.x, p.y) if mirror else p
+	var e: Vector2 = m.call(top0[1])                      # bout libre de la corniche du haut
+	var a2: Vector2 = m.call(top1[0])
+	var b2: Vector2 = m.call(top1[1])
+	var h0 := ZZ_SLOPE_DEG
+	var turn := 180.0 - 2.0 * ZZ_SLOPE_DEG
+	var up := Vector2.from_angle(deg_to_rad(h0 - 90.0))
+	var along := Vector2.from_angle(deg_to_rad(h0))
+	var p := e + up * U_CLEAR
+	var y2 := a2.y + (p.x - a2.x) * (b2.y - a2.y) / (b2.x - a2.x)
+	var radius := (y2 - p.y) / (2.0 * cos(deg_to_rad(ZZ_SLOPE_DEG)))
+	var center := p + Vector2.from_angle(deg_to_rad(h0 + 90.0)) * radius
+	var arc := PackedVector2Array()
+	var n := 48
+	for i in n + 1:
+		var ang := deg_to_rad(h0 - 90.0 + turn * float(i) / n)
+		arc.append(center + Vector2.from_angle(ang) * radius)
+	# au-delà du virage : la paroi (côté paroi) ou l'intérieur de l'œuf (côté œuf)
+	var far_x: float = OUT_R
+	if mirror:
+		far_x = -(egg_side_x(p.y, true) - 400.0)
+	var roof0 := p - along * U_ROOF_LEN
+	var poly := PackedVector2Array([roof0 + up * U_ROOF_THICK, roof0])
+	poly.append_array(arc)
+	if mirror:
+		# côté œuf : une BANDE de glace en « C » (toit + virage, épaisseur
+		# U_ROOF_THICK) plutôt qu'un bloc rempli jusque dans l'œuf : le dos du
+		# C, arrondi, se voit devant l'œuf (forme lisible, pas de coins carrés)
+		for i in range(n, -1, -1):
+			var ang := deg_to_rad(h0 - 90.0 + turn * float(i) / n)
+			poly.append(center + Vector2.from_angle(ang) * (radius + U_ROOF_THICK))
+	else:
+		poly.append(arc[n] + Vector2(0, 60.0))
+		poly.append(Vector2(far_x, arc[n].y + 60.0))
+		poly.append(Vector2(far_x, p.y - U_ROOF_THICK - 400.0))
+		poly.append(p + up * U_ROOF_THICK + Vector2(200.0, -400.0))
+	var inner := PackedVector2Array([roof0])
+	inner.append_array(arc)
+	if mirror:
+		var back := PackedVector2Array()
+		for i in range(poly.size() - 1, -1, -1):
+			back.append(m.call(poly[i]))
+		poly = back
+		var back2 := PackedVector2Array()
+		for i in range(inner.size() - 1, -1, -1):
+			back2.append(m.call(inner[i]))
+		inner = back2
+	var body := _add_body(poly, [], 3)
+	_skin(body, ICE_TILE)
+	_add_edge(body, inner)
+	u_turns.append({"center": m.call(center), "radius": radius, "entry": m.call(p), "exit": m.call(arc[n]), "egg_side": mirror})
 
 
 ## [BOOSTS 1.94] Demande de l'équipe : des boosts dans L'Œuf. Sur le sol du bas

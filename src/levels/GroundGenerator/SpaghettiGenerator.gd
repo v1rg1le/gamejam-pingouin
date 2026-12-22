@@ -102,19 +102,232 @@ func _ready():
 #			all_end_pos.append(add_sol(ep+extra_start, 1, false))
 			var _popo = add_sol(ep+extra_start, 1, false)
 			spaghetti_ends.append(_popo)  # [ARRIVÉE] on mémorise la fin de chaque spaghetti
+			spaghetti_sols.append(get_child(get_child_count() - 1))  # [HALF-PIPE 2.44] le sol lui-même (vraie fin, pente)
 #			if sp == 0:  # toit seulement pour spaghetti du haut
 #				var _nocare = add_sol(ep + Vector2(0, -space_btw_grd_roof[1]), 1, false)
 		iter_index += 1
 #	breakpoint  # [MIGRATION] retiré : figeait le jeu dans le débogueur
 	# print('faire une arrivee jolie + un mur/tobogan pour pas la depasser')
-	add_spaghetti_finish()  # [ARRIVÉE] c'est fait : voir la fonction ci-dessous
+	# [HALF-PIPE 2.44] demande de l'équipe (22/12) : « rajouter le half-pipe à
+	# la fin et mettre l'arche d'arrivée sur le half-pipe ». Avant : une ligne
+	# d'arrivée flottante au bout des spaghettis (add_spaghetti_finish, gardée
+	# plus bas) et un half-pipe posé 8 600 px sous le spaghetti le plus bas,
+	# que personne n'atteignait. Maintenant les 9 spaghettis se REJOIGNENT
+	# (comme des brins qui se tressent) en un seul toboggan qui mène au
+	# half-pipe ; l'arche d'arrivée est celle du half-pipe (deck de droite),
+	# comme dans Flat, Corridor et Nice Slope.
+	#   avant : « add_spaghetti_finish() » puis
+	#   « add_half_pipe(next_pos + number_map*gap*… + (number_map+1)*gap_offset*UNIT_SIZE*Vector2(0,1)) »
+	add_spaghetti_funnel()
 
 ### FIN GENERATION DES ILOTS
 
-	add_half_pipe(next_pos + number_map*gap*Vector2(1,0) + number_map*(map_width+UNIT_SIZE)*Vector2(1,0)
-			+number_map*map_width*coeff_pente*Vector2(0,1) + (number_map+1)*gap_offset*UNIT_SIZE*Vector2(0,1))
 				
 				
+# =============================================================================
+#  [HALF-PIPE 2.44] Les spaghettis se rejoignent, puis le half-pipe d'arrivée
+# -----------------------------------------------------------------------------
+#  1. TRONC : depuis la fin du spaghetti le plus BAS, un toboggan descend en
+#     courbe (Hermite) puis s'adoucit jusqu'au deck gauche du half-pipe ;
+#  2. BRINS : chaque autre spaghetti, du plus bas au plus haut, continue par
+#     un brin courbe qui part dans SA pente et se pose en douceur SUR le tronc
+#     (même pente au point de jonction, épaisseur qui s'amincit jusqu'à 0) ;
+#     un brin plus haut rejoint le tronc plus loin : les brins ne se croisent
+#     pas (vérifié à la construction, sinon la jonction recule) ;
+#  3. le HALF-PIPE (HalfPipe.tscn, avec son arche d'arrivée sur le deck de
+#     droite) est posé au bout du tronc.
+#  Même habillage que les spaghettis (glace bleue de sol.tscn, bordure de neige).
+# =============================================================================
+const FUNNEL_TRUNK_THICK := 260.0    # épaisseur du tronc
+const FUNNEL_STRAND_THICK := 70.0    # épaisseur d'un brin (un spaghetti : 40)
+const FUNNEL_MAX_DEG := 55.0         # pente moyenne max d'un brin vers sa jonction
+const FUNNEL_JOIN_STEP := 450.0      # écart minimal entre deux jonctions sur le tronc
+## [HALF-PIPE 2.44] Passage minimum sous un brin (px) : Pinpouin debout fait
+## ~50 px ; l'équipe demande « 3 Pinpouin debout ou plus » : 5 (250 px), car on
+## arrive vite et souvent en sautant.
+const FUNNEL_CLEAR := 250.0
+var funnel_cut_points := []                 # [HALF-PIPE 2.44] bout coupé de chaque brin
+const FUNNEL_TANGENT := 0.6         # longueur des tangentes des brins (× la corde)
+const FUNNEL_RUNOUT := 4500.0        # replat avant le deck (on arrive moins vite)
+const ICE_FILL := Color(0.694118, 0.862745, 0.956863, 1)   # même bleu que sol.tscn
+const ICE_EDGE := preload("res://sprites/levels/tiles/tile_ice_up_long1.png")
+var spaghetti_sols = []   # [HALF-PIPE 2.44] les 9 sols du 2e niveau (même ordre que spaghetti_ends)
+var funnel_trunk := PackedVector2Array()   # [HALF-PIPE 2.44] dessus du tronc (bots, tests)
+var funnel_strands := []                    # [HALF-PIPE 2.44] dessus de chaque brin
+
+
+## Vraie fin (dernier point du dessus) d'un sol et sa pente (degrés, > 0 =
+## qui descend vers la droite).
+func _sol_end(sol) -> Array:
+	var x_end: float = float(int((sol.map_width - 1) / UNIT_SIZE) * UNIT_SIZE)
+	var p: Vector2 = sol.position + Vector2(x_end, sol.top_y(x_end))
+	var q: Vector2 = sol.position + Vector2(x_end - UNIT_SIZE, sol.top_y(x_end - UNIT_SIZE))
+	return [p, rad_to_deg((p - q).angle())]
+
+
+## Courbe d'Hermite de p0 à p1, partant avec la pente a0 et arrivant avec la
+## pente a1 (degrés, > 0 = qui descend vers la droite, comme l'axe y).
+func _hermite(p0: Vector2, p1: Vector2, a0: float, a1: float, steps := 40, tk := 1.0) -> PackedVector2Array:
+	var d := p0.distance_to(p1) * tk   # tk < 1 : tangentes plus courtes (moins de « ventre »)
+	var m0 := Vector2.from_angle(deg_to_rad(a0)) * d
+	var m1 := Vector2.from_angle(deg_to_rad(a1)) * d
+	var out := PackedVector2Array()
+	for i in steps + 1:
+		var t := float(i) / steps
+		var t2 := t * t
+		var t3 := t2 * t
+		out.append((2*t3 - 3*t2 + 1) * p0 + (t3 - 2*t2 + t) * m0 + (-2*t3 + 3*t2) * p1 + (t3 - t2) * m1)
+	return out
+
+
+## Ruban de glace sous la ligne `top` (épaisseur `thick`, amincie à 0 sur les
+## `taper_end` derniers px si > 0) : collision lissée, remplissage, bordure.
+func _add_ribbon(top: PackedVector2Array, thick: float, taper_end := 0.0) -> void:
+	var total := 0.0
+	var dist := [0.0]
+	for i in range(1, top.size()):
+		total += top[i].distance_to(top[i - 1])
+		dist.append(total)
+	var poly := top.duplicate()
+	for i in range(top.size() - 1, -1, -1):
+		var k := 1.0
+		if taper_end > 0.0:
+			k = clampf((total - dist[i]) / taper_end, 0.0, 1.0)
+		poly.append(top[i] + Vector2(0, maxf(thick * k, 0.0)))
+	var body := StaticBody2D.new()
+	body.collision_layer = 2
+	var col := CollisionPolygon2D.new()
+	col.build_mode = CollisionPolygon2D.BUILD_SEGMENTS
+	col.polygon = SmoothCurve.smooth_closed(poly)
+	body.add_child(col)
+	var fill := Polygon2D.new()
+	fill.color = ICE_FILL
+	fill.polygon = poly
+	body.add_child(fill)
+	var edge := Line2D.new()          # bordure de neige, comme sol.tscn
+	edge.points = top
+	edge.position = Vector2(0, 28)
+	edge.width = 64.0
+	edge.texture = ICE_EDGE
+	edge.texture_mode = Line2D.LINE_TEXTURE_TILE
+	edge.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	body.add_child(edge)
+	add_child(body)
+
+
+## Hauteur (y) d'une ligne (x croissants) en x, ou INF hors de la ligne.
+func _line_y(line: PackedVector2Array, x: float) -> float:
+	for i in line.size() - 1:
+		if line[i].x <= x and line[i + 1].x >= x and line[i + 1].x > line[i].x:
+			return lerpf(line[i].y, line[i + 1].y, (x - line[i].x) / (line[i + 1].x - line[i].x))
+	return INF
+
+
+## [HALF-PIPE 2.44] Coupe un brin au premier point où son DESSOUS passe à
+## moins de FUNNEL_CLEAR px au-dessus du tronc ou d'un brin plus bas.
+func _cut_strand(strand: PackedVector2Array) -> PackedVector2Array:
+	var below: Array = [funnel_trunk]
+	below.append_array(funnel_strands)
+	var out := PackedVector2Array()
+	for q in strand:
+		var under := q.y + FUNNEL_STRAND_THICK
+		var too_close := false
+		for line in below:
+			var y := _line_y(line, q.x)
+			if y != INF and y > q.y and y - under < FUNNEL_CLEAR:
+				too_close = true
+				break
+		if too_close and out.size() >= 2:
+			break
+		out.append(q)
+	return out
+
+
+func _polyline_cross(a: PackedVector2Array, b: PackedVector2Array) -> bool:
+	for i in a.size() - 1:
+		for j in b.size() - 1:
+			var x = Geometry2D.segment_intersects_segment(a[i], a[i + 1], b[j], b[j + 1])
+			if x != null and x.distance_to(a[a.size() - 1]) > 40.0 and x.distance_to(b[b.size() - 1]) > 40.0:
+				return true
+	return false
+
+
+func add_spaghetti_funnel() -> void:
+	if spaghetti_sols.is_empty():
+		return
+	var ends := []
+	for sol in spaghetti_sols:
+		ends.append(_sol_end(sol))
+	ends.sort_custom(func(a, b): return a[0].y > b[0].y)   # du plus bas au plus haut
+	# 1. le tronc, depuis le spaghetti le plus bas
+	var e0: Vector2 = ends[0][0]
+	var a0: float = ends[0][1]
+	var k1 := e0 + Vector2(7500.0, 2600.0)
+	var k2 := k1 + Vector2(5000.0, 600.0)
+	var trunk := _hermite(e0, k1, a0, 22.0)
+	var t2 := _hermite(k1, k2, 22.0, 2.0)
+	for i in range(1, t2.size()):
+		trunk.append(t2[i])
+	for i in range(1, 21):   # replat, en points tous les ~200 px (jonctions possibles)
+		trunk.append(k2 + Vector2(FUNNEL_RUNOUT * i / 20.0, 0.0))
+	funnel_trunk = trunk
+	# 2. les brins, du plus bas au plus haut
+	var join_x := e0.x + 600.0
+	for k in range(1, ends.size()):
+		var ek: Vector2 = ends[k][0]
+		var ak: float = ends[k][1]
+		var strand := PackedVector2Array()
+		for i in trunk.size() - 1:
+			var j: Vector2 = trunk[i]
+			if j.x < join_x + FUNNEL_JOIN_STEP or j.x < ek.x + 400.0:
+				continue
+			var mean_deg := rad_to_deg(atan2(j.y - ek.y, j.x - ek.x))
+			if mean_deg > FUNNEL_MAX_DEG:
+				continue
+			var tan_deg := rad_to_deg((trunk[i + 1] - j).angle())
+			# le brin finit PARALLÈLE au tronc, FUNNEL_CLEAR px au-dessus (son
+			# dessous) : on se laisse retomber à plat sur le tronc, et ceux qui
+			# arrivent par le tronc passent dessous
+			var lift := Vector2(0, -(FUNNEL_CLEAR + FUNNEL_STRAND_THICK + 10.0))
+			var cand := _hermite(ek, j + lift, ak, tan_deg, 48, FUNNEL_TANGENT)
+			var ok := true
+			for other in funnel_strands:
+				if _polyline_cross(cand, other):
+					ok = false
+					break
+			if ok:
+				strand = cand
+				join_x = j.x
+				break
+		if strand.is_empty():
+			push_warning("[HALF-PIPE 2.44] brin %d : pas de jonction trouvée (début %s, pente %d, join_x %d)" % [k, ek, ak, join_x])
+			continue
+		# [HALF-PIPE 2.44, retour de l'équipe] « coupe les arrivées pour que ceux
+		# qui viennent d'en bas puissent passer, sinon ils heurteront un mur » :
+		# le brin s'arrête là où son dessous arrive à moins de FUNNEL_CLEAR px
+		# du tronc ou d'un brin plus bas (on y retombe d'un petit saut) ; dessous,
+		# ceux qui arrivent par le tronc passent toujours, debout et en sautant
+		var cut := _cut_strand(strand)
+		funnel_cut_points.append(cut[cut.size() - 1])
+		funnel_strands.append(cut)
+		_add_ribbon(cut, FUNNEL_STRAND_THICK, 0.0)
+		var steep := 0.0
+		for i in strand.size() - 1:
+			steep = maxf(steep, rad_to_deg((strand[i + 1] - strand[i]).angle()))
+		print("[HALF-PIPE 2.44] brin %d : de %s à %s, pente max %d°" % [k, ek.round(), strand[strand.size() - 1].round(), steep])
+	_add_ribbon(trunk, FUNNEL_TRUNK_THICK)
+	# 3. le half-pipe au bout du tronc : son coin haut-gauche (deck gauche) sur
+	# le dernier point du tronc
+	var hp = half_pipe_res.instantiate()
+	add_child(hp)
+	var deck := Vector2(INF, INF)
+	for q in hp.get_node("Polygon2D").polygon:
+		if q.x < deck.x - 1.0 or (absf(q.x - deck.x) <= 1.0 and q.y < deck.y):
+			deck = q
+	hp.position = trunk[trunk.size() - 1] - deck
+	print("[HALF-PIPE 2.44] tronc de %s à %s, %d brins, half-pipe en %s" % [trunk[0], trunk[trunk.size() - 1], funnel_strands.size(), hp.position])
+
+
 # [ARRIVÉE] Ligne d'arrivée commune à tous les spaghettis :
 # - placée un peu avant la fin du spaghetti le plus court,
 # - l'arche est posée à la hauteur du spaghetti le plus haut,

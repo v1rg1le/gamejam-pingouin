@@ -124,6 +124,9 @@ signal player_reached_node(c: int, l: int)
 ## plus (cavernes courtes qui descendent de plusieurs étages : peu de tirages
 ## y arrivent).
 @export var max_attempts: int = 60
+## [CAVERNES 2.44] Plafonds en courbe (voir _curved_ceiling). Le Gruyère
+## surprise le met à vrai ; partout ailleurs, rien ne change.
+@export var curved_ceilings: bool = false
 
 # --- Dimensions -----------------------------------------------------------------
 ## [GRAPPIN 2.17] la roche des cavernes retient le grappin (sol, murs, plafonds)
@@ -738,15 +741,23 @@ func _build_geometry() -> void:
 	entry_tips = {}
 	entry_floors = {}
 	floor_chains = []
+	_floor_lane = {}   # [CAVERNES 2.44]
 	carved = []
 	var room_at := {}
+	var curved := curved_ceilings and sinuous_amp > 0.0   # [CAVERNES 2.44]
 	for r in rooms:
 		room_at[_k(r.c, r.a)] = r
 		room_at[_k(r.c, r.a + 1)] = r
-		_build_room(r)
+		if not curved:
+			_build_room(r)
 	for c in columns:
 		for l in lanes_n:
 			if room_at.has(_k(c, l)):
+				# [CAVERNES 2.44] plafonds en courbe : la salle est construite à
+				# son tour (colonne par colonne, de haut en bas), après le sol de
+				# la galerie du dessus
+				if curved and room_at[_k(c, l)].a == l:
+					_build_room(room_at[_k(c, l)])
 				continue
 			if edges.has(_k(c, l)) and (l in edges[_k(c, l)]):
 				_build_tube(c, l)
@@ -760,7 +771,31 @@ func _build_geometry() -> void:
 		_build_stub(node_pos(columns, exit_lanes[i]), STUB_DEG, false)
 		var xr: float = exit_radii[i] if i < exit_radii.size() and exit_radii[i] > 0.0 else exit_bend_radius
 		_build_exit_bend(exit_lanes[i], clampf(ph, -90.0, 90.0), xr)
+	if curved:
+		_rehang_holds()   # [CAVERNES 2.44]
 	_build_mountain()
+
+
+## [CAVERNES 2.44] Plafonds en courbe : chaque prise est raccrochée à
+## HOLD_UNDER_CEIL px sous le plafond accrochable le plus proche de sa place
+## prévue (un plafond qui a plongé sous le sol du dessus aurait sinon laissé
+## la prise dans la roche).
+func _rehang_holds() -> void:
+	for name in holds:
+		var p: Vector2 = holds[name]
+		var want := p.y - HOLD_UNDER_CEIL      # hauteur du plafond prévue
+		var best := INF
+		for ch in ceil_chains:
+			if ch.size() < 2 or p.x < ch[0].x or p.x > ch[ch.size() - 1].x:
+				continue
+			var cy := _sample_y(ch, p.x)
+			if cy < p.y + 600.0 and cy > p.y - 1500.0 and absf(cy - want) < absf(best - want):
+				best = cy
+		# seulement le plafond de SA galerie (à moins de 300 px de la place
+		# prévue) : au-dessus d'une ouverture, on ne va pas chercher le plafond
+		# de la galerie du dessus
+		if best != INF and absf(best - want) > 2.0 and absf(best - want) < 300.0:
+			holds[name] = Vector2(p.x, best + HOLD_UNDER_CEIL)
 
 
 ## Épreuve d'un couloir, selon l'étage (haut = plus dur et plus rapide).
@@ -902,6 +937,10 @@ func _build_tube(c: int, l: int) -> void:
 		ceil_pts.append(Vector2(da, ya))
 		ceil_pts = _join(ceil_pts, _join(_hermite(Vector2(da, ya), dm, -40.0, 0.0, 10), _hermite(dm, Vector2(db, yb), 0.0, 40.0, 10)))
 	ceil_pts.append(p1 + Vector2(0, -TUNNEL_H))
+	# [CAVERNES 2.44] cavernes sinueuses (Gruyère surprise) : plafond en COURBE
+	# (voir _curved_ceiling) au lieu de la ligne droite de nœud à nœud
+	if curved_ceilings and sinuous_amp > 0.0:
+		ceil_pts = _curved_ceiling(p0, p1, aj, aj1, ceil_pts, floor_pts, l)
 	# [SINUEUX 1.84] galerie qui MONTE nettement (vague) : boosts au sol pour
 	# gravir la côte avec l'élan (jamais au-dessus d'un trou)
 	var rise: float = p0.y - p1.y
@@ -912,14 +951,28 @@ func _build_tube(c: int, l: int) -> void:
 			if t.has("lip") and bx > t.lip.x - 150.0 and bx < t.land.x + 150.0:
 				continue
 			_add_boost(Vector2(bx, _sample_y(floor_pts, bx)), _slope_deg(floor_pts, bx), k_s, 2.0)
-	_add_chain(ceil_pts, true)      # [1.65] plafond accrochable
+	if curved_ceilings and sinuous_amp > 0.0 and _last_ceil_open.size() == ceil_pts.size():
+		# [CAVERNES 2.44] plafond en morceaux : rien aux ouvertures
+		var part := PackedVector2Array()
+		for k in ceil_pts.size():
+			if _last_ceil_open[k]:
+				_add_chain(part, true)
+				part = PackedVector2Array()
+			else:
+				part.append(ceil_pts[k])
+		_add_chain(part, true)
+	else:
+		_add_chain(ceil_pts, true)      # [1.65] plafond accrochable
 	_add_chain(floor_pts)
 	if t.deadly:
 		# le sol de part et d'autre du trou a sa bordure de glace, pas les parois
 		floor_chains.append(side_a)
+		_floor_lane[floor_chains.size() - 1] = l   # [CAVERNES 2.44]
 		floor_chains.append(side_b)
+		_floor_lane[floor_chains.size() - 1] = l   # [CAVERNES 2.44]
 	else:
 		floor_chains.append(floor_pts)
+		_floor_lane[floor_chains.size() - 1] = l   # [CAVERNES 2.44]
 	var poly := ceil_pts.duplicate()
 	if t.deadly:
 		# le voile de glace et la roche : couloir fermé au niveau des bords ;
@@ -938,6 +991,118 @@ func _build_tube(c: int, l: int) -> void:
 	_carved_at[_k(c, l)] = true
 	if t.holds.size() > 0:
 		_after_swing[_k(c, l)] = true
+
+
+# =============================================================================
+#  [CAVERNES 2.44] Plafonds en courbe dans les cavernes sinueuses
+# -----------------------------------------------------------------------------
+#  Retour de l'équipe (22/12, capture) : dans le Gruyère surprise, la bande de
+#  glace à stalactites (le plafond accrochable d'une galerie) était une ligne
+#  DROITE d'un nœud à l'autre, alors que les sols ondulent (vagues) : elle
+#  coupait le sol courbe de la galerie du dessus (on la voyait traverser la
+#  roche, ou passer dans le vide de la galerie du dessus). « Utilise la courbe
+#  pour faire les plateformes. » Maintenant :
+#   1. le plafond suit la MÊME courbe que les sols (Hermite entre les nœuds,
+#      avec les angles des nœuds), TUNNEL_H au-dessus de la pente générale ;
+#      le dôme au-dessus d'un trou à prises est gardé ;
+#   2. il reste toujours au moins CEIL_ROCK_MIN px de roche sous le sol de la
+#      galerie du dessus (déjà construite : on lit les sols posés) : là où ce
+#      sol plonge (creux, cuvette), le plafond plonge avec lui, en courbe ;
+#   3. mais jamais à moins de CEIL_MIN_H du sol de la galerie elle-même.
+#  Seulement si curved_ceilings (mis par le Gruyère surprise) et sinuous_amp >
+#  0 : le Gruyère de glace (cavernes plates), les cavernes du créateur et leurs
+#  temps ne changent pas. Les salles de croisement ont aussi leur plafond en
+#  courbe ; pour que le plafond d'une salle « voie » le sol de la galerie du
+#  dessus, on construit alors colonne par colonne, de haut en bas (les salles
+#  ne tirent aucun nombre au hasard : la caverne reste la même, à la courbe
+#  des plafonds près).
+# =============================================================================
+const CEIL_ROCK_MIN := 150.0      # roche minimum entre un plafond et le sol du dessus
+const CEIL_MIN_H := 400.0         # hauteur minimum de la galerie (Pinpouin : ~80 px)
+const CEIL_STEP := 50.0           # un point tous les 50 px
+var _floor_lane := {}             # index dans floor_chains -> étage de ce sol (couloirs, salles)
+## [CAVERNES 2.44] Moins de roche que ça sous le sol du dessus : le plafond
+## devient une ouverture (les deux galeries communiquent).
+const CEIL_OPEN_ROCK := 60.0
+## [CAVERNES 2.44] Au-dessus d'un saut, le plafond courbe ne descend pas de
+## plus de ça sous l'ancien plafond droit (le vol garde sa place).
+const CEIL_JUMP_DIP := 0.0
+## [CAVERNES 2.44] Pinpouin debout fait ~50 px : CEIL_MIN_H (400) = 8 Pinpouin,
+## bien au-delà des « 3 Pinpouin debout » demandés (on y passe en sautant).
+const PINPOUIN_STAND_H := 50.0
+var _last_ceil_open: Array = []   # drapeaux « ouvert » du dernier plafond calculé
+
+func _curved_ceiling(p0: Vector2, p1: Vector2, aj: float, aj1: float, straight: PackedVector2Array, floor_pts: PackedVector2Array, lane := -1, jump_span := Vector2(INF, -INF)) -> PackedVector2Array:
+	var base := _hermite(p0 + Vector2(0, -TUNNEL_H), p1 + Vector2(0, -TUNNEL_H), aj, aj1, 24)
+	# sols déjà posés de la galerie JUSTE AU-DESSUS (étage lane - 1 : couloir,
+	# ou sol / rebords d'une salle), où qu'ils soient : même un sol qui plonge
+	# plus bas que la pente générale de ce plafond doit rester au-dessus
+	var above: Array = []
+	for ci in floor_chains.size():
+		var ch: PackedVector2Array = floor_chains[ci]
+		if ch.size() < 2 or ch[ch.size() - 1].x < p0.x or ch[0].x > p1.x:
+			continue
+		if lane >= 0 and _floor_lane.get(ci, -99) != lane - 1:
+			continue
+		above.append(ch)
+	var out := PackedVector2Array()
+	var n := maxi(2, int((p1.x - p0.x) / CEIL_STEP))
+	for i in n + 1:
+		var x := lerpf(p0.x, p1.x, float(i) / n)
+		var y := _sample_y(base, x)
+		# dôme d'un trou à prises : on garde le plus haut des deux (ligne droite
+		# d'origine = le dôme là où il y en a un, la pente générale ailleurs)
+		var ys := _sample_y(straight, x)
+		var yb := lerpf(p0.y, p1.y, (x - p0.x) / (p1.x - p0.x)) - TUNNEL_H
+		if ys < yb - 1.0:
+			y = minf(y, ys)
+		# sol de la galerie du dessus, au plus bas (fy_low) à cet endroit
+		var fy_low := -INF
+		for ch in above:
+			if x < ch[0].x or x > ch[ch.size() - 1].x:
+				continue
+			var fy := _sample_y(ch, x)
+			if lane >= 0 or (fy < y + CEIL_ROCK_MIN and fy > y - LANE_GAP * 0.9):
+				fy_low = maxf(fy_low, fy)
+		# 1. roche minimum sous ce sol (le plafond suit sa courbe)
+		if fy_low > -INF:
+			y = maxf(y, fy_low + CEIL_ROCK_MIN)
+		# 2. hauteur minimum de la galerie (retour de l'équipe du 22/12 :
+		#    « ne bouche pas les trous, laisse toujours une marge de 3 Pinpouin
+		#    debout ou plus ») : CEIL_MIN_H = 8 Pinpouin
+		if floor_pts.size() > 1:
+			y = minf(y, _sample_y(floor_pts, x) - CEIL_MIN_H)
+		# 3. JAMAIS plus bas que l'ancien plafond droit (+ CEIL_JUMP_DIP) : vu
+		#    au bot, un plafond qui plongeait sous la cuvette du dessus coupait
+		#    le vol au-dessus d'un trou mortel (lancé par un boost, Pinpouin s'y
+		#    cognait et retombait dans le trou à chaque fois) : tous les sauts
+		#    gardent au moins la place qu'ils avaient
+		if jump_span.x > jump_span.y or (x >= jump_span.x and x <= jump_span.y):
+			y = minf(y, ys + CEIL_JUMP_DIP)
+		# 4. mais JAMAIS au-dessus du sol du dessus : s'ils se touchent, le
+		#    plafond se colle au sol (fine passerelle de glace, sans fente où
+		#    Pinpouin pourrait se coincer ; vu au bot avec des « ouvertures »)
+		if fy_low > -INF:
+			y = maxf(y, fy_low)
+		out.append(Vector2(x, y))
+	# les deux bouts restent sur les nœuds (raccord avec les salles voisines)
+	out[0] = straight[0]
+	out[out.size() - 1] = straight[straight.size() - 1]
+	out = SmoothCurve.smooth_open(out, SmoothCurve.MAX_TURN_DEG, 60.0, true)
+	# le lissage peut avoir remonté un point de quelques px au-dessus du sol
+	# du dessus : on le recolle
+	for k in out.size():
+		for ch in above:
+			if out[k].x >= ch[0].x and out[k].x <= ch[ch.size() - 1].x:
+				var fy2 := _sample_y(ch, out[k].x)
+				if out[k].y < fy2:
+					out[k] = Vector2(out[k].x, fy2)
+	# [plus d'ouvertures : essayé, le bot se coinçait dans la fente laissée
+	#  entre le bout du plafond et le sol du dessus]
+	_last_ceil_open = []
+	for q in out:
+		_last_ceil_open.append(false)
+	return out
 
 
 ## [1.65] Hauteur d'une ligne brisée (x croissants) en x.
@@ -1052,6 +1217,38 @@ func _build_room(r: Dictionary) -> void:
 			add.call(Vector2(x0, yll), false)
 	# le dernier côté revient au premier point (plafond haut-gauche) : c'est
 	# l'ouverture haute gauche si elle existe, sinon un mur
+	# [CAVERNES 2.44] plafond de la salle en courbe (pts[0] -> pts[1] : le
+	# plafond, de (x0, yul - H) à (x1, yur - H)) : mêmes règles que les couloirs
+	if curved_ceilings and sinuous_amp > 0.0:
+		# hauteur minimum mesurée au-dessus de ce qui est dessous : les rebords
+		# du haut (là où il y en a) et le sol du bas ailleurs (au milieu d'une
+		# salle, rien n'est à la hauteur des rebords : on peut descendre plus)
+		var ref := PackedVector2Array()
+		for k in 53:
+			var rx: float = lerpf(x0, x1, k / 52.0)
+			var ry: float = floor_y.call(rx)
+			if r.ul and r.ur and not ramp:
+				# on traverse la salle en haut (balancier) : le passage au-dessus
+				# des deux rebords reste ouvert sur toute la largeur
+				ry = lerpf(yul, yur, (rx - x0) / (x1 - x0))
+			elif r.ul and rx < x0 + LEDGE_L + 150.0:
+				ry = yul
+			elif r.ur and not ramp and rx > x1 - LEDGE_R - 150.0:
+				ry = yur
+			ref.append(Vector2(rx, ry))
+		var cc := _curved_ceiling(Vector2(x0, yul), Vector2(x1, yur), aj, aj1,
+			PackedVector2Array([pts[0], pts[1]]), ref, a)
+		var fl_open: Array = _last_ceil_open.duplicate()
+		# le côté pts[0] -> pts[1] devient une suite de côtés ; un côté est une
+		# ouverture si l'un de ses deux bouts l'est
+		if fl_open.size() == cc.size() and (fl_open[0] or fl_open[1]):
+			open[0] = true
+		for k in range(cc.size() - 2, 0, -1):
+			pts.insert(1, cc[k])
+			var side_open := false
+			if fl_open.size() == cc.size():
+				side_open = fl_open[k] or fl_open[k + 1]
+			open.insert(1, side_open)
 	carved.append(pts)
 	glass_polys.append(pts)
 	# [1.65] chaînes de collision : on coupe aux ouvertures ET quand on passe
@@ -1083,8 +1280,10 @@ func _build_room(r: Dictionary) -> void:
 		if p.x >= fx0 - 1.0 and p.x <= fx1 + 1.0:
 			fl.append(p)
 	floor_chains.append(fl)
+	_floor_lane[floor_chains.size() - 1] = a + 1   # [CAVERNES 2.44]
 	if r.ul:
 		floor_chains.append(PackedVector2Array([Vector2(x0, yul), Vector2(x0 + LEDGE_L, yul)]))
+		_floor_lane[floor_chains.size() - 1] = a   # [CAVERNES 2.44]
 		if not r.ur:
 			# [LISIBILITÉ 2.0] carrefour où la galerie du HAUT ne continue pas :
 			# on doit se laisser tomber dans la salle. Panneau « bas-droite » au
@@ -1092,6 +1291,7 @@ func _build_room(r: Dictionary) -> void:
 			signs.append({"pos": Vector2(x0 + LEDGE_L * 0.45, yul), "dir": "bas-droite"})
 	if r.ur and not ramp:
 		floor_chains.append(PackedVector2Array([Vector2(x1 - LEDGE_R, yur), Vector2(x1, yur)]))
+		_floor_lane[floor_chains.size() - 1] = a   # [CAVERNES 2.44]
 	# [SINUEUX 1.84] fond de salle qui remonte (vague) : un boost au creux
 	if sinuous_amp > 0.0 and not ramp and yll - ylr > 250.0:
 		var bxr: float = (x0 + x1) * 0.5 + 150.0

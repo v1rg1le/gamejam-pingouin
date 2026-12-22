@@ -19,6 +19,7 @@ texture_repeat = 2
 [node name="BoucleInfinie" type="Node2D" parent="."]
 script = ExtResource( 92 )
 ceiling_clearance = 750.0
+boost_skip_before_x = 1400.0
 
 [node name="ParallaxBackground" type="ParallaxBackground" parent="."]
 script = ExtResource( 91 )
@@ -57,7 +58,7 @@ region_enabled = true
 region_rect = Rect2( -3.104, 26.159, 7000, 298.478 )
 
 [node name="Player" parent="." instance=ExtResource( 14 )]
-position = Vector2( 604.431, -266.931 )
+position = Vector2( 1400, -244 )
 collision_mask = 7
 
 [node name="Objects" type="Node2D" parent="."]
@@ -71,6 +72,14 @@ accel_mode = false
 position = Vector2( 2569.49, -482.808 )
 rotation = 0.443243
 accel_mode = false
+
+[node name="BoostDepart" parent="Objects" instance=ExtResource( 16 )]
+z_index = 5
+position = Vector2( 2400, 395 )
+rotation = -0.03
+accel_mode = false
+boost_strength = 0.4
+arrow_scale = 2.0
 
 [node name="Plateforms" type="Node2D" parent="."]
 

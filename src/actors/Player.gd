@@ -276,12 +276,18 @@ const DRAG_REF_SLOPE_DEG := 10.0
 # Réglables dans Options -> Développeur -> « Boost des figures » (n'importe
 # quelle valeur, enregistrée avec les réglages du panneau F2), et au F2.
 #   avant : « trick_boost_base = 220.0 » et « trick_boost_per_combo = 90.0 »
+# [FIGURES 2.44] Encore réduit (équipe, 22/12, capture de l'onglet
+# Développeur) : +100 px/s pour une figure, +40 par figure de combo en plus,
+# pendant 1,0 s (durée proposée par Claude : sur la vitesse, la durée compte
+# très peu, ~5 % entre 0,5 et 2,5 s ; elle règle surtout la traînée rose, qui
+# ne déborde plus sur le saut suivant).
+#   avant (2.43) : 160 / 60 / 1,6 s
 ## Poussée pour une figure seule (px/s).
-@export var trick_boost_base: float = 160.0
+@export var trick_boost_base: float = 100.0
 ## Poussée en plus par figure supplémentaire du combo (px/s).
-@export var trick_boost_per_combo: float = 60.0
+@export var trick_boost_per_combo: float = 40.0
 ## Durée pendant laquelle la vitesse max est relevée (s).
-@export var trick_boost_time: float = 1.6
+@export var trick_boost_time: float = 1.0
 # =============================================================================
 #  [GRAPPIN SPEEDRUNNERS 2.25] Le grappin fait GAGNER de la vitesse, façon
 #  SpeedRunners (demande de l'équipe du 19/12, plan 6-grappin-speedrunners

@@ -803,8 +803,20 @@ func _add_egg(name: String, center: Vector2) -> void:
 ## la caverne 3 par en dessous (-55) : la redirection « façon quarter pipe ».
 const CAVES := [
 	{"seed": 1440, "entries": [0, 1], "exits": [0, 1, 2], "theta": [8.0, 8.0], "phi": [-15.0, -15.0, -15.0]},
-	{"seed": 2302, "entries": [0, 1, 2], "exits": [0, 1, 2, 3], "theta": [55.0, 55.0, 55.0], "phi": [-15.0, -15.0, -15.0, 70.0], "phi_r": [0.0, 0.0, 0.0, 500.0]},
-	{"seed": 3303, "entries": [0, 1, 2, 3], "exits": [0, 1, 2], "theta": [55.0, 55.0, 55.0, -55.0], "theta_r": [0.0, 0.0, 0.0, 800.0], "phi": [-15.0, -15.0, -15.0]},
+	# [NIVEAUX 2.44] zone de vide 2 remodelée (retour de l'équipe du 22/12 :
+	# « une partie du niveau très bizarre, remodèle-la comme un vrai level
+	# designer »). Le plongeon (+70) de la sortie du bas, le virage en U et
+	# l'entrée par en dessous (-55) laissaient deux tubes courbes pendre dans
+	# le vide et se croiser avec la rampe d'accueil de l'étage 2 (glace
+	# transparente superposée). Maintenant la zone 2 est construite comme les
+	# zones 1 et 3 : QUATRE étages, chacun avec son tremplin (-15) en face de
+	# sa rampe d'accueil (55), l'échelle d'œufs pour monter, le vide dessous.
+	# (_add_u_pipe reste dans le code : il ne sert plus qu'aux réglages qui
+	# demandent un plongeon vers une entrée par en dessous.)
+	#   avant : phi [-15, -15, -15, 70], phi_r [0, 0, 0, 500] (caverne 2) ;
+	#           theta [55, 55, 55, -55], theta_r [0, 0, 0, 800] (caverne 3)
+	{"seed": 2302, "entries": [0, 1, 2], "exits": [0, 1, 2, 3], "theta": [55.0, 55.0, 55.0], "phi": [-15.0, -15.0, -15.0, -15.0]},
+	{"seed": 3303, "entries": [0, 1, 2, 3], "exits": [0, 1, 2], "theta": [55.0, 55.0, 55.0, 55.0], "phi": [-15.0, -15.0, -15.0]},
 	{"seed": 4404, "entries": [0, 1, 2], "exits": [0, 1], "theta": [55.0, 55.0, 55.0], "phi": [8.0, 8.0]},
 ]
 # -----------------------------------------------------------------------------
@@ -921,6 +933,9 @@ func _make_cave(i: int, origin: Vector2) -> CaveGenerator:
 		srng.seed = hash([RaceManager.race_seed, i, "vague"])
 		g.sinuous_amp = SURPRISE_SINU_AMP
 		g.sinuous_wave = srng.randf_range(2.0, 3.0)
+		# [CAVERNES 2.44] plafonds en courbe (la glace à stalactites ne coupe
+		# plus les sols courbes : retour de l'équipe du 22/12)
+		g.curved_ceilings = true
 	if random_caves:
 		if i == CAVES.size() - 1:
 			print("[GRUYÈRE SURPRISE] graine de course ", RaceManager.race_seed, " -> cavernes ", cave_seeds)
