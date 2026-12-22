@@ -254,7 +254,8 @@ func _full_auto(delta: float) -> void:
 	if beyond and player._velocity.y < 200.0 and _hold_t > 0.25:
 		_let_go()
 		return
-	# 2. prise dépassée, on remonte vers l'avant : on lâche (le coup de fouet).
+	# 2. prise dépassée, on remonte vers l'avant : on lâche (le bon moment pour
+	#    voler loin ; [GRAPPIN 2.43] plus de coup de fouet, la règle reste la même).
 	#    Corde courte : « dépassée » se mesure à la longueur de la corde.
 	var rope_len: float = (pos - tip).length()
 	if past > minf(RELEASE_DX, rope_len * 0.55) and player._velocity.y < -100.0 \

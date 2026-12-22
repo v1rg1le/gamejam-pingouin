@@ -88,6 +88,14 @@ func _draw() -> void:
 	var w: float = 10.0
 	_arc(tip, r, f, -80.0, 80.0, Color(1, 1, 1, 0.25 * ALPHA), 3.0)        # tout l'arc, très discret
 	_arc(tip, r, f, BACK_FROM, -BOTTOM_HALF, Color(GREEN, ALPHA), w)       # descente : ▶
+	# [GRAPPIN 2.43] coup de fouet retiré (Player.whip_on() faux) : plus de
+	# zone rose ni de « PARFAIT ! » ni de « Lâche ! » sur l'arc. Il reste le
+	# vert (▶ dans la descente) et le jaune (PUMP en bas, toute sa largeur) ;
+	# le moment de lâcher est montré par les pointillés de la trajectoire
+	# (ReleaseTrajectory.gd, forcée elle aussi pendant ces ateliers).
+	if not player.whip_on():
+		_arc(tip, r, f, -BOTTOM_HALF, BOTTOM_HALF, Color(YELLOW, ALPHA), w)   # bas : PUMP
+		return
 	_arc(tip, r, f, -BOTTOM_HALF, minf(BOTTOM_HALF, lo - 2.0), Color(YELLOW, ALPHA), w)   # bas : PUMP
 	_arc(tip, r, f, lo, hi, Color(PINK, ALPHA + 0.1), w + 4.0)            # coup de fouet
 	_arc(tip, r, f, player.hook_whip_perfect_min_deg, player.hook_whip_perfect_max_deg,

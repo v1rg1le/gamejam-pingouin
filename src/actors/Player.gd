@@ -270,10 +270,16 @@ const DRAG_REF_SLOPE_DEG := 10.0
 #  au-dessus de la vitesse max mangerait le boost) et la traînée devient rose.
 #  Partout (courses, Chill, Sans fin). Réglable avec F2.
 # =============================================================================
+# [FIGURES 2.43] Demande de l'équipe (22/12) : « un peu réduire le boost des
+# figures », valeurs proposées et validées : +220 -> +160 px/s pour une
+# figure, +90 -> +60 par figure de combo en plus (environ un tiers de moins).
+# Réglables dans Options -> Développeur -> « Boost des figures » (n'importe
+# quelle valeur, enregistrée avec les réglages du panneau F2), et au F2.
+#   avant : « trick_boost_base = 220.0 » et « trick_boost_per_combo = 90.0 »
 ## Poussée pour une figure seule (px/s).
-@export var trick_boost_base: float = 220.0
+@export var trick_boost_base: float = 160.0
 ## Poussée en plus par figure supplémentaire du combo (px/s).
-@export var trick_boost_per_combo: float = 90.0
+@export var trick_boost_per_combo: float = 60.0
 ## Durée pendant laquelle la vitesse max est relevée (s).
 @export var trick_boost_time: float = 1.6
 # =============================================================================
@@ -309,6 +315,17 @@ const DRAG_REF_SLOPE_DEG := 10.0
 @export var hook_air_drag_factor: float = 0.7
 ## Poussée le long de l'arc en tenant ▶/◀ dans la descente du balancier (px/s²).
 @export var hook_swing_push: float = 150.0
+# [GRAPPIN 2.43] COUP DE FOUET RETIRÉ (demande de l'équipe, 22/12 : « on veut
+# enlever le boost coup de fouet du grappin »). Le code reste en place (pour
+# comparer, ou le remettre un jour) mais il ne fait plus rien tant que
+# hook_whip_enabled vaut 0 : plus de gain au lâcher, plus de « COUP DE FOUET ! »
+# ni de « PARFAIT ! », plus de zone rose dans le schéma du balancier.
+# L'élan ▶ dans la descente du balancier (hook_swing_push) et l'air ×0,7
+# accroché sont GARDÉS (choix validé : c'est Pinpouin qui pousse, comme sur
+# une balançoire, pas une prime cachée au lâcher).
+# Pour le remettre : panneau F2, « Coup de fouet (retiré en 2.43) » sur 1.
+## 1 = coup de fouet actif (comme en 2.25-2.42), 0 = retiré (défaut 2.43).
+@export var hook_whip_enabled: float = 0.0
 ## Coup de fouet : gain de vitesse (px/s, la moitié du boost d'une figure).
 @export var hook_whip_gain: float = 110.0
 ## Coup de fouet « PARFAIT ! » : gain de vitesse (px/s).
@@ -579,6 +596,11 @@ func _ready():
 	# HeadBand.gd reste dans le projet (rien de supprimé), simplement plus branché.
 	#   avant : « HeadBand.attach(self) »
 	SwingGuide.attach(self)   # [CEINTURE 2.26] schéma du balancier (caché sauf dans le dojo / F2)
+	# [GRAPPIN 2.43] pointillés de la trajectoire du lâcher (option Options ->
+	# Grappin, et forcés dans les ateliers du dojo qui apprennent à lâcher) ;
+	# pas sur les bots d'Avalanche ! (personne ne les regarde)
+	if not is_bot:
+		ReleaseTrajectory.attach(self)
 	# [MIGRATION GODOT 4.7] Reproduire la physique de Godot 3 :
 	# - MOTION_MODE_FLOATING = pas de notion de "sol" moteur (le jeu utilise ses
 	#   propres raycasts), exactement comme move_and_slide(v) sans up_direction en G3.
@@ -2033,12 +2055,22 @@ func trick_boost(combo: int) -> void:
 	_trick_boost_extra = amount
 
 
+## [GRAPPIN 2.43] Le coup de fouet est-il encore actif ? (0 par défaut depuis
+## la 2.43 ; 1 au panneau F2 pour le remettre). Lu aussi par SwingGuide
+## (zone rose), TutorialCoach (invite « Lâche ! ») et HookAuto.
+func whip_on() -> bool:
+	return hook_whip_enabled >= 0.5
+
+
 ## [GRAPPIN SPEEDRUNNERS 2.25] Coup de fouet au lâcher du grappin.
 ## Appelé par HookingInAirState.exit() au moment où le joueur lâche une corde
 ## accrochée, en l'air. Regarde l'angle de la vitesse : en montée vers
 ## l'avant dans la fenêtre => gain de vitesse. Renvoie le gain (0 = lâcher
 ## normal, trop tôt ou trop tard : rien n'est perdu).
 func hook_whip() -> float:
+	# [GRAPPIN 2.43] coup de fouet retiré par défaut : lâcher normal, toujours
+	if not whip_on():
+		return 0.0
 	if not new_hook() or is_on_ground:
 		return 0.0
 	var speed := _velocity.length()

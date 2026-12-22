@@ -140,6 +140,12 @@ var hook_highlight: bool = true      # contour jaune de la prise que le grappin 
 var hook_assist_forward: bool = true # dans le cône : les prises devant d'abord
 var hook_assist_near: bool = true    # marge minimale de près (HookAssist.NEAR_MARGIN px)
 var hook_buffer: bool = true         # tir « tamponné » (HookAssist.BUFFER_TIME s)
+# [GRAPPIN 2.43] trajectoire du lâcher (ReleaseTrajectory.gd) : accroché, des
+# pointillés montrent où Pinpouin retomberait s'il lâchait maintenant. Idée
+# n° 2 retenue par l'équipe (22/12) « en option » : coupée par défaut, à
+# cocher dans Options -> Grappin. (Toujours montrée dans les ateliers du dojo
+# qui apprennent à lâcher, à la place de l'ancienne zone rose du coup de fouet.)
+var hook_trajectory: bool = false
 # [AVALANCHE 2.41] collisions entre Pinpouin dans « Avalanche ! » (demande de
 # l'équipe du 20/12) : 0 = aucune (par défaut : ils se traversent, les autres
 # un peu transparents), 1 = bousculade (échange de vitesse, jamais de chute).
@@ -424,6 +430,7 @@ func _load_options() -> void:
 		aim_indicator_opacity = clampf(float(cfg.get_value("options", "aim_indicator_opacity", 0.75)), 0.1, 1.0)
 		hook_assist = clampi(int(cfg.get_value("options", "hook_assist", -1)), -1, 20)   # [VISÉE 2.40]
 		hook_highlight = bool(cfg.get_value("options", "hook_highlight", true))
+		hook_trajectory = bool(cfg.get_value("options", "hook_trajectory", false))   # [GRAPPIN 2.43]
 		hook_assist_forward = bool(cfg.get_value("options", "hook_assist_forward", true))
 		hook_assist_near = bool(cfg.get_value("options", "hook_assist_near", true))
 		hook_buffer = bool(cfg.get_value("options", "hook_buffer", true))

@@ -348,6 +348,14 @@ func _physics_process(delta: float) -> void:
 	if guide != null:
 		guide.forced = not _final_started and _index >= 0 and _index < workshops.size() \
 				and String(workshops[_index].get("key", "")) in ["swing", "giant", "dive"]   # [CEINTURE 2.27]
+	# [GRAPPIN 2.43] pointillés de la trajectoire du lâcher, montrés pendant les
+	# mêmes ateliers (BALANCIER, BALANÇOIRE GÉANTE, SAUT DE L'ANGE) et la VAGUE,
+	# même si l'option est coupée : ils remplacent la zone rose du coup de fouet
+	# pour apprendre QUAND lâcher (quand les pointillés touchent l'autre bord).
+	var traj = _player.get_node_or_null("ReleaseTrajectory")
+	if traj != null:
+		traj.forced = not _final_started and _index >= 0 and _index < workshops.size() \
+				and String(workshops[_index].get("key", "")) in ["swing", "giant", "dive", "wave"]
 	if _trick == null and RaceManager.trick_score != null and is_instance_valid(RaceManager.trick_score):
 		_trick = RaceManager.trick_score
 		_trick.points_banked.connect(_on_banked)
@@ -1595,8 +1603,11 @@ func _prompt_ready(when: String, w: Dictionary) -> bool:
 			# montante, au moins hook_whip_min_deg au-dessus de l'horizontale) :
 			# lâché sur l'invite = coup de fouet.
 			var ang: float = rad_to_deg(atan2(-vel.y, absf(vel.x)))
+			# [GRAPPIN 2.43] sans coup de fouet (défaut), plus d'angle minimum :
+			# « Lâche ! » dès que, lâché maintenant, il passe l'autre bord.
+			var ang_ok: bool = (not _player.whip_on()) or ang >= _player.hook_whip_min_deg + 3.0
 			return t3 != null and _player.chain.hooked and pos.x > t3.x + 150.0 and vel.y < -50.0 \
-					and _clears_far_edge() and ang >= _player.hook_whip_min_deg + 3.0
+					and _clears_far_edge() and ang_ok
 	return false
 
 

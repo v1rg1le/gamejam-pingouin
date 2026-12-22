@@ -45,6 +45,8 @@ const PARAMS = [
 	# [GRAPPIN SPEEDRUNNERS 2.25] nouveau grappin (options > Développeur : ancien)
 	["hook_air_drag_factor", "Grappin : part de l'air accroché (1 = ancien)", 0.0, 1.0, 0.05],
 	["hook_swing_push", "Grappin : élan ▶ dans la descente (px/s²)", 0.0, 1200.0, 25.0],
+	# [GRAPPIN 2.43] coup de fouet retiré : 0 par défaut, 1 pour le remettre
+	["hook_whip_enabled", "Coup de fouet (retiré en 2.43) : 1 = le remettre", 0.0, 1.0, 1.0],
 	# [CALIBRAGE 2.26] gains fixes (2.25 : en % de la vitesse)
 	["hook_whip_gain", "Coup de fouet : gain (px/s)", 0.0, 600.0, 10.0],
 	["hook_whip_perfect_gain", "Coup de fouet PARFAIT : gain (px/s)", 0.0, 800.0, 10.0],
@@ -56,8 +58,11 @@ const PARAMS = [
 	["hook_whip_perfect_max_deg", "PARFAIT : angle maxi (°)", 0.0, 90.0, 1.0],
 	["hook_whip_time", "Coup de fouet : durée sans freinage (s)", 0.0, 3.0, 0.1],
 	["air_pump_gravity", "Gravité en pumpant en l'air (×)", 1.0, 4.0, 0.1],   # [PUMP EN L'AIR 1.27]
-	["trick_boost_base", "Boost d'une figure réussie (px/s)", 0.0, 600.0, 10.0],   # [BOOST FIGURE 1.30]
-	["trick_boost_per_combo", "Boost en plus par figure du combo", 0.0, 300.0, 10.0],
+	# [FIGURES 2.43] bornes élargies (avant : 0-600 et 0-300) ; au-delà, le
+	# curseur accepte aussi plus (allow_greater, voir _build) et la valeur exacte
+	# se tape dans Options -> Développeur -> « Boost des figures »
+	["trick_boost_base", "Boost d'une figure réussie (px/s)", 0.0, 1000.0, 10.0],   # [BOOST FIGURE 1.30]
+	["trick_boost_per_combo", "Boost en plus par figure du combo", 0.0, 500.0, 10.0],
 	["trick_boost_time", "Durée du boost de figure (s)", 0.2, 4.0, 0.1],
 	["gravity", "Gravité", 300.0, 2000.0, 10.0],
 	["speed_trail_from", "Traînée de vitesse à partir de", 0.0, 3000.0, 50.0],
@@ -161,6 +166,67 @@ func _on_slider(value: float, key: String) -> void:
 	cfg.save(CONFIG_PATH)
 
 
+## [FIGURES 2.43] Change un réglage depuis ailleurs que le panneau (Options ->
+## Développeur -> « Boost des figures »). Même effet qu'un curseur : appliqué
+## tout de suite au pingouin s'il y en a un, mémorisé dans la section
+## "physique" du cfg, curseur du panneau F2 mis à jour sans signal.
+## Aucune borne : la valeur tapée est gardée telle quelle (le curseur du F2
+## l'accepte grâce à allow_greater).
+func set_param(key: String, value: float) -> void:
+	values[key] = value
+	var player = _player()
+	if player != null and is_instance_valid(player):
+		player.set(key, value)
+	if _sliders.has(key):
+		_sliders[key].set_value_no_signal(value)
+		_value_labels[key].text = _fmt(value)
+	var cfg := ConfigFile.new()
+	cfg.load(CONFIG_PATH)
+	cfg.set_value(SECTION, key, value)
+	cfg.save(CONFIG_PATH)
+
+
+## [FIGURES 2.43] Valeur actuelle d'un réglage : celle choisie par le joueur
+## (F2 ou Options), sinon la valeur d'origine écrite dans Player.gd (lue dans
+## le script même si aucun pingouin n'est encore apparu, ex. dans les menus).
+func get_param(key: String) -> float:
+	if values.has(key):
+		return float(values[key])
+	return default_of(key)
+
+
+## [FIGURES 2.43] Valeur d'origine (celle de Player.gd) d'un réglage.
+func default_of(key: String) -> float:
+	if _defaults.has(key):
+		return float(_defaults[key])
+	var script: Script = load("res://src/actors/Player.gd")
+	var v = script.get_property_default_value(key) if script != null else null
+	return float(v) if v != null else 0.0
+
+
+## [FIGURES 2.43] Oublie le choix du joueur pour ces réglages (retour aux
+## valeurs de Player.gd), sans toucher aux autres réglages du panneau.
+func reset_params(keys: Array) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(CONFIG_PATH)
+	for key in keys:
+		values.erase(key)
+		if cfg.has_section_key(SECTION, key):
+			cfg.erase_section_key(SECTION, key)
+		set_param_live(key, default_of(key))
+	cfg.save(CONFIG_PATH)
+
+
+# Applique une valeur au pingouin et au curseur, sans l'enregistrer.
+func set_param_live(key: String, value: float) -> void:
+	var player = _player()
+	if player != null and is_instance_valid(player):
+		player.set(key, value)
+	if _sliders.has(key):
+		_sliders[key].set_value_no_signal(value)
+		_value_labels[key].text = _fmt(value)
+
+
 func _reset_defaults() -> void:
 	values.clear()
 	var cfg := ConfigFile.new()
@@ -228,6 +294,9 @@ func _build() -> void:
 		slider.min_value = p[2]
 		slider.max_value = p[3]
 		slider.step = p[4]
+		# [FIGURES 2.43] une valeur tapée dans les Options au-delà de la borne
+		# reste affichée telle quelle (sinon le curseur la ramènerait au max)
+		slider.allow_greater = true
 		slider.custom_minimum_size = Vector2(150, 22)
 		slider.focus_mode = Control.FOCUS_NONE   # les flèches restent au pingouin
 		slider.value_changed.connect(_on_slider.bind(p[0]))

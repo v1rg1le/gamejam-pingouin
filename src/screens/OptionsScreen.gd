@@ -554,7 +554,9 @@ func _build_tabs() -> void:
 	# l'ancien grappin (à retirer si le nouveau est validé par l'équipe)
 	var old_hook := _new_switch("OldHook", "Ancien grappin (2.24)", Settings.old_hook,
 		func(v): Settings.set_option("old_hook", v),
-		"Sans l'élan du balancier (▶ dans la descente) ni le coup de fouet\nau lâcher, et l'air freine comme avant. Pour comparer.")
+		"Sans l'élan du balancier (▶ dans la descente), et l'air freine comme avant. Pour comparer.")
+	# [GRAPPIN 2.43] (le coup de fouet est retiré pour tous : il n'est plus cité ici)
+	#   avant : « Sans l'élan du balancier (▶ dans la descente) ni le coup de fouet\nau lâcher, et l'air freine comme avant. Pour comparer. »
 	var trick_title: Label = game_box.get_node("MusicTitle").duplicate()
 	trick_title.name = "TrickTitle"
 	trick_title.text = "Touche FIGURE"
@@ -791,6 +793,11 @@ func _build_tabs() -> void:
 	_pages["grappin"].add_child(_new_switch("HookBuffer", "Tir rattrapé", Settings.hook_buffer,
 		func(v): Settings.set_option("hook_buffer", v),
 		"Appuyé un poil trop tôt ? Si une prise arrive dans la visée juste après, le grappin y va."))
+	# [GRAPPIN 2.43] trajectoire du lâcher en pointillés (idée n° 2 retenue par
+	# l'équipe le 22/12, « en option » : coupée par défaut). Voir ReleaseTrajectory.gd.
+	_pages["grappin"].add_child(_new_switch("HookTrajectory", "Trajectoire du lâcher", Settings.hook_trajectory,
+		func(v): Settings.set_option("hook_trajectory", v),
+		"Accroché, des pointillés montrent où Pinpouin retombera si tu lâches maintenant.\nAnneau vert : il se pose là. Orange : pas maintenant (le vide, un mur)."))
 	# [GRAPPIN AUTO 2.42] grappin automatique (demande de l'équipe du 21/12 :
 	# « pour un enfant ou un adulte qui aurait du mal avec le grappin ») ; les
 	# records faits avec portent la marque ⚓, et ⚓ suit le nom en multijoueur
@@ -825,6 +832,7 @@ func _build_tabs() -> void:
 	_pages["dev"].add_child(old_hook)   # [GRAPPIN SPEEDRUNNERS 2.25]
 	_pages["dev"].add_child(trick_title)
 	_pages["dev"].add_child(trick_choice)
+	_build_trick_boost(_pages["dev"], trick_title)   # [FIGURES 2.43] (même style de titre que « Touche FIGURE »)
 	_build_keys_page(_pages["touches"])   # [TOUCHES 2.6]
 
 	# clavier / manette : depuis une page, « gauche » revient à son onglet
@@ -833,6 +841,96 @@ func _build_tabs() -> void:
 			if c is Control and c.focus_mode != Control.FOCUS_NONE:
 				c.focus_neighbor_left = c.get_path_to(_tab_buttons[key])
 	_show_tab(_last_tab)
+
+
+# =============================================================================
+#  [FIGURES 2.43] « Boost des figures » (onglet Développeur)
+# -----------------------------------------------------------------------------
+#  Demande de l'équipe (22/12) : le boost des figures passe de +220 / +90 à
+#  +160 / +60 px/s, « mais je veux qu'on puisse régler ça dans le mode
+#  développeur (avec le choix de mettre toutes les valeurs possibles) ».
+#   - 5 boutons de valeurs toutes prêtes (Aucun, Doux, Normal = 2.43, 2.42, Fort) ;
+#   - 3 cases où taper N'IMPORTE QUELLE valeur (pas de maximum) : boost d'une
+#     figure, boost en plus par figure du combo, durée du boost ;
+#  Les valeurs sont celles du panneau F2 (PhysicsTuner : mêmes noms de
+#  variables de Player.gd, même section "physique" du cfg) : changer ici
+#  change le F2 et inversement. « Normal » oublie le réglage (retour aux
+#  valeurs de Player.gd, utile si on les change dans une prochaine version).
+#  Les records et fantômes faits avec d'autres valeurs restent valables comme
+#  souvenirs, mais ne sont plus comparables en temps (comme avec le F2).
+# =============================================================================
+## [nom du bouton, boost d'une figure, en plus par figure du combo] (px/s)
+## (-1 = « Normal » : valeurs d'origine de Player.gd)
+const TRICK_BOOST_PRESETS := [
+	["Aucun", 0.0, 0.0],
+	["Doux", 100.0, 40.0],
+	["Normal", -1.0, -1.0],
+	["Comme en 2.42", 220.0, 90.0],
+	["Fort", 320.0, 130.0],
+]
+## [variable de Player.gd, libellé, pas de la case]
+const TRICK_BOOST_FIELDS := [
+	["trick_boost_base", "Boost d'une figure (px/s)", 1.0],
+	["trick_boost_per_combo", "En plus par figure du combo (px/s)", 1.0],
+	["trick_boost_time", "Durée du boost (s)", 0.05],
+]
+
+
+func _build_trick_boost(page: VBoxContainer, title_model: Label) -> void:
+	var title: Label = title_model.duplicate()   # même style de titre
+	title.name = "TrickBoostTitle"
+	title.text = "Boost des figures"
+	page.add_child(title)
+	# les cases d'abord (les boutons de valeurs prêtes les remplissent)
+	var boxes := {}
+	var fields := VBoxContainer.new()
+	fields.name = "TrickBoostFields"
+	fields.add_theme_constant_override("separation", 6)
+	for fd in TRICK_BOOST_FIELDS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		var l := Label.new()
+		l.text = fd[1]
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		var box := SpinBox.new()
+		box.name = "TrickBoost_" + str(fd[0])
+		box.min_value = 0.0
+		box.max_value = 100000.0      # bien au-delà de tout ce qui a un sens…
+		box.allow_greater = true      # … et même plus : « toutes les valeurs possibles »
+		box.step = fd[2]
+		box.custom_minimum_size = Vector2(170, 44)
+		box.select_all_on_focus = true
+		box.value = PhysicsTuner.get_param(fd[0])
+		box.value_changed.connect(func(v: float) -> void:
+			PhysicsTuner.set_param(fd[0], v))
+		row.add_child(box)
+		fields.add_child(row)
+		boxes[fd[0]] = box
+	# boutons de valeurs toutes prêtes
+	var presets := HFlowContainer.new()
+	presets.name = "TrickBoostPresets"
+	presets.add_theme_constant_override("h_separation", 8)
+	presets.add_theme_constant_override("v_separation", 8)
+	for pr in TRICK_BOOST_PRESETS:
+		var b := Button.new()
+		b.text = pr[0]
+		b.custom_minimum_size = Vector2(0, 44)
+		b.pressed.connect(func() -> void:
+			if float(pr[1]) < 0.0:
+				# « Normal » : on oublie le réglage (valeurs de Player.gd), durée comprise
+				PhysicsTuner.reset_params(["trick_boost_base", "trick_boost_per_combo", "trick_boost_time"])
+			else:
+				PhysicsTuner.set_param("trick_boost_base", float(pr[1]))
+				PhysicsTuner.set_param("trick_boost_per_combo", float(pr[2]))
+			for key in boxes:
+				boxes[key].set_value_no_signal(PhysicsTuner.get_param(key)))
+		presets.add_child(b)
+	page.add_child(presets)
+	page.add_child(fields)
+	page.add_child(_hint("Normal (2.43) : +%d px/s pour une figure, +%d par figure de combo en plus, pendant %s s. Avant la 2.43 : +220 et +90. Tape la valeur que tu veux, sans limite. Mêmes réglages que le panneau F2." % [
+		int(PhysicsTuner.default_of("trick_boost_base")), int(PhysicsTuner.default_of("trick_boost_per_combo")),
+		str(PhysicsTuner.default_of("trick_boost_time")).replace(".", ",")]))
 
 
 ## Ouvre la page `key` (et coche son onglet).
@@ -938,6 +1036,7 @@ func _hint(text: String) -> Label:
 var SHORT_HINTS := {   # [TACTILE 2.2] (var : complété par code)
 	"KidMode": "Avance tout seul, coup de pouce dans les creux, jamais de chute",
 	"HookHighlight": "La prise que le grappin attrapera s'allume en jaune",   # [VISÉE 2.40]
+	"HookTrajectory": "Accroché : où tu retombes si tu lâches maintenant",   # [GRAPPIN 2.43]
 	"HookAssistForward": "Une prise devant passe avant une prise derrière",
 	"HookAssistNear": "Les tirs courts sont aidés aussi (cavernes, plafonds)",
 	"HookBuffer": "Appuyé un poil trop tôt : le grappin va quand même à la prise",
